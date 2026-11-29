@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/ma
 irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
-**Windows, no building** (no git or Node.js needed, and works when Windows blocks the normal installer with a *"blocked by your organization's Device Guard policy"* error): downloads a ready-made Vencord with all four plugins, asks you to quit Discord, patches it and starts it again. It also puts a **Fix Discord** button on your desktop for after Discord updates.
+**Windows, no building** (no git or Node.js needed, and works when Windows blocks the normal installer with a *"blocked by your organization's Device Guard policy"* error): downloads a ready-made Vencord with all four plugins plus [QuestCompleter](https://github.com/itskonv1/QuestCompleter) (auto-does Discord Quests), asks you to quit Discord, patches it and starts it again. It also puts a **Fix Discord** button on your desktop for after Discord updates.
 
 ```powershell
 irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex

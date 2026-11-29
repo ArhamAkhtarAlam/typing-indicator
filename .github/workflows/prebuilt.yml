@@ -45,10 +45,13 @@ jobs:
               run: |
                   mkdir -p src/userplugins
                   for p in typingVerbs valorantDnd randomUwu autoMeow; do cp -R "../$p" src/userplugins/; done
+                  # QuestCompleter (someone else's plugin), pinned to a commit we checked so a bad update can't sneak in
+                  git clone -q https://github.com/itskonv1/QuestCompleter.git src/userplugins/QuestCompleter
+                  git -C src/userplugins/QuestCompleter checkout -q bf6e70a
                   pnpm install --frozen-lockfile
                   # standalone + no updater: Vencord's own updater would replace this build and drop the plugins
                   pnpm build --standalone --disable-updater
-                  for n in TypingVerbs ValorantDND RandomUwU AutoMeow; do
+                  for n in TypingVerbs ValorantDND RandomUwU AutoMeow QuestCompleter; do
                       grep -q "name:\"$n\"" dist/renderer.js || { echo "::error::$n is missing from the build"; exit 1; }
                   done
                   mkdir -p ../out
