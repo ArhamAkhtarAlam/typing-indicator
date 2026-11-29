@@ -1,10 +1,12 @@
-# Ready-made Vencord + all the plugins (TypingVerbs, ValorantDND, RandomUwU, AutoMeow, QuestCompleter) for Windows.
+# Ready-made Vencord + all the plugins (TypingVerbs, ValorantDND, RandomUwU, AutoMeow) for Windows.
 # No git, Node.js or building needed, and it runs no .exe files, so it also works when Windows blocks
 # pnpm ("blocked by your organization's Device Guard policy" / Smart App Control).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
 # Run it again after a Discord update (or double-click 'Fix Discord' on your desktop).
 #
 # Env vars:
+#   $env:QUESTS = "1"      also add QuestCompleter (someone else's plugin that does Discord Quests for you).
+#                          Remembered after that; $env:QUESTS = "0" takes it out again
 #   $env:UNINSTALL = "1"   take Vencord out of Discord again
 
 $ErrorActionPreference = "Stop"
@@ -35,9 +37,19 @@ foreach ($f in $Flavors) {
 }
 if (-not $Installs) { Die "couldn't find Discord in $env:LOCALAPPDATA. Install it from https://discord.com/download first" }
 
+# ---------- QuestCompleter or not ----------
+# only when asked for ($env:QUESTS = "1"); after that, running this again (or 'Fix Discord') keeps it
+$Quests = $false
+if ($env:QUESTS -eq "1") { $Quests = $true }
+elseif ($env:QUESTS -ne "0") {
+    $old = Join-Path $VencordAt "version.txt"
+    if ((Test-Path $old) -and ((Get-Content -Raw $old) -match "quests")) { $Quests = $true }
+}
+if ($Quests) { $Release = "$Release-quests" }
+
 # ---------- download the ready-made build ----------
 if ($env:UNINSTALL -ne "1") {
-    Say "Downloading Vencord + plugins"
+    if ($Quests) { Say "Downloading Vencord + plugins + QuestCompleter" } else { Say "Downloading Vencord + plugins" }
     $New = "$VencordAt.new"
     if (Test-Path $New) { Remove-Item -Recurse -Force $New }
     New-Item -ItemType Directory -Force -Path $New | Out-Null
@@ -167,7 +179,9 @@ foreach ($i in $Installs) {
 Write-Host ""
 if ($env:UNINSTALL -eq "1") { Write-Host "Done, Vencord is removed." -ForegroundColor Green; return }
 Write-Host "Done! :3 Discord is starting with Vencord." -ForegroundColor Green
-Write-Host "Settings -> Vencord -> Plugins, then turn on what you want: AutoMeow, RandomUwU, TypingVerbs, ValorantDND, QuestCompleter."
+$list = "AutoMeow, RandomUwU, TypingVerbs, ValorantDND"
+if ($Quests) { $list += ", QuestCompleter" }
+Write-Host "Settings -> Vencord -> Plugins, then turn on what you want: $list."
 Write-Host "(RandomUwU's !uwu trap: also turn on 'Let friends type !uwu' in its settings.)"
 Write-Host ""
 Write-Host "Vencord moves along with Discord updates by itself. If it's ever gone, or you want the newest plugins:" -ForegroundColor Cyan

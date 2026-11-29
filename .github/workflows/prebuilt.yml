@@ -45,23 +45,33 @@ jobs:
               run: |
                   mkdir -p src/userplugins
                   for p in typingVerbs valorantDnd randomUwu autoMeow; do cp -R "../$p" src/userplugins/; done
-                  # QuestCompleter (someone else's plugin), pinned to a commit we checked so a bad update can't sneak in
+                  pnpm install --frozen-lockfile
+                  build() {  # build <out folder> <plugin names that must be in it>
+                      # standalone + no updater: Vencord's own updater would replace this build and drop the plugins
+                      pnpm build --standalone --disable-updater
+                      for n in $2; do
+                          grep -q "name:\"$n\"" dist/renderer.js || { echo "::error::$n is missing from the build"; exit 1; }
+                      done
+                      mkdir -p "$1"
+                      cp dist/patcher.js dist/preload.js dist/renderer.js dist/renderer.css "$1/"
+                  }
+                  # normal build: just our plugins
+                  build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow"
+                  echo "$(git rev-parse --short HEAD) $GITHUB_SHA" > ../out/version.txt
+                  # second build with QuestCompleter (someone else's plugin), only for people who ask for it.
+                  # pinned to a commit we checked so a bad update can't sneak in
                   git clone -q https://github.com/itskonv1/QuestCompleter.git src/userplugins/QuestCompleter
                   git -C src/userplugins/QuestCompleter checkout -q bf6e70a
-                  pnpm install --frozen-lockfile
-                  # standalone + no updater: Vencord's own updater would replace this build and drop the plugins
-                  pnpm build --standalone --disable-updater
-                  for n in TypingVerbs ValorantDND RandomUwU AutoMeow QuestCompleter; do
-                      grep -q "name:\"$n\"" dist/renderer.js || { echo "::error::$n is missing from the build"; exit 1; }
-                  done
-                  mkdir -p ../out
-                  cp dist/patcher.js dist/preload.js dist/renderer.js dist/renderer.css ../out/
-                  echo "$(git rev-parse --short HEAD) $GITHUB_SHA" > ../out/version.txt
+                  build ../out-quests "TypingVerbs ValorantDND RandomUwU AutoMeow QuestCompleter"
+                  echo "$(git rev-parse --short HEAD) $GITHUB_SHA quests" > ../out-quests/version.txt
 
-            - name: Publish to the "prebuilt" release
+            - name: Publish to the "prebuilt" and "prebuilt-quests" releases
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
                   gh release view prebuilt >/dev/null 2>&1 || gh release create prebuilt --title "Prebuilt Vencord + plugins" \
                       --notes "Built automatically. Windows: run install-prebuilt.ps1 (see the README)." --latest=false
                   gh release upload prebuilt out/* --clobber
+                  gh release view prebuilt-quests >/dev/null 2>&1 || gh release create prebuilt-quests --title "Prebuilt Vencord + plugins + QuestCompleter" \
+                      --notes "Built automatically. Windows: \$env:QUESTS=\"1\" then run install-prebuilt.ps1 (see the README)." --latest=false
+                  gh release upload prebuilt-quests out-quests/* --clobber

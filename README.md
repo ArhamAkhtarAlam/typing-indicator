@@ -24,11 +24,19 @@ curl -fsSL https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/ma
 irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
-**Windows, no building** (no git or Node.js needed, and works when Windows blocks the normal installer with a *"blocked by your organization's Device Guard policy"* error): downloads a ready-made Vencord with all four plugins plus [QuestCompleter](https://github.com/itskonv1/QuestCompleter) (auto-does Discord Quests), asks you to quit Discord, patches it and starts it again. It also puts a **Fix Discord** button on your desktop for after Discord updates.
+**Windows, no building** (no git or Node.js needed, and works when Windows blocks the normal installer with a *"blocked by your organization's Device Guard policy"* error): downloads a ready-made Vencord with all four plugins, asks you to quit Discord, patches it and starts it again. It also puts a **Fix Discord** button on your desktop for after Discord updates.
 
 ```powershell
 irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
 ```
+
+Want [QuestCompleter](https://github.com/itskonv1/QuestCompleter) too (someone else's plugin that does Discord Quests for you; against Discord's rules, so your account could get flagged)? Ask for it, it's never added by itself:
+
+```powershell
+$env:QUESTS="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
+```
+
+After that it stays when you run the installer again or use **Fix Discord**. To take just QuestCompleter out again, run it with `$env:QUESTS="0"`.
 
 The normal Windows installer switches to this by itself if git/Node.js are missing or the build gets blocked. The ready-made build is rebuilt by GitHub Actions on every change and once a day (the `prebuilt` release). To take Vencord out again: `$env:UNINSTALL="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex`.
 
