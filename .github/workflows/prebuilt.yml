@@ -62,6 +62,9 @@ jobs:
                   # pinned to a commit we checked so a bad update can't sneak in
                   git clone -q https://github.com/itskonv1/QuestCompleter.git src/userplugins/QuestCompleter
                   git -C src/userplugins/QuestCompleter checkout -q bf6e70a
+                  # it's made for Equicord: these add the two things plain Vencord doesn't have (QuestStore, QuestTaskType)
+                  cp "$GITHUB_WORKSPACE/extras/questCompleter/compat.ts" src/userplugins/QuestCompleter/
+                  git -C src/userplugins/QuestCompleter apply "$GITHUB_WORKSPACE/extras/questCompleter/compat.patch"
                   build ../out-quests "TypingVerbs ValorantDND RandomUwU AutoMeow QuestCompleter"
                   echo "$(git rev-parse --short HEAD) $GITHUB_SHA quests" > ../out-quests/version.txt
 

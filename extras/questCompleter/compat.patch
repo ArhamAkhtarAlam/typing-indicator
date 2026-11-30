@@ -1,0 +1,43 @@
+diff --git a/completion.ts b/completion.ts
+index 5c3becc..6061cce 100644
+--- a/completion.ts
++++ b/completion.ts
+@@ -4,9 +4,10 @@
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  */
+ 
+-import { QuestTaskType } from "@vencord/discord-types/enums";
++import { QuestTaskType } from "./compat";
+ import { findByCodeLazy, findLazy } from "@webpack";
+-import { FluxDispatcher, QuestStore, RestAPI, showToast } from "@webpack/common";
++import { FluxDispatcher, RestAPI, showToast } from "@webpack/common";
++import { QuestStore } from "./compat";
+ 
+ import { getQuestProgress, getQuestTarget, getQuestTask } from "./helpers";
+ import { settings } from "./settings";
+diff --git a/helpers.ts b/helpers.ts
+index 09866b1..dd5be84 100644
+--- a/helpers.ts
++++ b/helpers.ts
+@@ -4,7 +4,7 @@
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  */
+ 
+-import { QuestTaskType } from "@vencord/discord-types/enums";
++import { QuestTaskType } from "./compat";
+ 
+ import { settings } from "./settings";
+ 
+diff --git a/index.tsx b/index.tsx
+index dde0bdc..0628baa 100644
+--- a/index.tsx
++++ b/index.tsx
+@@ -8,7 +8,7 @@ import "./styles.css";
+ 
+ import definePlugin from "@utils/types";
+ import { findByCodeLazy } from "@webpack";
+-import { QuestStore } from "@webpack/common";
++import { QuestStore } from "./compat";
+ 
+ import { QuestOrchestrator } from "./completion";
+ import {
