@@ -1,4 +1,4 @@
-# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow),
+# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + TsundereTranslator),
 # plus a daily check + 'Fix Discord' button for after Discord updates (needs Python).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 # Re-run it any time to update Vencord + the plugin.
@@ -73,7 +73,7 @@ try {
     }
 
     # ---------- copy plugin + build ----------
-    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow")
+    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "tsundereTranslator")
     foreach ($old in @("noChillZone", "meowTranslator")) {   # taken down / now part of AutoMeow
         $Retired = Join-Path $VencordDir "src\userplugins\$old"
         if (Test-Path $Retired) { Remove-Item -Recurse -Force $Retired }
@@ -142,6 +142,7 @@ Write-Host "   - ValorantDND: DND only while VALORANT runs (turn OFF AutoDNDWhil
 Write-Host "   - RandomUwU: 1% of your messages get uwuified (change the chance in its cog)"
 Write-Host "   - AutoMeow: paw button in the chat bar, every click sends a meow (right-click: dog/fox/bird mode)."
 Write-Host "     Its speech-bubble button (or !cat / !dog) sends messages in animal language, friends with AutoMeow see the real text"
+Write-Host "   - TsundereTranslator: the anger-mark button in the chat bar turns your messages tsundere (or start one with !tsun)"
 if (Test-Path (Join-Path $env:LOCALAPPDATA "vesktop")) {
     Write-Host ""
     Write-Host "Vesktop users: Vesktop Settings -> Developer Options -> Vencord Location -> pick $VencordDir\dist"

@@ -44,7 +44,7 @@ jobs:
               working-directory: vencord
               run: |
                   mkdir -p src/userplugins
-                  for p in typingVerbs valorantDnd randomUwu autoMeow; do cp -R "../$p" src/userplugins/; done
+                  for p in typingVerbs valorantDnd randomUwu autoMeow tsundereTranslator; do cp -R "../$p" src/userplugins/; done
                   pnpm install --frozen-lockfile
                   build() {  # build <out folder> <plugin names that must be in it>
                       # standalone + no updater: Vencord's own updater would replace this build and drop the plugins
@@ -56,7 +56,7 @@ jobs:
                       cp dist/patcher.js dist/preload.js dist/renderer.js dist/renderer.css "$1/"
                   }
                   # normal build: just our plugins
-                  build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow"
+                  build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow TsundereTranslator"
                   echo "$(git rev-parse --short HEAD) $GITHUB_SHA" > ../out/version.txt
                   # second build with QuestCompleter (someone else's plugin), only for people who ask for it.
                   # pinned to a commit we checked so a bad update can't sneak in
@@ -65,7 +65,7 @@ jobs:
                   # it's made for Equicord: these add the two things plain Vencord doesn't have (QuestStore, QuestTaskType)
                   cp "$GITHUB_WORKSPACE/extras/questCompleter/compat.ts" src/userplugins/QuestCompleter/
                   git -C src/userplugins/QuestCompleter apply "$GITHUB_WORKSPACE/extras/questCompleter/compat.patch"
-                  build ../out-quests "TypingVerbs ValorantDND RandomUwU AutoMeow QuestCompleter"
+                  build ../out-quests "TypingVerbs ValorantDND RandomUwU AutoMeow TsundereTranslator QuestCompleter"
                   echo "$(git rev-parse --short HEAD) $GITHUB_SHA quests" > ../out-quests/version.txt
 
             - name: Publish to the "prebuilt" and "prebuilt-quests" releases

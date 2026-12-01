@@ -81,6 +81,18 @@ Windows, this plugin only:
 $env:PLUGINS="autoMeow"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: TsundereTranslator
+
+Turns your messages tsundere. "thanks for helping me" becomes "I-it's not like I'm thankful or anything... b-but thanks for helping me", "i miss you" becomes "I didn't miss you, baka! ...okay maybe a little", and "hey wanna play valo?" becomes "H-hmph. Hi, I guess. Y-you can play valo with me. If you want. Whatever!". It knows a bunch of phrases (thanks, sorry, love/like/miss you, compliments, hi, bye, goodnight, lol, wanna play...) and stutters and adds a "Hmph!" or "Baka!" to everything else. It's random, so the same message comes out differently each time. No AI, it's just rules, so it's instant.
+
+Click the **💢** button in the chat bar to turn it on for every message (it turns red while on), or start one message with `!tsun` (`!tsun thanks for the help`). Commands (`!uwu`, `!escape`, `/...`), links, @mentions, emojis and `code` are left alone. In its settings you can pick how tsundere: *a little*, *normal* or *MAXIMUM BAKA*. Idea by a friend.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="tsundereTranslator"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)
