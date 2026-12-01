@@ -83,7 +83,9 @@ $env:PLUGINS="autoMeow"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/t
 
 ## Bonus plugin: TsundereTranslator
 
-Turns your messages tsundere. "thanks for helping me" becomes "I-it's not like I'm thankful or anything... b-but thanks for helping me", "i miss you" becomes "I didn't miss you, baka! ...okay maybe a little", and "hey wanna play valo?" becomes "H-hmph. Hi, I guess. Y-you can play valo with me. If you want. Whatever!". It knows a bunch of phrases (thanks, sorry, love/like/miss you, compliments, hi, bye, goodnight, lol, wanna play...) and stutters and adds a "Hmph!" or "Baka!" to everything else. It's random, so the same message comes out differently each time. No AI, it's just rules, so it's instant.
+Turns your messages tsundere, without changing what you mean. "can you send me the notes for chemistry" becomes "C-can you send me the notes for chemistry? N-not that I need you to or anything!", "i finished my homework early" becomes "I-I finished my homework early. N-not that I want you to be impressed or anything!", "i miss you so much" becomes "I didn't miss you so much, baka! ...okay, maybe a little", and "hey wanna play valo?" becomes "H-hmph. Hi, I guess. Y-you wanna play valo? I-I guess I could. Not like I was waiting for you to ask!".
+
+It goes sentence by sentence: it knows a lot of phrases (thanks, sorry, love/like/miss you, compliments, are you ok, where are you, wyd, i'm tired, i like/hate/want, let's, can you, please, gg, congrats, happy birthday, brb, idk, hi, bye, goodnight, lol...), and for anything else it looks at whether it's a question or not, so questions stay questions ("What time is it? J-just asking!"). It's random, so the same message comes out differently each time. No AI, it's just rules, so it's instant and works offline.
 
 Click the **💢** button in the chat bar to turn it on for every message (it turns red while on), or start one message with `!tsun` (`!tsun thanks for the help`). Commands (`!uwu`, `!escape`, `/...`), links, @mentions, emojis and `code` are left alone. In its settings you can pick how tsundere: *a little*, *normal* or *MAXIMUM BAKA*. Idea by a friend.
 
