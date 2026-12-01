@@ -89,7 +89,21 @@ It goes sentence by sentence: it knows a lot of phrases (thanks, sorry, love/lik
 
 Click the **💢** button in the chat bar to turn it on for every message (it turns red while on), or start one message with `!tsun` (`!tsun thanks for the help`). Commands (`!uwu`, `!escape`, `/...`), links, @mentions, emojis and `code` are left alone. In its settings you can pick how tsundere: *a little*, *normal* or *MAXIMUM BAKA*. Idea by a friend.
 
-**Ollama mode (optional):** if you have [Ollama](https://ollama.com) on your computer, turn on *useOllama* in the settings and a local AI does the rewriting instead. It understands context much better ("i think i left my charger at your house" → "I-I think I left my charger at your house... it's not like I'm worried or anything! Hmph."). It takes about 1–4 seconds per message, everything stays on your computer, and the default model is `qwen2.5:7b` (`ollama pull qwen2.5:7b`; change it in *ollamaModel*). If Ollama isn't running, takes longer than *ollamaTimeout* (8 seconds), or its answer drops or makes up a link or @mention, that message goes through the normal rules instead. Messages with `code` always use the rules. *ollamaUrl* can point at Ollama on another computer (like `http://192.168.1.50:11434`), but that computer has to be on.
+**AI mode (optional):** pick an AI in the *ai* setting and it rewrites the messages the rules don't know. The rules still handle everything they have a phrase for (thanks, sorry, can you..., hi, gg...), instantly; the AI only gets the rest. It understands context much better ("i think i left my charger at your house" → "I-I think I left my charger at your house... it's not like I'm worried or anything! Hmph."). Choices:
+
+- **Ollama**: an AI on your own computer, so nothing leaves it. The default model is `qwen2.5:7b` (`ollama pull qwen2.5:7b`), about 1–4 seconds per message on a recent Mac. It can also be another computer that's always on, like a **Raspberry Pi**: set *ollamaUrl* to `http://<the Pi's IP>:11434`, start Ollama on the Pi with `OLLAMA_HOST=0.0.0.0` so it can be reached, and use a small model like `qwen2.5:1.5b` in *ollamaModel*.
+- **Groq**: free, and very fast. Get a key at console.groq.com and paste it into *apiKey*.
+- **Google Gemini**: free, with a key from aistudio.google.com. On the free tier Google may use your messages to improve its AI.
+- **OpenRouter**: free models with a key from openrouter.ai, but only about 50 messages a day.
+
+With an online one, your translated messages are sent to that service. The key is saved in Vencord's settings on your computer and only sent to the service you picked. *onlineModel* picks the model; leave it empty for the default.
+
+*aiDelivery* decides when your message goes out:
+
+- **Wait for the AI** (the default): waits up to *aiTimeout* (8 seconds), then sends.
+- **Send right away, edit later**: sends your message exactly as typed, then edits it to the tsundere version when the AI answers (it shows "edited"). This is the one for a slow AI like a Pi, which can take a while.
+
+If the AI fails (not running, too slow, out of free uses, wrong key, or its answer drops or makes up a link or @mention), the rules translate that message instead, and a popup tells you why. Messages with `code` always use the rules.
 
 Windows, this plugin only:
 

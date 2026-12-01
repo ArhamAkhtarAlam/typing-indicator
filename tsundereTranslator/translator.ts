@@ -165,12 +165,17 @@ const bigI = (s: string) => s.replace(/(^|[^\w'-])i(?=$|[\s',.!?])/g, "$1I");
 const cap = (s: string) => s.replace(/^[a-z]/, c => c.toUpperCase());
 
 export function tsundere(input: string, level: Level = "medium") {
+    return translate(input, level).text;
+}
+
+// known = the rules had a phrase for every sentence (so no AI needed); false = some sentence only got stutters and a tag
+export function translate(input: string, level: Level = "medium"): { text: string; known: boolean; } {
     const lv = LEVELS[level] ?? LEVELS.medium;
     const kept: string[] = [];
     const lock = (s: string) => `${kept.push(s) - 1}`;
     let s = input.replace(PROTECT, lock);
     // only links/emojis/code: leave it alone
-    if (!/[a-z]/i.test(s.replace(HOLE, ""))) return input;
+    if (!/[a-z]/i.test(s.replace(HOLE, ""))) return { text: input, known: true };
 
     s = s.trim();
     let starter = "";
@@ -187,7 +192,7 @@ export function tsundere(input: string, level: Level = "medium") {
     const parts = s.match(/[^.!?\n]+[.!?]*|[.!?]+|\n+/g) ?? [];
     const sentences = parts.filter(p => /[a-z]/i.test(p) && !/^\n+$/.test(p));
     const last = sentences[sentences.length - 1];
-    let anyHit = false;
+    let anyHit = false, unknown = false;
 
     const out = parts.map(p => {
         if (/^\n+$/.test(p)) return p;
@@ -206,6 +211,7 @@ export function tsundere(input: string, level: Level = "medium") {
         }
 
         // no phrase: keep the words, just say it tsundere
+        unknown = true;
         const question = punct.includes("?") || QUESTION_WORDS.test(body);
         let t = chance(lv.stutter) ? body.replace(/^[a-z][a-z']*/i, stutter) : body;
         t += punct || (question ? "?" : "");
@@ -229,5 +235,5 @@ export function tsundere(input: string, level: Level = "medium") {
     // restore twice: a rule's line can hold a protected link/emoji
     s = s.replace(HOLE, (_, i) => kept[+i]).replace(HOLE, (_, i) => kept[+i]).trim();
     if (chance(lv.blush)) s += pick(BLUSHES);
-    return s.length > MAX_LEN ? input : s;
+    return { text: s.length > MAX_LEN ? input : s, known: !unknown };
 }
