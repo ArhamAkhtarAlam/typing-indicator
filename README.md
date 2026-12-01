@@ -89,6 +89,8 @@ It goes sentence by sentence: it knows a lot of phrases (thanks, sorry, love/lik
 
 Click the **💢** button in the chat bar to turn it on for every message (it turns red while on), or start one message with `!tsun` (`!tsun thanks for the help`). Commands (`!uwu`, `!escape`, `/...`), links, @mentions, emojis and `code` are left alone. In its settings you can pick how tsundere: *a little*, *normal* or *MAXIMUM BAKA*. Idea by a friend.
 
+**Ollama mode (optional):** if you have [Ollama](https://ollama.com) on your computer, turn on *useOllama* in the settings and a local AI does the rewriting instead. It understands context much better ("i think i left my charger at your house" → "I-I think I left my charger at your house... it's not like I'm worried or anything! Hmph."). It takes about 1–4 seconds per message, everything stays on your computer, and the default model is `qwen2.5:7b` (`ollama pull qwen2.5:7b`; change it in *ollamaModel*). If Ollama isn't running, takes longer than *ollamaTimeout* (8 seconds), or its answer drops or makes up a link or @mention, that message goes through the normal rules instead. Messages with `code` always use the rules. *ollamaUrl* can point at Ollama on another computer (like `http://192.168.1.50:11434`), but that computer has to be on.
+
 Windows, this plugin only:
 
 ```powershell
