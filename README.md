@@ -125,7 +125,7 @@ Messages that edit themselves. Start a message with one of these:
 - `!decode meet at 8`: starts as glitchy symbols (`▞▒!▓ =$ ¤`) that decode into your message.
 - `!countdown we won`: 3️⃣, 2️⃣, 1️⃣, then your message.
 - `!boom 10 delete this later`: your message with "💣 self-destructs in 10s" under it, then it turns into "💥 *This message has self-destructed.*" (3 to 600 seconds, 10 by default).
-- `!swap i love you >> ok`: sends "i love you", and once they've had time to read it (3 to 20 seconds depending on how long it is, or set it yourself: `!swap 8 i love you >> ok`), it quietly turns into "ok". Discord still shows a small "(edited)", notifications show the first part, and anyone with a message-logger plugin can see the original.
+- `!swap i love you >> ok`: sends "i love you", and once they've had time to read it (3 to 20 seconds depending on how long it is, or set it yourself, anywhere from 0.1 to 60 seconds: `!swap 8 i love you >> ok`, `!swap 0.1 i love you >> ok`), it quietly turns into "ok". Discord still shows a small "(edited)", notifications show the first part, and anyone with a message-logger plugin can see the original.
 - `!fx`: shows the list (only to you).
 
 Links, @mentions and emojis stay intact, but @mentions inside these don't ping (Discord only pings for what's in a message when it's first sent; `!swap`'s first part does ping). The edits are spaced out so Discord's edit limits don't kick in. Works with RandomUwU: a trap still gets you, it uwuifies the message that gets revealed.

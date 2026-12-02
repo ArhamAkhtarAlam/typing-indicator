@@ -99,7 +99,7 @@ export function boom(text: string, seconds: number): Made {
 export const readTime = (text: string) => Math.min(20, Math.max(3, Math.round(2 + 0.3 * text.split(/\s+/).filter(Boolean).length)));
 
 export function swap(first: string, then: string, seconds = readTime(first)): Made {
-    return { first, frames: [{ content: then, wait: seconds * 1000 }] };
+    return { first, frames: [{ content: then, wait: Math.round(seconds * 1000) }] };
 }
 
 export const COMMANDS = ["load", "drama", "decode", "countdown", "boom", "swap"] as const;
@@ -116,8 +116,8 @@ export function build(cmd: Command, rest: string): Effect | { error: string; } {
     if (!text) return { error: cmd === "swap" ? "Write both messages, like `!swap i love you >> ok`" : `Write a message after it, like \`!${cmd}${cmd === "boom" ? " 10" : ""} i have news\`` };
     if (cmd === "swap") {
         // text = "[seconds] first >> then"; the part after >> is the real message
-        const secs = text.match(/^(\d{1,2})s?\s+(?=[\s\S]*>>)/);
-        const own = secs ? Math.min(60, Math.max(1, +secs[1])) : undefined;
+        const secs = text.match(/^(\d{0,2}(?:\.\d+)?)s?\s+(?=[\s\S]*>>)/);   // 8, 0.1, .5
+        const own = secs && secs[1] ? Math.min(60, Math.max(0.1, +secs[1])) : undefined;
         if (secs) text = text.slice(secs[0].length);
         const m = text.match(/^([\s\S]*?)\s*>>\s*([\s\S]*)$/);
         if (!m || !m[1].trim() || !m[2].trim()) return { error: "Write both messages with >> between them, like `!swap i love you >> ok`" };

@@ -28,7 +28,7 @@ const HELP = [
     "`!decode secret plans`: glitchy symbols that decode into your message",
     "`!countdown we won`: 3️⃣ 2️⃣ 1️⃣ then your message",
     "`!boom 10 delete this later`: turns into 💥 after 10 seconds (3 to 600)",
-    "`!swap i love you >> ok`: sends the first part, and once they've read it, it quietly becomes the second (3 to 20 seconds depending on length, or set it: `!swap 8 i love you >> ok`). Shows \"edited\"; notifications show the first part",
+    "`!swap i love you >> ok`: sends the first part, and once they've read it, it quietly becomes the second (3 to 20 seconds depending on length, or set it, 0.1 to 60: `!swap 8 i love you >> ok`, `!swap 0.1 i love you >> ok`). Shows \"edited\"; notifications show the first part",
     "-# @mentions inside them don't ping",
 ].join("\n");
 

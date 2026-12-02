@@ -177,7 +177,7 @@ export function addTraps(channelId: string, count: number) {
 
 // "!uwu", "!uwu @you", "@you !uwu", "!uwu @you x5"; also "!u-uwu" from friends on older versions
 // MessageFX commands: "!load " / "!boom 10 " stays, the rest is the message
-const FX_CMD = /^(\s*!(?:load|drama|decode|countdown|boom|swap)\s+(?:\d{1,3}s?\s+)?)([\s\S]+)$/i;
+const FX_CMD = /^(\s*!(?:load|drama|decode|countdown|boom|swap)\s+(?:\d{0,3}(?:\.\d+)?s?\s+)?)([\s\S]+)$/i;
 const UWU_CMD = /^\s*(<@!?\d+>\s*)*!(u-)*uwu\b/i;
 
 // "!uwu @you x5" -> 5 (1 if there's no number, at most 100 per message)
