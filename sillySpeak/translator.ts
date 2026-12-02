@@ -113,11 +113,13 @@ function pirate(s: string) {
 }
 
 // ---------- shakespeare ----------
+// verbs that get "thou ___est" / "it ___eth"
+const BARD_VERBS = "know|think|see|say|like|love|hate|need|mean|go|come|get|look|play|feel|hear|speak|understand|remember|forget|seem|make|take|keep|work|sound|break|lag|win|lose|suck";
 const BARD_SWAPS: Swap[] = [
     ["how are you", "how fare thee"], ["are you", "art thou"], ["you'?re|youre|you are|ur", "thou art"],
     ["do you", "dost thou"], ["did you", "didst thou"], ["can you", "canst thou"], ["will you", "wilt thou"],
     ["have you", "hast thou"], ["you have", "thou hast"], ["you do", "thou dost"], ["you will", "thou wilt"],
-    ["you can", "thou canst"], ["it'?s|it is", "'tis"], ["it was", "'twas"],
+    ["you can", "thou canst"], ["you don'?t", "thou dost not"], ["it'?s|it is", "'tis"], ["it was", "'twas"],
     ["i think", "methinks"], ["i don'?t know|idk|i dunno", "I know not"], ["don'?t", "do not"], ["can'?t", "cannot"],
     ["won'?t", "will not"], ["i'?m|im", "I am"], ["wanna|want to", "wish to"], ["want", "desire"],
     ["good ?night|gn", "good night"],
@@ -128,26 +130,50 @@ const BARD_SWAPS: Swap[] = [
     ["lol|lmao|haha+|xd", "ha! most droll"], ["omg|wow|whoa", "by my troth"], ["brb|afk", "I shall return anon"],
     ["maybe|perhaps", "perchance"], ["really", "verily"], ["very", "most"], ["why", "wherefore"],
     ["here", "hither"], ["before", "ere"], ["often", "oft"], ["soon|later", "anon"], ["nothing", "naught"],
-    ["tomorrow|tmrw|tmr", "on the morrow"], ["tonight", "this night"],
+    ["tomorrow|tmrw|tmr", "on the morrow"], ["tonight", "this night"], ["house|home", "dwelling"],
     ["friends|guys|everyone|y'?all|yall", "good gentles"], ["friend|bro|dude|buddy|mate", "good sir"],
     ["idiot", "knave"], ["stupid|dumb", "foolish"], ["cool|awesome|nice|great|amazing", "most excellent"],
-    ["money|cash", "coin"], ["does", "doth"], ["has", "hath"],
+    ["laggy", "sluggish"], ["money|cash", "coin"], ["does", "doth"], ["has", "hath"],
+    ["says", "saith"], ["goes", "goeth"],
+    [`you(?= (?:${BARD_VERBS})\\b)`, "thou"],   // "you know" -> "thou know", then "knowest" below
     ["yours", "thine"], ["your", "thy"], ["you|u", "thee"],
 ];
 
+// thou know -> thou knowest, thou say -> thou sayest
+const thouVerb = (v: string) => ({ say: "sayest", go: "goest", see: "seest" } as Record<string, string>)[v.toLowerCase()] ?? v.replace(/e$/, "") + "est";
+
+// endings that fit the mood of the message
+const ENDINGS = {
+    sad: ["O, cruel fate!", "Alack the day!", "Woe is me!", "Fie upon it!"],
+    happy: ["Huzzah!", "Joy unbounded!", "'Tis a glorious day!"],
+    insult: ["Thy wit doth wander lost!", "Thy ignorance wounds me deeply.", "Out, out, thou fool!"],
+    question: ["Speak!", "Pray, tell!", "Answer me, I beseech thee!"],
+    plain: ["Forsooth!", "'Tis so!", "Mark my words!", "So be it!"],
+};
+const SAD = /\b(?:dying|dead|died|lag|laggy|sluggish|tired|sad|hate|lost|lose|broke|broken|bad|sucks?|worst|sick|cry|crying|ugh|failed?|late)\b/i;
+const HAPPY = /\b(?:won|win|yay|love|excellent|thank|thee kindly|happy|glad|finally|passed|got \d+|huzzah)\b/i;
+const INSULT = /\b(?:foolish|knave|fool)\b/i;
+
 function shakespeare(s: string) {
-    const before = s;
     s = applySwaps(s, BARD_SWAPS);
+    s = s.replace(new RegExp(`(?<![\\w'])(thou) (${BARD_VERBS})(?![\\w'])`, "gi"), (_, t, v) => `${t} ${thouVerb(v)}`);
+    s = s.replace(/(?<![\w'])(he|she|it|this|that) (works|keeps|looks|seems|sounds|makes|takes|comes|feels|gets|needs|wants|knows|thinks|loves|hates|lags|breaks|sucks|keeps)(?![\w'])/gi,
+        (_, who, v) => `${who} ${v.toLowerCase() === "makes" ? "maketh" : v.toLowerCase() === "takes" ? "taketh" : v.toLowerCase() === "comes" ? "cometh" : v.slice(0, -1) + "eth"}`);
+    // "thee just do not get it" -> "thou just dost not get it", "thee really know" -> "thou really knowest"
+    s = s.replace(/(?<![\w'])thee (just|really|never|always|still|even|literally) do not(?![\w'])/gi, (m, adv) => keepCase(m, `thou ${adv} dost not`));
+    s = s.replace(new RegExp(`(?<![\\w'])thee (just|really|never|always|still|even|literally) (${BARD_VERBS})(?![\\w'])`, "gi"), (m, adv, v) => keepCase(m, `thou ${adv} ${thouVerb(v)}`));
     s = s.replace(/(?<![\w'])thy(?=\s+[aeiou])/gi, m => keepCase(m, "thine"));   // thine eyes
-    let opened = false;
-    if (chance(0.35) && !/^(?:good morrow|methinks)/i.test(s)) {
-        opened = true;
-        s = pick(["Hark! ", "Lo, ", "Alas, "]) + s.replace(/^[A-Z](?![A-Z'])/, c => c.toLowerCase());
+
+    const mood = /\?$/.test(s) ? "question" : INSULT.test(s) ? "insult" : SAD.test(s) ? "sad" : HAPPY.test(s) ? "happy" : "plain";
+    if (chance(0.35) && !/^(?:good morrow|methinks|I know not)/i.test(s)) {
+        const openers = mood === "sad" ? ["Alas, ", "O, "] : mood === "happy" ? ["Hark! ", "Lo, "] : ["Hark! ", "Lo, ", "Pray, "];
+        s = pick(openers) + s.replace(/^[A-Z](?![A-Z'])/, c => c.toLowerCase());
     }
-    if (/good night/i.test(s)) s = endWith(s, " Parting is such sweet sorrow.");
-    else if (chance(opened ? 0.3 : 0.5) || s.toLowerCase() === before.toLowerCase()) {
-        s = /\?$/.test(s) ? s + pick([" Speak!", " Pray, tell!"])
-            : s.replace(/[.!\s]*$/, "") + pick([", forsooth!", ", good sir.", ". Huzzah!", ". 'Tis so!", " 🎭"]);
+    if (/good night/i.test(s)) return endWith(s, " Parting is such sweet sorrow.");
+    if (chance(0.8)) {
+        const first = s.split(/[\s,!]/)[0];   // don't start and end with the same word ("O, ... O, cruel fate!")
+        const endings = ENDINGS[mood].filter(e => !e.startsWith(first + ",") && !e.startsWith(first + " "));
+        s = endWith(s.replace(/[.\s]*$/, "") + (/[!?]$/.test(s) ? "" : "!"), " " + pick(endings.length ? endings : ENDINGS[mood]));
     }
     return s;
 }

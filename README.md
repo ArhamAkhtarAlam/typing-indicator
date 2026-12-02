@@ -87,14 +87,14 @@ Talk like a **caveman**, a **pirate**, **Shakespeare** or a **tsundere**:
 
 - 🦴 Caveman: "i'm going to the store, do you want food?" → "me go store, you want food? ugh."
 - 🏴‍☠️ Pirate: "hey can you send me the notes for chemistry" → "Ahoy, can ye send me th' notes fer chemistry"
-- 🎭 Shakespeare: "are you coming tomorrow?" → "Art thou coming on the morrow? Speak!", "i think i left my charger at your house" → "Methinks I left my charger at thy house"
+- 🎭 Shakespeare: "are you coming tomorrow?" → "Art thou coming on the morrow? Pray, tell!", "you know what i mean" → "Thou knowest what I mean! Mark my words!". With the AI on (below) it gets properly dramatic: "it's not confusing, you just don't get it" → "Confusing? Nay, 'tis but thy understanding that faileth, for the truth shineth bright before thee!"
 - 💢 Tsundere (idea by a friend): "can you send me the notes for chemistry" → "C-can you send me the notes for chemistry? N-not that I need you to or anything!", "i miss you so much" → "I didn't miss you so much, baka! ...okay, maybe a little"
 
-Click its speech-bubble button in the chat bar to turn it on for every message (it turns yellow while on), and right-click it to switch voice. Or start one message with `!caveman`, `!pirate`, `!shakespeare` or `!tsun` (`!pirate where are you`). It's random, so the same message comes out a bit differently each time. It's all rules, so it's instant. Commands (`!uwu`, `/...`), links, @mentions, emojis and `code` are left alone.
+Click its speech-bubble button in the chat bar to turn it on for every message (it turns yellow while on), and right-click it to switch voice. Or start one message with `!caveman`, `!pirate`, `!shakespeare` or `!tsun` (`!pirate where are you`). It's random, so the same message comes out a bit differently each time. Without an AI it's all rules, so it's instant. Commands (`!uwu`, `/...`), links, @mentions, emojis and `code` are left alone.
 
 **Tsundere** keeps your meaning: it goes sentence by sentence and knows a lot of phrases (thanks, sorry, love/like/miss you, compliments, are you ok, where are you, wyd, i'm tired, i like/hate/want, let's, can you, please, gg, congrats, happy birthday, brb, idk, hi, bye, goodnight, lol...). For anything else it checks whether it's a question, so questions stay questions ("What time is it? J-just asking!"). In the settings you can pick how tsundere: *a little*, *normal* or *MAXIMUM BAKA*. (It used to be its own plugin, TsundereTranslator; your settings for it move over by themselves.)
 
-**Tsundere AI (optional):** pick an AI in the *ai* setting and it rewrites the tsundere messages the rules don't know. The rules still handle everything they have a phrase for (thanks, sorry, can you..., hi, gg...), instantly; the AI only gets the rest. It understands context much better ("i think i left my charger at your house" → "I-I think I left my charger at your house... it's not like I'm worried or anything! Hmph."). Choices:
+**AI (optional, for Shakespeare and tsundere):** pick an AI in the *ai* setting. Shakespeare then always goes through the AI (it writes real dramatic Shakespeare; the rules can only swap words), and tsundere uses it for the messages its rules don't know. Caveman and pirate always use the rules. The rules still handle everything they have a phrase for (thanks, sorry, can you..., hi, gg...), instantly; the AI only gets the rest. It understands context much better ("i think i left my charger at your house" → "I-I think I left my charger at your house... it's not like I'm worried or anything! Hmph."). Choices:
 
 - **Ollama**: an AI on your own computer, so nothing leaves it. The default model is `qwen2.5:7b` (`ollama pull qwen2.5:7b`), about 1–4 seconds per message on a recent Mac. It can also be another computer that's always on, like a **Raspberry Pi**: set *ollamaUrl* to `http://<the Pi's IP>:11434`, start Ollama on the Pi with `OLLAMA_HOST=0.0.0.0` so it can be reached, and use a small model like `qwen2.5:1.5b` in *ollamaModel*.
 - **Groq**: free, and very fast. Get a key at console.groq.com and paste it into *apiKey*.
@@ -108,7 +108,7 @@ With an online one, your translated messages are sent to that service. The key i
 - **Wait for the AI** (the default): waits up to *aiTimeout* (8 seconds), then sends.
 - **Send right away, edit later**: sends your message exactly as typed, then edits it to the tsundere version when the AI answers (it shows "edited"). This is the one for a slow AI like a Pi, which can take a while.
 
-If the AI fails (not running, too slow, out of free uses, wrong key, or its answer drops or makes up a link or @mention), the rules translate that message instead, and a popup tells you why. Messages with `code` always use the rules.
+If the AI fails (not running, too slow, out of free uses, wrong key, or its answer drops or makes up a link or @mention, or changes a number), the rules translate that message instead, and a popup tells you why. Messages with `code` always use the rules.
 
 Windows, this plugin only:
 

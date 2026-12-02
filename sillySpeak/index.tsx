@@ -3,8 +3,8 @@
  *   🗨 button in the chat bar  -> click: turn it on/off for every message, right-click: switch voice
  *   !caveman / !pirate / !shakespeare / !tsun <message> -> just this one message
  * Commands (!uwu, !escape, /...), links, @mentions, emojis and `code` are left alone.
- * Tsundere has extras (it used to be its own plugin, TsundereTranslator): three levels, and an optional
- * AI for the messages its rules don't know: Ollama on this computer or another one (like a Raspberry Pi),
+ * Tsundere has extras (it used to be its own plugin, TsundereTranslator): three levels. And an optional AI
+ * writes proper dramatic Shakespeare and the tsundere messages the rules don't know: Ollama on this computer or another one (like a Raspberry Pi),
  * or a free online AI with an API key (Groq, Gemini, OpenRouter). It can wait for the AI before sending,
  * or send right away and edit the message once the AI answers. The rules take over whenever the AI fails.
  */
@@ -15,7 +15,7 @@ import definePlugin, { OptionType } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { ChannelStore, RestAPI, showToast, UserStore } from "@webpack/common";
 
-import { AiConfig, aiTsundere, DEFAULT_MODELS, Service, warmUp } from "./ai";
+import { AiConfig, aiRewrite, AiVoice, DEFAULT_MODELS, Service, warmUp } from "./ai";
 import { LABELS, speak, Voice, VOICES } from "./translator";
 import { Level, translate as tsundere } from "./tsundere";
 
@@ -41,7 +41,7 @@ const settings = definePluginSettings({
     },
     ai: {
         type: OptionType.SELECT,
-        description: "Tsundere AI: let an AI rewrite the messages the tsundere rules don't know, it gets the context much better. If it fails, the rules are used",
+        description: "AI for Shakespeare and tsundere: an AI writes proper dramatic Shakespeare (every message) and the tsundere messages the rules don't know. Caveman and pirate always use the rules. If the AI fails, the rules are used",
         options: [
             { label: "Off (just the rules, instant)", value: "off", default: true },
             { label: "Ollama (this computer, or another one like a Raspberry Pi: set ollamaUrl)", value: "ollama" },
@@ -53,7 +53,7 @@ const settings = definePluginSettings({
     },
     aiDelivery: {
         type: OptionType.SELECT,
-        description: "Tsundere AI: wait for the AI before sending, or send your message right away and edit it once the AI answers (best for a slow AI like a Raspberry Pi)",
+        description: "AI: wait for the AI before sending, or send your message right away and edit it once the AI answers (best for a slow AI like a Raspberry Pi)",
         options: [
             { label: "Wait for the AI, then send (up to aiTimeout seconds)", value: "wait", default: true },
             { label: "Send right away as typed, edit it when the AI is done (shows 'edited')", value: "edit" },
@@ -61,27 +61,27 @@ const settings = definePluginSettings({
     },
     aiTimeout: {
         type: OptionType.NUMBER,
-        description: "Tsundere AI: how many seconds to wait for the AI before using the rules. With 'edit it when the AI is done', it waits up to 15x this (2 minutes by default)",
+        description: "AI: how many seconds to wait for the AI before using the rules. With 'edit it when the AI is done', it waits up to 15x this (2 minutes by default)",
         default: 8,
     },
     ollamaUrl: {
         type: OptionType.STRING,
-        description: "Tsundere AI, Ollama: where it runs. This computer: http://localhost:11434. A Raspberry Pi: http://<its IP>:11434 (start Ollama there with OLLAMA_HOST=0.0.0.0)",
+        description: "AI, Ollama: where it runs. This computer: http://localhost:11434. A Raspberry Pi: http://<its IP>:11434 (start Ollama there with OLLAMA_HOST=0.0.0.0)",
         default: "http://localhost:11434",
     },
     ollamaModel: {
         type: OptionType.STRING,
-        description: "Tsundere AI, Ollama: which model (one from 'ollama list'). On a Raspberry Pi use a small one like qwen2.5:1.5b",
+        description: "AI, Ollama: which model (one from 'ollama list'). On a Raspberry Pi use a small one like qwen2.5:1.5b",
         default: "qwen2.5:7b",
     },
     apiKey: {
         type: OptionType.STRING,
-        description: "Tsundere AI, Groq / Gemini / OpenRouter: your free API key (saved in Vencord's settings on this computer, and only sent to the service you picked)",
+        description: "AI, Groq / Gemini / OpenRouter: your free API key (saved in Vencord's settings on this computer, and only sent to the service you picked)",
         default: "",
     },
     onlineModel: {
         type: OptionType.STRING,
-        description: `Tsundere AI, Groq / Gemini / OpenRouter: which model. Empty = ${DEFAULT_MODELS.groq} on Groq, ${DEFAULT_MODELS.gemini} on Gemini, ${DEFAULT_MODELS.openrouter} on OpenRouter`,
+        description: `AI, Groq / Gemini / OpenRouter: which model. Empty = ${DEFAULT_MODELS.groq} on Groq, ${DEFAULT_MODELS.gemini} on Gemini, ${DEFAULT_MODELS.openrouter} on OpenRouter`,
         default: "",
     },
 }).withPrivateSettings<{ tsundereMoved?: boolean; }>();
@@ -117,8 +117,8 @@ async function warm(tell = false) {
 const needsAi = (rules: { known: boolean; }) => !rules.known && service() !== "off" && !IS_WEB;
 
 let lastFailToast = 0;
-async function askAi(text: string, rulesText: string) {
-    const res = await aiTsundere(text, config());
+async function askAi(text: string, rulesText: string, voice: AiVoice) {
+    const res = await aiRewrite(text, voice, config());
     if (res.text) return res.text;
     // tell you why, but not on every single message
     if (res.error !== "has code" && Date.now() - lastFailToast > 60_000) {
@@ -217,20 +217,22 @@ export default definePlugin({
             text = content;
         } else return;
 
-        if (voice !== "tsundere") { msg.content = speak(text, voice); return; }
-
-        const rules = tsundere(text, (settings.store.level ?? "medium") as Level);
+        // the rules' version: what gets sent if there's no AI (or it fails)
+        let rules: { text: string; known: boolean; };
+        if (voice === "tsundere") rules = tsundere(text, (settings.store.level ?? "medium") as Level);
+        else rules = { text: speak(text, voice), known: voice !== "shakespeare" };   // Shakespeare always goes to the AI
         if (!needsAi(rules)) { msg.content = rules.text; return; }
+        const aiVoice = voice as AiVoice;
 
         if (editLater()) {
             // send it as typed now; the AI (or the rules, if it fails) rewrites it in the background
             msg.content = text;
             const now = Date.now();
             while (pending.length && now - pending[0].at > 60_000) pending.shift();   // never matched: forget
-            pending.push({ channelId, at: now, result: askAi(text, rules.text) });
+            pending.push({ channelId, at: now, result: askAi(text, rules.text, aiVoice) });
             return;
         }
-        msg.content = await askAi(text, rules.text);
+        msg.content = await askAi(text, rules.text, aiVoice);
     },
 
     flux: {
