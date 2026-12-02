@@ -7,7 +7,7 @@
 
 import type { PluginNative } from "@utils/types";
 
-const Native = VencordNative.pluginHelpers.TsundereTranslator as PluginNative<typeof import("./native")>;
+const Native = VencordNative.pluginHelpers.SillySpeak as PluginNative<typeof import("./native")>;
 
 const SYSTEM = `You rewrite Discord messages in a tsundere voice. Rules:
 - Keep EXACTLY the same meaning and intent. A question stays a question, a request stays a request, a yes stays a yes, an argument stays an argument. Never refuse, never change the facts, never answer the message.

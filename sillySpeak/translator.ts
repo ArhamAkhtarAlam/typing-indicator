@@ -1,14 +1,15 @@
 /*
- * SillySpeak's three voices, all plain rules (instant, offline):
+ * SillySpeak's caveman, pirate and Shakespeare voices, all plain rules (instant, offline).
+ * The tsundere voice lives in tsundere.ts (it has more to it: levels and an optional AI).
  *   caveman:     "i'm going to the store, do you want food?" -> "me go store. you want food? Ugh."
  *   pirate:      "hey can you send me the notes"             -> "Ahoy, can ye send me th' notes, matey?"
  *   shakespeare: "are you coming tomorrow?"                  -> "Art thou coming on the morrow? Forsooth!"
  * Links, @mentions, emojis and `code` are never changed.
  */
 
-export type Voice = "caveman" | "pirate" | "shakespeare";
-export const VOICES: Voice[] = ["caveman", "pirate", "shakespeare"];
-export const LABELS: Record<Voice, string> = { caveman: "🦴 Caveman", pirate: "🏴‍☠️ Pirate", shakespeare: "🎭 Shakespeare" };
+export type Voice = "caveman" | "pirate" | "shakespeare" | "tsundere";
+export const VOICES: Voice[] = ["caveman", "pirate", "shakespeare", "tsundere"];
+export const LABELS: Record<Voice, string> = { caveman: "🦴 Caveman", pirate: "🏴‍☠️ Pirate", shakespeare: "🎭 Shakespeare", tsundere: "💢 Tsundere" };
 
 export const MAX_LEN = 2000;
 
@@ -156,7 +157,7 @@ function shakespeare(s: string) {
 const PROTECT = /```[\s\S]*?```|`[^`]*`|https?:\/\/\S+|<[^<>\s]+>|:[a-z0-9_+-]+:/gi;
 const HOLE = /(\d+)/g;
 
-export function speak(input: string, voice: Voice) {
+export function speak(input: string, voice: Exclude<Voice, "tsundere">) {
     const kept: string[] = [];
     let s = input.replace(PROTECT, m => `${kept.push(m) - 1}`).trim();
     if (!/[a-z]/i.test(s.replace(HOLE, ""))) return input;   // only links/emojis/code

@@ -1,16 +1,23 @@
 /*
- * SillySpeak: talk like a caveman, a pirate or Shakespeare.
+ * SillySpeak: talk like a caveman, a pirate, Shakespeare or a tsundere.
  *   🗨 button in the chat bar  -> click: turn it on/off for every message, right-click: switch voice
- *   !caveman / !pirate / !shakespeare <message> -> just this one message
+ *   !caveman / !pirate / !shakespeare / !tsun <message> -> just this one message
  * Commands (!uwu, !escape, /...), links, @mentions, emojis and `code` are left alone.
+ * Tsundere has extras (it used to be its own plugin, TsundereTranslator): three levels, and an optional
+ * AI for the messages its rules don't know: Ollama on this computer or another one (like a Raspberry Pi),
+ * or a free online AI with an API key (Groq, Gemini, OpenRouter). It can wait for the AI before sending,
+ * or send right away and edit the message once the AI answers. The rules take over whenever the AI fails.
  */
 
 import { ChatBarButton } from "@api/ChatButtons";
-import { definePluginSettings } from "@api/Settings";
+import { definePluginSettings, PlainSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
-import { ChannelStore, showToast } from "@webpack/common";
+import { Message } from "@vencord/discord-types";
+import { ChannelStore, RestAPI, showToast, UserStore } from "@webpack/common";
 
+import { AiConfig, aiTsundere, DEFAULT_MODELS, Service, warmUp } from "./ai";
 import { LABELS, speak, Voice, VOICES } from "./translator";
+import { Level, translate as tsundere } from "./tsundere";
 
 const settings = definePluginSettings({
     voice: {
@@ -20,14 +27,138 @@ const settings = definePluginSettings({
     },
     alwaysOn: {
         type: OptionType.BOOLEAN,
-        description: "Translate every message you send (click the chat bar button to turn this on/off). Off: only messages starting with !caveman, !pirate or !shakespeare",
+        description: "Translate every message you send (click the chat bar button to turn this on/off). Off: only messages starting with !caveman, !pirate, !shakespeare or !tsun",
         default: false,
     },
-});
+    level: {
+        type: OptionType.SELECT,
+        description: "Tsundere: how tsundere (for the rules; the AI does its own thing)",
+        options: [
+            { label: "A little (some stutters)", value: "low" },
+            { label: "Normal", value: "medium", default: true },
+            { label: "MAXIMUM BAKA", value: "high" },
+        ],
+    },
+    ai: {
+        type: OptionType.SELECT,
+        description: "Tsundere AI: let an AI rewrite the messages the tsundere rules don't know, it gets the context much better. If it fails, the rules are used",
+        options: [
+            { label: "Off (just the rules, instant)", value: "off", default: true },
+            { label: "Ollama (this computer, or another one like a Raspberry Pi: set ollamaUrl)", value: "ollama" },
+            { label: "Groq (free API key from console.groq.com, very fast)", value: "groq" },
+            { label: "Google Gemini (free API key from aistudio.google.com; Google may use the messages to improve its AI)", value: "gemini" },
+            { label: "OpenRouter (free API key from openrouter.ai, about 50 messages a day)", value: "openrouter" },
+        ],
+        onChange: () => warm(true),
+    },
+    aiDelivery: {
+        type: OptionType.SELECT,
+        description: "Tsundere AI: wait for the AI before sending, or send your message right away and edit it once the AI answers (best for a slow AI like a Raspberry Pi)",
+        options: [
+            { label: "Wait for the AI, then send (up to aiTimeout seconds)", value: "wait", default: true },
+            { label: "Send right away as typed, edit it when the AI is done (shows 'edited')", value: "edit" },
+        ],
+    },
+    aiTimeout: {
+        type: OptionType.NUMBER,
+        description: "Tsundere AI: how many seconds to wait for the AI before using the rules. With 'edit it when the AI is done', it waits up to 15x this (2 minutes by default)",
+        default: 8,
+    },
+    ollamaUrl: {
+        type: OptionType.STRING,
+        description: "Tsundere AI, Ollama: where it runs. This computer: http://localhost:11434. A Raspberry Pi: http://<its IP>:11434 (start Ollama there with OLLAMA_HOST=0.0.0.0)",
+        default: "http://localhost:11434",
+    },
+    ollamaModel: {
+        type: OptionType.STRING,
+        description: "Tsundere AI, Ollama: which model (one from 'ollama list'). On a Raspberry Pi use a small one like qwen2.5:1.5b",
+        default: "qwen2.5:7b",
+    },
+    apiKey: {
+        type: OptionType.STRING,
+        description: "Tsundere AI, Groq / Gemini / OpenRouter: your free API key (saved in Vencord's settings on this computer, and only sent to the service you picked)",
+        default: "",
+    },
+    onlineModel: {
+        type: OptionType.STRING,
+        description: `Tsundere AI, Groq / Gemini / OpenRouter: which model. Empty = ${DEFAULT_MODELS.groq} on Groq, ${DEFAULT_MODELS.gemini} on Gemini, ${DEFAULT_MODELS.openrouter} on OpenRouter`,
+        default: "",
+    },
+}).withPrivateSettings<{ tsundereMoved?: boolean; }>();
 
 const voiceNow = (): Voice => VOICES.includes(settings.store.voice) ? settings.store.voice : "pirate";
-const ONE_SHOT = /^\s*!(caveman|pirate|shakespeare|bard)\s+([\s\S]+)$/i;
+const ONE_SHOT = /^\s*!(caveman|pirate|shakespeare|bard|tsun|tsundere)\s+([\s\S]+)$/i;
 
+// ---------- tsundere's AI ----------
+const service = () => (settings.store.ai ?? "off") as Service | "off";
+const editLater = () => service() !== "off" && settings.store.aiDelivery === "edit";
+
+function config(): AiConfig {
+    const s = service() as Service;
+    const secs = Math.max(1, settings.store.aiTimeout || 8) * (editLater() ? 15 : 1);
+    return {
+        service: s,
+        ollamaUrl: settings.store.ollamaUrl || "http://localhost:11434",
+        model: s === "ollama" ? (settings.store.ollamaModel || "qwen2.5:7b") : (settings.store.onlineModel?.trim() || DEFAULT_MODELS[s]),
+        key: settings.store.apiKey ?? "",
+        timeoutMs: secs * 1000,
+    };
+}
+
+// load the Ollama model in the background so your first tsundere message isn't the slow one
+async function warm(tell = false) {
+    if (IS_WEB || service() !== "ollama") return;
+    const c = config();
+    const res = await warmUp(c.ollamaUrl, c.model);
+    if (tell) showToast({ text: res.error ? `Couldn't reach Ollama (${res.error}), the rules will be used` : `Ollama is ready (${c.model})` });
+}
+
+// the AI is only asked when the rules don't know the message: the rules are instant and say it better
+const needsAi = (rules: { known: boolean; }) => !rules.known && service() !== "off" && !IS_WEB;
+
+let lastFailToast = 0;
+async function askAi(text: string, rulesText: string) {
+    const res = await aiTsundere(text, config());
+    if (res.text) return res.text;
+    // tell you why, but not on every single message
+    if (res.error !== "has code" && Date.now() - lastFailToast > 60_000) {
+        lastFailToast = Date.now();
+        showToast({ text: `AI: ${res.error}. Used the rules instead` });
+    }
+    return rulesText;
+}
+
+// send now, edit later. Discord doesn't say which sent message is which, so: your next own message in that channel is the one
+interface Pending { channelId: string; at: number; result: Promise<string>; }
+const pending: Pending[] = [];
+
+async function editWhenReady(p: Pending, message: Message) {
+    const content = await p.result;
+    if (!content || content === message.content) return;
+    try {
+        await RestAPI.patch({ url: `/channels/${message.channel_id}/messages/${message.id}`, body: { content } });
+    } catch {
+        // deleted it in the meantime, or no permission: nothing to do
+    }
+}
+
+// TsundereTranslator was its own plugin before: bring its settings over once
+function moveTsundereSettings() {
+    if (settings.store.tsundereMoved) return;
+    settings.store.tsundereMoved = true;
+    const old = PlainSettings.plugins.TsundereTranslator as Record<string, any> | undefined;
+    if (!old) return;
+    for (const key of ["level", "ai", "aiDelivery", "aiTimeout", "ollamaUrl", "ollamaModel", "apiKey", "onlineModel"] as const) {
+        if (old[key] !== undefined) (settings.store as any)[key] = old[key];
+    }
+    if (old.useOllama && service() === "off") settings.store.ai = "ollama";   // its very first version
+    if (old.enabled && old.alwaysOn) {
+        settings.store.voice = "tsundere";
+        settings.store.alwaysOn = true;
+    }
+}
+
+// ---------- button ----------
 function SpeakIcon({ on }: { on?: boolean; }) {
     // a speech bubble with a little star
     return (
@@ -46,7 +177,7 @@ function SpeakButton() {
             tooltip={`${LABELS[v]} is ${alwaysOn ? "ON" : "off"} (click: turn ${alwaysOn ? "off" : "on"}, right-click: switch voice)`}
             onClick={() => {
                 settings.store.alwaysOn = !alwaysOn;
-                showToast({ text: alwaysOn ? "SillySpeak off" : `${LABELS[v]} on` });
+                showToast({ text: alwaysOn ? "SillySpeak off" : `${LABELS[v]} on${v === "tsundere" ? "... n-not that you asked! 💢" : ""}` });
             }}
             onContextMenu={e => {
                 e.preventDefault();
@@ -62,20 +193,54 @@ function SpeakButton() {
 
 export default definePlugin({
     name: "SillySpeak",
-    description: "Talk like a caveman (\"me want pizza. pizza good.\"), a pirate (\"Ahoy, send me yer notes, matey!\") or Shakespeare (\"Art thou coming on the morrow?\"). Click its chat bar button to turn it on for every message (right-click to switch voice), or start one message with !caveman, !pirate or !shakespeare",
+    description: "Talk like a caveman (\"me want pizza. pizza good.\"), a pirate (\"Ahoy, send me yer notes, matey!\"), Shakespeare (\"Art thou coming on the morrow?\") or a tsundere (\"I-it's not like I missed you or anything, baka!\"). Click its chat bar button to turn it on for every message (right-click to switch voice), or start one message with !caveman, !pirate, !shakespeare or !tsun",
     authors: [{ name: "Arham", id: 0n }],
     settings,
 
-    onBeforeMessageSend(_channelId, msg) {
+    start() {
+        moveTsundereSettings();
+        warm();
+    },
+
+    async onBeforeMessageSend(channelId, msg) {
         const content = msg.content;
         if (!content.trim() || content.startsWith("/")) return;
+
+        let voice: Voice, text: string;
         const m = content.match(ONE_SHOT);
         if (m) {
-            const v = m[1].toLowerCase() === "bard" ? "shakespeare" : m[1].toLowerCase() as Voice;
-            msg.content = speak(m[2], v);
+            const w = m[1].toLowerCase();
+            voice = w === "bard" ? "shakespeare" : w.startsWith("tsun") ? "tsundere" : w as Voice;
+            text = m[2];
         } else if (settings.store.alwaysOn && !/^\s*[!/]/.test(content) && !(msg as any).meowTranslated) {
-            msg.content = speak(content, voiceNow());
+            voice = voiceNow();
+            text = content;
+        } else return;
+
+        if (voice !== "tsundere") { msg.content = speak(text, voice); return; }
+
+        const rules = tsundere(text, (settings.store.level ?? "medium") as Level);
+        if (!needsAi(rules)) { msg.content = rules.text; return; }
+
+        if (editLater()) {
+            // send it as typed now; the AI (or the rules, if it fails) rewrites it in the background
+            msg.content = text;
+            const now = Date.now();
+            while (pending.length && now - pending[0].at > 60_000) pending.shift();   // never matched: forget
+            pending.push({ channelId, at: now, result: askAi(text, rules.text) });
+            return;
         }
+        msg.content = await askAi(text, rules.text);
+    },
+
+    flux: {
+        MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
+            if (optimistic || !pending.length || message?.author?.id !== UserStore.getCurrentUser()?.id) return;
+            const i = pending.findIndex(p => p.channelId === message.channel_id && Date.now() - p.at < 60_000);
+            if (i < 0) return;
+            const [p] = pending.splice(i, 1);
+            editWhenReady(p, message);
+        },
     },
 
     chatBarButton: {
