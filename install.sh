@@ -52,7 +52,7 @@ else
 fi
 
 # ---------- copy plugin + build ----------
-ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow tsundereTranslator"
+ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow tsundereTranslator sillySpeak"
 rm -rf "$VENCORD_DIR/src/userplugins/noChillZone"   # taken down
 rm -rf "$VENCORD_DIR/src/userplugins/meowTranslator"   # now part of AutoMeow
 mkdir -p "$VENCORD_DIR/src/userplugins"
@@ -147,6 +147,7 @@ echo "2. Settings → Vencord → Plugins, then turn on what you want:"
 echo "   • TypingVerbs: also turn OFF TypingTweaks, then click its cog and set your verb (e.g. meowing)"
 echo "   • ValorantDND: DND only while VALORANT runs (turn OFF AutoDNDWhilePlaying if it's on)"
 echo "   • TsundereTranslator: the 💢 button in the chat bar turns your messages tsundere (or start one with !tsun)"
+echo "   • SillySpeak: talk like a caveman, pirate or Shakespeare (chat bar button, or start a message with !pirate)"
 if [ "$HAS_VESKTOP" = 1 ]; then
     echo
     echo "Vesktop users: Vesktop Settings → Developer Options → Vencord Location → pick $VENCORD_DIR/dist"

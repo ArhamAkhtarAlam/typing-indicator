@@ -111,6 +111,22 @@ Windows, this plugin only:
 $env:PLUGINS="tsundereTranslator"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: SillySpeak
+
+Talk like a **caveman**, a **pirate** or **Shakespeare**:
+
+- 🦴 Caveman: "i'm going to the store, do you want food?" → "me go store, you want food? ugh."
+- 🏴‍☠️ Pirate: "hey can you send me the notes for chemistry" → "Ahoy, can ye send me th' notes fer chemistry"
+- 🎭 Shakespeare: "are you coming tomorrow?" → "Art thou coming on the morrow? Speak!", "i think i left my charger at your house" → "Methinks I left my charger at thy house"
+
+Click its speech-bubble button in the chat bar to turn it on for every message (it turns yellow while on), and right-click it to switch voice. Or start one message with `!caveman`, `!pirate` or `!shakespeare` (`!pirate where are you`). It's random, so the same message comes out a bit differently each time. It's all rules, so it's instant. Commands (`!uwu`, `/...`), links, @mentions, emojis and `code` are left alone. If you also have TsundereTranslator on for every message, both change it.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="sillySpeak"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)
