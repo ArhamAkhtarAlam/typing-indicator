@@ -240,7 +240,8 @@ function transform(msg: { content: string; }) {
     let animal: LangAnimal | null = null, text = content;
     const m = content.match(/^\s*!(cat|dog|fox|bird)\s+([\s\S]+)$/i);
     if (m) { animal = m[1].toLowerCase() as LangAnimal; text = m[2]; }
-    else if (settings.store.speakAll && !/^\s*!(uwu|dodge)\b/i.test(content)) {
+    // other plugins' commands (RandomUwU, MessageFX) and MessageFX's loading frames stay as they are
+    else if (settings.store.speakAll && !/^\s*!(uwu|dodge|escape|fx|load|drama|decode|countdown|boom|swap)\b/i.test(content) && !(msg as any).messageFx) {
         animal = langOf(MODES.includes(settings.store.mode) ? settings.store.mode : "cat");
     }
     if (!animal) return;

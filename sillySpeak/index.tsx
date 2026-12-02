@@ -212,7 +212,7 @@ export default definePlugin({
             const w = m[1].toLowerCase();
             voice = w === "bard" ? "shakespeare" : w.startsWith("tsun") ? "tsundere" : w as Voice;
             text = m[2];
-        } else if (settings.store.alwaysOn && !/^\s*[!/]/.test(content) && !(msg as any).meowTranslated) {
+        } else if (settings.store.alwaysOn && !/^\s*[!/]/.test(content) && !(msg as any).meowTranslated && !(msg as any).messageFx) {
             voice = voiceNow();
             text = content;
         } else return;

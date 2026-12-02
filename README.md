@@ -116,6 +116,26 @@ Windows, this plugin only:
 $env:PLUGINS="sillySpeak"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: MessageFX
+
+Messages that edit themselves. Start a message with one of these:
+
+- `!load i have news`: sends "⏳ Loading message… `[░░░░░░░░░░]` 0%", fills up the bar (sometimes with a fake "⚠️ Error: message too powerful. Retrying…"), gets stuck at 99% for a bit, then shows your message.
+- `!drama i got a 95 on the test`: shows up a few words at a time ("i got…", "i got a 95…").
+- `!decode meet at 8`: starts as glitchy symbols (`▞▒!▓ =$ ¤`) that decode into your message.
+- `!countdown we won`: 3️⃣, 2️⃣, 1️⃣, then your message.
+- `!boom 10 delete this later`: your message with "💣 self-destructs in 10s" under it, then it turns into "💥 *This message has self-destructed.*" (3 to 600 seconds, 10 by default).
+- `!swap i love you >> ok`: sends "i love you", and once they've had time to read it (3 to 20 seconds depending on how long it is, or set it yourself: `!swap 8 i love you >> ok`), it quietly turns into "ok". Discord still shows a small "(edited)", notifications show the first part, and anyone with a message-logger plugin can see the original.
+- `!fx`: shows the list (only to you).
+
+Links, @mentions and emojis stay intact, but @mentions inside these don't ping (Discord only pings for what's in a message when it's first sent; `!swap`'s first part does ping). The edits are spaced out so Discord's edit limits don't kick in. Works with RandomUwU: a trap still gets you, it uwuifies the message that gets revealed.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="messageFx"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)

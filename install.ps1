@@ -1,4 +1,4 @@
-# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak),
+# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak + MessageFX),
 # plus a daily check + 'Fix Discord' button for after Discord updates (needs Python).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 # Re-run it any time to update Vencord + the plugin.
@@ -73,7 +73,7 @@ try {
     }
 
     # ---------- copy plugin + build ----------
-    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak")
+    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak", "messageFx")
     foreach ($old in @("noChillZone", "meowTranslator", "tsundereTranslator")) {   # taken down / now part of AutoMeow / now part of SillySpeak
         $Retired = Join-Path $VencordDir "src\userplugins\$old"
         if (Test-Path $Retired) { Remove-Item -Recurse -Force $Retired }
@@ -143,6 +143,7 @@ Write-Host "   - RandomUwU: 1% of your messages get uwuified (change the chance 
 Write-Host "   - AutoMeow: paw button in the chat bar, every click sends a meow (right-click: dog/fox/bird mode)."
 Write-Host "     Its speech-bubble button (or !cat / !dog) sends messages in animal language, friends with AutoMeow see the real text"
 Write-Host "   - SillySpeak: talk like a caveman, pirate, Shakespeare or a tsundere (chat bar button, or start a message with !pirate / !tsun)"
+Write-Host "   - MessageFX: messages that edit themselves (!load, !drama, !decode, !countdown, !boom, !swap; type !fx for the list)"
 if (Test-Path (Join-Path $env:LOCALAPPDATA "vesktop")) {
     Write-Host ""
     Write-Host "Vesktop users: Vesktop Settings -> Developer Options -> Vencord Location -> pick $VencordDir\dist"

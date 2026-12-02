@@ -1,4 +1,4 @@
-# Ready-made Vencord + all the plugins (TypingVerbs, ValorantDND, RandomUwU, AutoMeow, SillySpeak) for Windows.
+# Ready-made Vencord + all the plugins (TypingVerbs, ValorantDND, RandomUwU, AutoMeow, SillySpeak, MessageFX) for Windows.
 # No git, Node.js or building needed, and it runs no .exe files, so it also works when Windows blocks
 # pnpm ("blocked by your organization's Device Guard policy" / Smart App Control).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
@@ -179,7 +179,7 @@ foreach ($i in $Installs) {
 Write-Host ""
 if ($env:UNINSTALL -eq "1") { Write-Host "Done, Vencord is removed." -ForegroundColor Green; return }
 Write-Host "Done! :3 Discord is starting with Vencord." -ForegroundColor Green
-$list = "AutoMeow, RandomUwU, TypingVerbs, ValorantDND, SillySpeak"
+$list = "AutoMeow, RandomUwU, TypingVerbs, ValorantDND, SillySpeak, MessageFX"
 if ($Quests) { $list += ", QuestCompleter" }
 Write-Host "Settings -> Vencord -> Plugins, then turn on what you want: $list."
 Write-Host "(RandomUwU's !uwu trap: also turn on 'Let friends type !uwu' in its settings.)"

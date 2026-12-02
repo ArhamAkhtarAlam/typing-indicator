@@ -176,6 +176,8 @@ export function addTraps(channelId: string, count: number) {
 }
 
 // "!uwu", "!uwu @you", "@you !uwu", "!uwu @you x5"; also "!u-uwu" from friends on older versions
+// MessageFX commands: "!load " / "!boom 10 " stays, the rest is the message
+const FX_CMD = /^(\s*!(?:load|drama|decode|countdown|boom|swap)\s+(?:\d{1,3}s?\s+)?)([\s\S]+)$/i;
 const UWU_CMD = /^\s*(<@!?\d+>\s*)*!(u-)*uwu\b/i;
 
 // "!uwu @you x5" -> 5 (1 if there's no number, at most 100 per message)
@@ -283,12 +285,16 @@ export default definePlugin({
         // never uwuify an !uwu (it would turn into "!u-uwu" and not count), and don't use up a trap on it
         if (UWU_CMD.test(msg.content)) return;
         const left = traps.get(channelId) ?? 0;
-        if (left > 0) {
-            setTraps(channelId, left - 1);
-            msg.content = uwuify(msg.content, settings.store.trapLevel as Level);
-        } else if (Math.random() * 100 < settings.store.chance) {
-            msg.content = uwuify(msg.content);
-        }
+        const level = left > 0 ? settings.store.trapLevel as Level : undefined;
+        if (left <= 0 && !(Math.random() * 100 < settings.store.chance)) return;
+        if (left > 0) setTraps(channelId, left - 1);
+
+        // MessageFX (!load, !boom...): uwuify the message it reveals, not the loading bar or the command
+        const fx = (msg as any).messageFx;
+        if (fx) { fx.setText(uwuify(fx.text, level)); return; }
+        const cmd = msg.content.match(FX_CMD);
+        if (cmd) { msg.content = cmd[1] + uwuify(cmd[2], level); return; }
+        msg.content = uwuify(msg.content, level);
     },
 
     flux: {
