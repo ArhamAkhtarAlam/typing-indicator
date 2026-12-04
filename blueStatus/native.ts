@@ -34,3 +34,14 @@ export async function setBlue(_: IpcMainInvokeEvent, serverUrl: string, userId: 
     const body = await res.json().catch(() => ({}));
     return { status: res.status, token: body?.token as string | undefined, error: body?.error as string | undefined };
 }
+
+// your own profile picture, for BlueStatus to tint (only from Discord's image server)
+export async function fetchImage(_: IpcMainInvokeEvent, url: string) {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || u.hostname !== "cdn.discordapp.com") throw new Error("only Discord's image server");
+    const res = await fetch(u, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error(`Discord's image server replied ${res.status}`);
+    const type = res.headers.get("content-type") || "image/png";
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return `data:${type};base64,${bytes.toString("base64")}`;
+}

@@ -140,7 +140,12 @@ $env:PLUGINS="messageFx"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 
 A 5th status: **blue**. *You will appear blue.* (Idea from a friend's meme.)
 
-Open your status menu (click your avatar in the bottom left) and pick **Blue**, right under Invisible. You're set to Online for real, and everyone who also has BlueStatus sees a 🔵 blue dot on you instead of the green one: in the member list, DMs, profiles, everywhere. People without the plugin just see you Online. Picking any other status turns blue off. There's also a switch for it in BlueStatus's settings, and you can change the shade of blue (only for what you see).
+Open your status menu (click your avatar in the bottom left) and pick **Blue**, right under Invisible. You're set to Online for real, and:
+
+- **Your profile picture turns a bit blue, for everyone on Discord** (it really changes your avatar). Your original is saved on your computer and goes back on as soon as you stop being blue. If you change your avatar yourself while blue, yours is kept. Animated avatars are still while you're blue and move again afterwards. Change how blue in *tint* (40% by default), or turn it off with *blueAvatar*. Discord only allows a few avatar changes in a short time, so flipping blue on and off quickly can fail (you'll get a popup).
+- **Everyone who also has BlueStatus sees a 🔵 blue dot** on you instead of the green one: in the member list, DMs, profiles. People without the plugin just see you Online.
+
+Picking any other status turns blue off. There's also a switch for it in BlueStatus's settings, and you can change the shade of blue.
 
 It uses the TypingVerbs server to share who's blue, with the same account (if you have TypingVerbs, they share the secret token). It checks the avatars on your screen every few seconds and remembers the answers for 2 minutes, so someone going blue can take a moment to show up. People with a default Discord avatar (no picture of their own) stay green, because the blue dot is matched by the user ID in the avatar picture's address.
 
