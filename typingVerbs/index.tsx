@@ -12,7 +12,7 @@
 
 import { isPluginEnabled } from "@api/PluginManager";
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
-import { definePluginSettings } from "@api/Settings";
+import { definePluginSettings, Settings } from "@api/Settings";
 import ErrorBoundary from "@components/ErrorBoundary";
 import { debounce } from "@shared/debounce";
 import { openUserProfile } from "@utils/discord";
@@ -189,8 +189,12 @@ function useVerbs(ids: string[]) {
 
 let lastPushed: string | null = null;
 
+// BlueStatus uses the same server and account, so the secret token is shared both ways
+const blueStatus = () => (Settings.plugins as any).BlueStatus as { token?: string; } | undefined;
+
 async function pushVerb(quiet = false) {
-    const { serverUrl, token } = settings.store;
+    const { serverUrl } = settings.store;
+    const token = settings.store.token || blueStatus()?.token || "";
     const verb = cleanVerb(settings.store.verb ?? "");
     const userId = AuthenticationStore.getId();
     if (!serverUrl || !userId) return;
@@ -203,7 +207,11 @@ async function pushVerb(quiet = false) {
         const res = await Native.setVerb(serverUrl, userId, verb, token);
         if (res.status === 200 || res.status === 201) {
             lastPushed = key;
-            if (res.token) settings.store.token = res.token;
+            if (res.token) {
+                settings.store.token = res.token;
+                const bs = blueStatus();
+                if (bs && !bs.token) bs.token = res.token;
+            }
             verbCache.set(userId, { verb: verb || null, expires: Date.now() + CACHE_TTL });
             if (!quiet) showToast({ text: verb ? `You're now ${verb}!` : "Back to plain old typing", variant: "success" });
         } else if (res.status === 403) {
@@ -303,8 +311,10 @@ export default definePlugin({
             group: true,
             replacement: [
                 {
-                    match: /(?<="aria-hidden":!0,children:)\i/,
-                    replace: "$self.renderTypingUsers({ users: arguments[0]?.typingUserObjects, guildId: arguments[0]?.channel?.guild_id, children: $& })"
+                    // same as Vencord's TypingTweaks (fixed there on Nov 16 2026): Discord added another
+                    // "aria-hidden" element, so only the one whose children is the "typing..." text counts
+                    match: /"aria-hidden":!0,children:(?=(\i))(?<=\1=.{0,100}?#{intl::MULTIPLE_USERS_TYPING_STRONG}.+?)/,
+                    replace: "$& $self.renderTypingUsers({ users: arguments[0]?.typingUserObjects, guildId: arguments[0]?.channel?.guild_id, children: $1 }),_children:"
                 },
                 {
                     match: /(?<=function \i\(\i\)\{)(?=[^}]+?\{channel:\i,isThreadCreation:\i=!1,\.\.\.\i\})/,

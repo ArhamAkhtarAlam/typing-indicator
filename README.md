@@ -136,6 +136,20 @@ Windows, this plugin only:
 $env:PLUGINS="messageFx"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: BlueStatus
+
+A 5th status: **blue**. *You will appear blue.* (Idea from a friend's meme.)
+
+Open your status menu (click your avatar in the bottom left) and pick **Blue**, right under Invisible. You're set to Online for real, and everyone who also has BlueStatus sees a 🔵 blue dot on you instead of the green one: in the member list, DMs, profiles, everywhere. People without the plugin just see you Online. Picking any other status turns blue off. There's also a switch for it in BlueStatus's settings, and you can change the shade of blue (only for what you see).
+
+It uses the TypingVerbs server to share who's blue, with the same account (if you have TypingVerbs, they share the secret token). It checks the avatars on your screen every few seconds and remembers the answers for 2 minutes, so someone going blue can take a moment to show up. People with a default Discord avatar (no picture of their own) stay green, because the blue dot is matched by the user ID in the avatar picture's address.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="blueStatus"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)
@@ -197,4 +211,4 @@ python3 typing_verbs_server.py --list              # who has which verb
 python3 typing_verbs_server.py --reset <userId>    # free up someone's account
 ```
 
-API: `GET /v1/verbs?ids=1,2,3` → `{"verbs": {...}}`, `POST /v1/verb {userId, verb, token?}`, `GET /health`.
+API: `GET /v1/verbs?ids=1,2,3` → `{"verbs": {...}}`, `POST /v1/verb {userId, verb, token?}`, `GET /v1/blue?ids=1,2,3` → `{"blue": [...]}` (BlueStatus), `POST /v1/blue {userId, blue, token?}`, `GET /health`. Updating the server from an older version keeps everyone's verbs (it adds the blue column by itself).

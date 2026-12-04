@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-TypingVerbs server - stores each Discord user's custom typing verb.
+TypingVerbs server - stores each Discord user's custom typing verb (and whether they're blue, for BlueStatus).
 
 No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
 
@@ -10,6 +10,8 @@ No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
         later, matching token    -> 200
         wrong / missing token    -> 403
         verb ""                  -> clears the verb (keeps your claim)
+  GET  /v1/blue?ids=1,2,3         -> {"blue": ["1"]}            (BlueStatus: who has the blue status on)
+  POST /v1/blue  {userId, blue, token?}   same account and token rules as /v1/verb
   GET  /health                    -> "ok"
 
 Admin (run on the Pi):
@@ -55,6 +57,10 @@ class Store:
             " verb TEXT,"
             " updated INTEGER NOT NULL)"
         )
+        try:  # added for BlueStatus; older databases don't have it yet
+            self.db.execute("ALTER TABLE users ADD COLUMN blue INTEGER NOT NULL DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
         self.db.commit()
 
     def get_verbs(self, ids):
@@ -64,24 +70,38 @@ class Store:
         with self.lock:
             return dict(self.db.execute(q, ids).fetchall())
 
-    def set_verb(self, user_id, verb, token):
-        """Returns (status, new_token_or_None)."""
+    def get_blue(self, ids):
+        if not ids:
+            return []
+        q = "SELECT user_id FROM users WHERE blue = 1 AND user_id IN (%s)" % ",".join("?" * len(ids))
+        with self.lock:
+            return [r[0] for r in self.db.execute(q, ids).fetchall()]
+
+    def _write(self, user_id, token, column, value):
+        """Set one column for a user, claiming the account the first time. Returns (status, new_token_or_None)."""
+        assert column in ("verb", "blue")
         with self.lock:
             row = self.db.execute("SELECT token_hash FROM users WHERE user_id = ?", (user_id,)).fetchone()
             now = int(time.time())
             if row is None:
                 new_token = secrets.token_urlsafe(32)
                 self.db.execute(
-                    "INSERT INTO users (user_id, token_hash, verb, updated) VALUES (?, ?, ?, ?)",
-                    (user_id, hash_token(new_token), verb or None, now),
+                    f"INSERT INTO users (user_id, token_hash, {column}, updated) VALUES (?, ?, ?, ?)",
+                    (user_id, hash_token(new_token), value, now),
                 )
                 self.db.commit()
                 return 201, new_token
             if not token or not hmac.compare_digest(row[0], hash_token(token)):
                 return 403, None
-            self.db.execute("UPDATE users SET verb = ?, updated = ? WHERE user_id = ?", (verb or None, now, user_id))
+            self.db.execute(f"UPDATE users SET {column} = ?, updated = ? WHERE user_id = ?", (value, now, user_id))
             self.db.commit()
             return 200, None
+
+    def set_verb(self, user_id, verb, token):
+        return self._write(user_id, token, "verb", verb or None)
+
+    def set_blue(self, user_id, blue, token):
+        return self._write(user_id, token, "blue", 1 if blue else 0)
 
     def reset(self, user_id):
         with self.lock:
@@ -91,7 +111,7 @@ class Store:
 
     def list(self):
         with self.lock:
-            return self.db.execute("SELECT user_id, verb, updated FROM users ORDER BY updated DESC").fetchall()
+            return self.db.execute("SELECT user_id, verb, blue, updated FROM users ORDER BY updated DESC").fetchall()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -142,10 +162,15 @@ class Handler(BaseHTTPRequestHandler):
             raw = parse_qs(url.query).get("ids", [""])[0]
             ids = [i for i in raw.split(",") if ID_RE.match(i)][:MAX_IDS]
             return self.send_json(200, {"verbs": self.store.get_verbs(ids)})
+        if url.path == "/v1/blue":
+            raw = parse_qs(url.query).get("ids", [""])[0]
+            ids = [i for i in raw.split(",") if ID_RE.match(i)][:MAX_IDS]
+            return self.send_json(200, {"blue": self.store.get_blue(ids)})
         self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
-        if urlparse(self.path).path != "/v1/verb":
+        path = urlparse(self.path).path
+        if path not in ("/v1/verb", "/v1/blue"):
             return self.send_json(404, {"error": "not found"})
         if self.rate_limited():
             return self.send_json(429, {"error": "slow down"})
@@ -160,14 +185,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "invalid json"})
 
         user_id = str(data.get("userId", ""))
-        verb = str(data.get("verb") or "").strip()
         token = data.get("token")
         if not ID_RE.match(user_id):
             return self.send_json(400, {"error": "invalid userId"})
-        if verb and not VERB_RE.match(verb):
-            return self.send_json(400, {"error": "verb must be 1-32 letters, numbers or spaces"})
         if token is not None and not isinstance(token, str):
             return self.send_json(400, {"error": "invalid token"})
+
+        if path == "/v1/blue":
+            blue = data.get("blue")
+            if not isinstance(blue, bool):
+                return self.send_json(400, {"error": "blue must be true or false"})
+            status, new_token = self.store.set_blue(user_id, blue, token)
+            if status == 403:
+                return self.send_json(403, {"error": "this account is already claimed with a different token"})
+            resp = {"ok": True, "blue": blue}
+            if new_token:
+                resp["token"] = new_token
+            return self.send_json(status, resp)
+
+        verb = str(data.get("verb") or "").strip()
+        if verb and not VERB_RE.match(verb):
+            return self.send_json(400, {"error": "verb must be 1-32 letters, numbers or spaces"})
 
         status, new_token = self.store.set_verb(user_id, verb, token)
         if status == 403:
@@ -195,8 +233,8 @@ def main():
         print("removed" if store.reset(args.reset) else "no such user")
         return
     if args.list:
-        for uid, verb, updated in store.list():
-            print(f"{uid}\t{verb or '-'}\t{time.strftime('%Y-%m-%d %H:%M', time.localtime(updated))}")
+        for uid, verb, blue, updated in store.list():
+            print(f"{uid}\t{verb or '-'}\t{'blue' if blue else '-'}\t{time.strftime('%Y-%m-%d %H:%M', time.localtime(updated))}")
         return
 
     Handler.store = store

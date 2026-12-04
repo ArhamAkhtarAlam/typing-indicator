@@ -52,7 +52,7 @@ else
 fi
 
 # ---------- copy plugin + build ----------
-ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx"
+ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus"
 rm -rf "$VENCORD_DIR/src/userplugins/noChillZone"   # taken down
 rm -rf "$VENCORD_DIR/src/userplugins/meowTranslator"   # now part of AutoMeow
 rm -rf "$VENCORD_DIR/src/userplugins/tsundereTranslator"   # now part of SillySpeak
@@ -149,6 +149,7 @@ echo "   • TypingVerbs: also turn OFF TypingTweaks, then click its cog and set
 echo "   • ValorantDND: DND only while VALORANT runs (turn OFF AutoDNDWhilePlaying if it's on)"
 echo "   • SillySpeak: talk like a caveman, pirate, Shakespeare or a tsundere (chat bar button, or start a message with !pirate / !tsun)"
 echo "   • MessageFX: messages that edit themselves (!load, !drama, !decode, !countdown, !boom, !swap; type !fx for the list)"
+echo "   • BlueStatus: a 5th status, blue (pick Blue in your status menu; friends with BlueStatus see you blue)"
 if [ "$HAS_VESKTOP" = 1 ]; then
     echo
     echo "Vesktop users: Vesktop Settings → Developer Options → Vencord Location → pick $VENCORD_DIR/dist"
