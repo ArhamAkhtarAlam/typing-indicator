@@ -5,11 +5,13 @@
  */
 
 import * as DataStore from "@api/DataStore";
+import { Logger } from "@utils/Logger";
 import { PluginNative } from "@utils/types";
 import { RestAPI, UserStore } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.BlueStatus as PluginNative<typeof import("./native")>;
 const KEY = "BlueStatus_avatar";
+const logger = new Logger("BlueStatus");
 
 interface Saved {
     userId: string;
@@ -58,11 +60,26 @@ async function upload(avatar: string | null) {
     return (res?.body?.avatar ?? null) as string | null;
 }
 
-// Discord's errors -> something readable
-export function why(e: any) {
-    if (e?.status === 429) return "Discord says you're changing your avatar too fast, try again in a few minutes";
-    const msg = e?.body?.errors?.avatar?._errors?.[0]?.message ?? e?.body?.message;
-    return msg ? `Discord said: ${msg}` : "Discord didn't accept the new avatar";
+// which step went wrong -> something readable (the full error is in the console: Ctrl+Shift+I)
+export function why(e: any, step: string) {
+    logger.error(`Avatar: ${step} failed:`, e);
+    if (step === "upload") {
+        if (e?.status === 429) return "Discord says you're changing your avatar too fast, try again in a few minutes";
+        const body = e?.body;
+        if (body?.captcha_key) return "Discord wanted a captcha and it wasn't finished, try again";
+        const msg = body?.errors?.avatar?._errors?.[0]?.message ?? body?.message
+            ?? (body?.errors && JSON.stringify(body.errors).slice(0, 200));
+        return msg ? `Discord said: ${msg}` : `Discord didn't accept the new avatar (error ${e?.status ?? "?"})`;
+    }
+    // the Node side of the plugin only updates when Discord fully restarts
+    if (step === "download" && typeof Native?.fetchImage !== "function")
+        return "fully quit Discord (Cmd+Q / right-click it in the tray, Quit) and open it again, the plugin was only half updated";
+    return `couldn't ${step === "download" ? "download your current avatar" : "make the blue picture"}: ${e?.message ?? e}`;
+}
+
+// runs one step, and if it fails, says which one
+async function step<T>(name: string, run: () => Promise<T>) {
+    try { return await run(); } catch (e) { throw { step: name, e }; }
 }
 
 /** Make your avatar blue. Returns an error message, or nothing if it worked (or was already blue). */
@@ -75,21 +92,23 @@ export async function makeBlue(color: string, amount: number): Promise<string | 
     try {
         const hash = me.avatar;
         const base = hash ? `https://cdn.discordapp.com/avatars/${me.id}/${hash}` : null;
-        // keep the real original (animated stays animated when it comes back)
-        const original = base ? await Native.fetchImage(`${base}.${hash!.startsWith("a_") ? "gif" : "png"}?size=1024`) : null;
-        // what to tint: your picture, or Discord's default one if you don't have your own
-        const source = base
-            ? await Native.fetchImage(`${base}.png?size=512`)
-            : await Native.fetchImage(`https://cdn.discordapp.com/embed/avatars/${Number((BigInt(me.id) >> 22n) % 6n)}.png`);
-        const blue = await tintImage(source, color, amount);
+        const { original, source } = await step("download", async () => ({
+            // keep the real original (animated stays animated when it comes back)
+            original: base ? await Native.fetchImage(`${base}.${hash!.startsWith("a_") ? "gif" : "png"}?size=1024`) : null,
+            // what to tint: your picture, or Discord's default one if you don't have your own
+            source: base
+                ? await Native.fetchImage(`${base}.png?size=512`)
+                : await Native.fetchImage(`https://cdn.discordapp.com/embed/avatars/${Number((BigInt(me.id) >> 22n) % 6n)}.png`),
+        }));
+        const blue = await step("tint", () => tintImage(source, color, amount));
         // save the original BEFORE changing anything, so it can always be put back
         await DataStore.set(KEY, { userId: me.id, original, tintedHash: "" } satisfies Saved);
-        const newHash = await upload(blue);
+        const newHash = await step("upload", () => upload(blue));
         if (newHash) await DataStore.set(KEY, { userId: me.id, original, tintedHash: newHash } satisfies Saved);
-    } catch (e) {
+    } catch (err: any) {
         const saved2 = await DataStore.get<Saved>(KEY);
         if (saved2 && !saved2.tintedHash) await DataStore.del(KEY);   // nothing was changed
-        return why(e);
+        return why(err?.e ?? err, err?.step ?? "tint");
     }
 }
 
@@ -107,6 +126,6 @@ export async function makeNormal(): Promise<string | void> {
         await upload(saved.original);
         await DataStore.del(KEY);
     } catch (e) {
-        return why(e);   // keep the saved original, so it can be tried again
+        return why(e, "upload");   // keep the saved original, so it can be tried again
     }
 }
