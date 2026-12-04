@@ -143,6 +143,7 @@ const avatarId = (img: HTMLImageElement) => img.src.match(/\/(?:avatars|users)\/
 
 async function scan() {
     checkStatus();
+    markDots();   // safety net: re-tag every few seconds even if nothing seemed to change
     if (asking || document.hidden) return;
     const me = AuthenticationStore.getId();
     const now = Date.now();
@@ -177,7 +178,8 @@ async function scan() {
 let style: HTMLStyleElement | undefined;
 let observer: MutationObserver | undefined;
 const TAG = "data-vc-blue";
-const DOT = '[mask*="status-online"],[style*="status-online"]';
+// the online dot, and the "..." typing bubble that replaces it while they type (its white dots are drawn separately)
+const DOT = '[mask*="status-online"],[mask*="status-typing"]';
 
 function blueIds() {
     const ids = new Set([...cache].filter(([, v]) => v.blue).map(([id]) => id));
@@ -213,7 +215,7 @@ function updateStyle() {
     if (!style) return;
     const c = settings.store.color || BLUE;
     // an SVG dot is coloured with fill; the box kind has a coloured <div> inside
-    style.textContent = `[${TAG}]{fill:${c}!important;color:${c}!important}[${TAG}] div,[${TAG}]>*{background-color:${c}!important;fill:${c}!important}`;
+    style.textContent = `[${TAG}]{fill:${c}!important;color:${c}!important}[${TAG}]>div[style*="background"]{background-color:${c}!important}`;
     markDots();
 }
 
@@ -280,7 +282,8 @@ export default definePlugin({
         addGlobalContextMenuPatch(menuPatch);
         timer = setInterval(scan, SCAN_EVERY);
         observer = new MutationObserver(onMutation);
-        observer.observe(document.body, { childList: true, subtree: true });
+        // new things on screen, and dots that change in place (typing bubble -> dot again, a new avatar picture)
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["mask", "src"] });
         // blue: tell the server again, in case it changed while Discord was closed.
         // not blue: just put your original avatar back if a blue one got left behind (Discord closed while blue)
         if (settings.store.blue) setBlue(true, true);
