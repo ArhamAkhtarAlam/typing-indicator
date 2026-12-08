@@ -142,7 +142,7 @@ A 5th status: **blue**. *You will appear blue.* (Idea from a friend's meme.)
 
 Open your status menu (click your avatar in the bottom left) and pick **Blue**, right under Invisible. You're set to Online for real, and:
 
-- **Your profile picture turns a bit blue, for everyone on Discord** (it really changes your avatar). Your original is saved on your computer and goes back on as soon as you stop being blue. If you change your avatar yourself while blue, yours is kept. Animated avatars are still while you're blue and move again afterwards. Change how blue in *tint* (40% by default), or turn it off with *blueAvatar*. Discord only allows a few avatar changes in a short time, so flipping blue on and off quickly can fail (you'll get a popup).
+- **Your profile picture turns a bit blue, for everyone on Discord** (it really changes your avatar). Your original is saved on your computer and goes back on as soon as you stop being blue. If you change your avatar yourself while blue, yours is kept. Animated avatars are still while you're blue and move again afterwards. Change how blue in *tint* (40% by default), or turn it off with *blueAvatar*. The blue copies don't stay in Discord's "recent avatars" (the last 6 you used): your original is picked back from that list and the blue one is deleted from it. Discord only allows a few avatar changes in a short time, so flipping blue on and off quickly can fail (you'll get a popup).
 - **Everyone who also has BlueStatus sees a 🔵 blue dot** on you instead of the green one: in the member list, DMs, profiles. People without the plugin just see you Online.
 
 Picking any other status turns blue off. There's also a switch for it in BlueStatus's settings, and you can change the shade of blue.
@@ -153,6 +153,22 @@ Windows, this plugin only:
 
 ```powershell
 $env:PLUGINS="blueStatus"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
+## Bonus plugin: ProfileSlots
+
+Save your whole look as a named slot and switch between looks in one go: avatar, banner, display name and its style (font, effect, colours), avatar decoration, nameplate, server tag, bio, pronouns and profile colours.
+
+- `!slot save normal`: saves how you look right now as "normal"
+- `!slot spooky`: switches to your "spooky" look. Your look right before is saved as "before switch", so `!slot before switch` always takes you back
+- `!slot list` / `!slot delete spooky`
+
+There's also a list in the plugin's settings with Switch and Delete buttons. Only you see what the commands answer; nothing gets sent to the chat. Slots are saved on your computer. Switching only sends what's different, picks avatars back from Discord's "recent avatars" when they're there (so the list doesn't fill up), and if Discord refuses something (a decoration you don't own anymore, or something that needs Nitro) the rest still switches and it tells you what didn't. It only ever changes your own profile.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="profileSlots"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
 ## Bonus plugin: ValorantDND

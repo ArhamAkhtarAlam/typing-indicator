@@ -1,4 +1,4 @@
-# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak + MessageFX + BlueStatus),
+# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak + MessageFX + BlueStatus + ProfileSlots),
 # plus a daily check + 'Fix Discord' button for after Discord updates (needs Python).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 # Re-run it any time to update Vencord + the plugin.
@@ -73,7 +73,7 @@ try {
     }
 
     # ---------- copy plugin + build ----------
-    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak", "messageFx", "blueStatus")
+    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak", "messageFx", "blueStatus", "profileSlots")
     foreach ($old in @("noChillZone", "meowTranslator", "tsundereTranslator")) {   # taken down / now part of AutoMeow / now part of SillySpeak
         $Retired = Join-Path $VencordDir "src\userplugins\$old"
         if (Test-Path $Retired) { Remove-Item -Recurse -Force $Retired }
@@ -145,6 +145,7 @@ Write-Host "     Its speech-bubble button (or !cat / !dog) sends messages in ani
 Write-Host "   - SillySpeak: talk like a caveman, pirate, Shakespeare or a tsundere (chat bar button, or start a message with !pirate / !tsun)"
 Write-Host "   - MessageFX: messages that edit themselves (!load, !drama, !decode, !countdown, !boom, !swap; type !fx for the list)"
 Write-Host "   - BlueStatus: a 5th status, blue (pick Blue in your status menu; friends with BlueStatus see you blue)"
+Write-Host "   - ProfileSlots: save your whole look and switch between looks (!slot save normal, !slot normal)"
 if (Test-Path (Join-Path $env:LOCALAPPDATA "vesktop")) {
     Write-Host ""
     Write-Host "Vesktop users: Vesktop Settings -> Developer Options -> Vencord Location -> pick $VencordDir\dist"

@@ -2,6 +2,8 @@
  * BlueStatus: your real profile picture turns blue while you're blue (for everyone on Discord),
  * and goes back when you stop being blue.
  * The original is saved on this computer (Vencord's DataStore) until it's put back.
+ * The blue copies are kept out of Discord's "recent avatars" (the last 6 you used): when blue ends, your original
+ * is picked back from that list (so no new entry), and the blue one is deleted from it.
  */
 
 import * as DataStore from "@api/DataStore";
@@ -15,8 +17,43 @@ const logger = new Logger("BlueStatus");
 
 interface Saved {
     userId: string;
-    original: string | null;   // your picture as a data: URL, or null = you had Discord's default one
-    tintedHash: string;        // the blue one we uploaded (to know if you changed it yourself in the meantime)
+    original: string | null;       // your picture as a data: URL, or null = you had Discord's default one
+    originalHash?: string | null;  // its id on Discord, to pick it back from "recent avatars" instead of uploading it again
+    tintedHash: string;            // the blue one we uploaded (to know if you changed it yourself in the meantime)
+}
+
+// ---------- Discord's "recent avatars" (the last 6 you used) ----------
+const TINTED_KEY = "BlueStatus_tintedHashes";   // every blue copy we ever uploaded, to clean them out of that list
+
+async function recentAvatars(): Promise<any[]> {
+    const res = await RestAPI.get({ url: "/users/@me/avatars" });
+    const body = res?.body;
+    return Array.isArray(body) ? body : (body?.avatars ?? body?.recent_avatars ?? []);
+}
+// an entry is "that picture" if any of its fields is that picture's id (Discord's field names aren't documented)
+const isPicture = (item: any, hash: string) => !!item && Object.values(item).some(v => v === hash);
+
+async function rememberTinted(hash: string) {
+    const all = (await DataStore.get<string[]>(TINTED_KEY)) ?? [];
+    if (!all.includes(hash)) await DataStore.set(TINTED_KEY, [...all, hash].slice(-50));
+}
+
+/** Delete our blue copies from "recent avatars" (never the one you're wearing right now). Best effort. */
+export async function cleanRecentAvatars() {
+    try {
+        const tinted = (await DataStore.get<string[]>(TINTED_KEY)) ?? [];
+        if (!tinted.length) return;
+        const current = UserStore.getCurrentUser()?.avatar;
+        for (const item of await recentAvatars()) {
+            const hash = tinted.find(h => h !== current && isPicture(item, h));
+            if (!hash || item?.id == null) continue;
+            await RestAPI.del({ url: `/users/@me/avatars/${item.id}` });
+        }
+        // forget the ones that are gone (keep the one you're wearing, it gets cleaned later)
+        await DataStore.set(TINTED_KEY, tinted.filter(h => h === current));
+    } catch (e) {
+        logger.warn("Couldn't clean up recent avatars:", e);
+    }
 }
 
 // any CSS colour -> [r, g, b] from 0 to 1
@@ -102,9 +139,12 @@ export async function makeBlue(color: string, amount: number): Promise<string | 
         }));
         const blue = await step("tint", () => tintImage(source, color, amount));
         // save the original BEFORE changing anything, so it can always be put back
-        await DataStore.set(KEY, { userId: me.id, original, tintedHash: "" } satisfies Saved);
+        await DataStore.set(KEY, { userId: me.id, original, originalHash: hash, tintedHash: "" } satisfies Saved);
         const newHash = await step("upload", () => upload(blue));
-        if (newHash) await DataStore.set(KEY, { userId: me.id, original, tintedHash: newHash } satisfies Saved);
+        if (newHash) {
+            await DataStore.set(KEY, { userId: me.id, original, originalHash: hash, tintedHash: newHash } satisfies Saved);
+            await rememberTinted(newHash);
+        }
     } catch (err: any) {
         const saved2 = await DataStore.get<Saved>(KEY);
         if (saved2 && !saved2.tintedHash) await DataStore.del(KEY);   // nothing was changed
@@ -122,10 +162,26 @@ export async function makeNormal(): Promise<string | void> {
         await DataStore.del(KEY);
         return;
     }
+    await rememberTinted(saved.tintedHash);   // blue copies from before this list existed get cleaned up too
     try {
-        await upload(saved.original);
+        // pick your original back from "recent avatars" if it's there (no re-upload, so no new entry in that list)
+        let picked = false;
+        if (saved.originalHash) {
+            const item = (await recentAvatars().catch(() => [])).find(i => isPicture(i, saved.originalHash!));
+            if (item?.id != null) {
+                try {
+                    const res = await RestAPI.patch({ url: "/users/@me", body: { avatar_id: item.id } });
+                    const now = res?.body?.avatar;
+                    picked = !!now && now !== saved.tintedHash;
+                } catch (e) {
+                    logger.warn("Couldn't pick the original from recent avatars, uploading it instead:", e);
+                }
+            }
+        }
+        if (!picked) await upload(saved.original);
         await DataStore.del(KEY);
     } catch (e) {
         return why(e, "upload");   // keep the saved original, so it can be tried again
     }
+    await cleanRecentAvatars();   // the blue one is in "recent avatars" now: take it out
 }
