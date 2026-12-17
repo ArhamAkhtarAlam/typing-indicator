@@ -2,10 +2,10 @@
  * AutoMeow: a paw button in the chat bar.
  *   click        -> send a meow (or a woof, yip, tweet... depending on the mode)
  *   hold         -> combo: one message with a burst (meow meow MEOW mrrrp!)
- *   right-click  -> switch mode (cat, dog, fox, bird, mixed)
+ *   right-click  -> switch mode (cat, dog, fox, bird, protogen, mixed)
  * Plus, using invisible characters (translator.tsx):
  *   - translator: with a message typed, the paw sends it as normal-looking meows with the real text hidden
- *     inside (so does starting it with !cat / !dog / !fox / !bird); other AutoMeow users see the real text
+ *     inside (so does starting it with !cat / !dog / !fox / !bird / !protogen); other AutoMeow users see the real text
  *   - paw badge: messages AutoMeow sends (never your normal ones, bots like Cat Bot need those exact) carry a tiny invisible signature, and people whose messages have it get a
  *     🐾 next to their name, so you know who can read your secrets
  */
@@ -37,12 +37,16 @@ const DEFAULTS = {
         normal: "tweet, chirp, cheep, peep, tweet tweet, chirrup, coo, squawk, trill, kaw, cheep cheep, pip",
         rare: "*flaps wings*, *steals your fries*, (•ө•)♡, SKREEEE, *head tilt*, bwak?, *sits on your head*, *drops a feather*",
     },
+    protogen: {
+        normal: "beep, boop, beep boop, bzzt, bep, bweep, boop boop, beep?, boop!, *beeps*, *boops*, :3, owo, uwu, ^w^, >w<, :D, bzzzt",
+        rare: "*visor flickers*, *fans whirr*, *screen shows :3*, *nuzzles you with visor*, [ERROR: too cute], *rebooting...*, *visor turns pink*, uwu.exe, *beeps aggressively*, *loading affection... 87%*, *antenna wiggles*, 01101110 01111001 01100001, *overheats*",
+    },
 };
 type Animal = keyof typeof DEFAULTS;
 const ANIMALS = Object.keys(DEFAULTS) as Animal[];
 const MODES = [...ANIMALS, "mixed"] as const;
 type Mode = typeof MODES[number];
-const LABELS: Record<Mode, string> = { cat: "🐱 Cat", dog: "🐶 Dog", fox: "🦊 Fox", bird: "🐦 Bird", mixed: "🎲 Mixed" };
+const LABELS: Record<Mode, string> = { cat: "🐱 Cat", dog: "🐶 Dog", fox: "🦊 Fox", bird: "🐦 Bird", protogen: "🤖 Protogen", mixed: "🎲 Mixed" };
 
 const words = (animal: string, kind: string, def: string) => ({
     type: OptionType.STRING as const,
@@ -100,6 +104,8 @@ const settings = definePluginSettings({
     foxRare: words("Fox", "rare", DEFAULTS.fox.rare),
     birdNormal: words("Bird", "normal", DEFAULTS.bird.normal),
     birdRare: words("Bird", "rare", DEFAULTS.bird.rare),
+    protogenNormal: words("Protogen", "normal", DEFAULTS.protogen.normal),
+    protogenRare: words("Protogen", "rare", DEFAULTS.protogen.rare),
 });
 
 const KEYS: Record<Animal, [keyof typeof settings.store, keyof typeof settings.store]> = {
@@ -107,6 +113,7 @@ const KEYS: Record<Animal, [keyof typeof settings.store, keyof typeof settings.s
     dog: ["dogNormal", "dogRare"],
     fox: ["foxNormal", "foxRare"],
     bird: ["birdNormal", "birdRare"],
+    protogen: ["protogenNormal", "protogenRare"],
 };
 
 // ---------- generator ----------
@@ -238,8 +245,8 @@ function MeowButton({ channelId }: { channelId: string; }) {
 function transform(msg: { content: string; }) {
     const content = msg.content;
     let animal: LangAnimal | null = null, text = content;
-    const m = content.match(/^\s*!(cat|dog|fox|bird)\s+([\s\S]+)$/i);
-    if (m) { animal = m[1].toLowerCase() as LangAnimal; text = m[2]; }
+    const m = content.match(/^\s*!(cat|dog|fox|bird|protogen|proto)\s+([\s\S]+)$/i);
+    if (m) { animal = (m[1].toLowerCase() === "proto" ? "protogen" : m[1].toLowerCase()) as LangAnimal; text = m[2]; }
     // other plugins' commands (RandomUwU, MessageFX) and MessageFX's loading frames stay as they are
     else if (settings.store.speakAll && !/^\s*!(uwu|dodge|escape|fx|load|drama|decode|countdown|boom|swap|slots?)\b/i.test(content) && !(msg as any).messageFx) {
         animal = langOf(MODES.includes(settings.store.mode) ? settings.store.mode : "cat");

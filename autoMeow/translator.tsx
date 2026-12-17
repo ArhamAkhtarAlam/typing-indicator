@@ -21,10 +21,11 @@
 import { Message } from "@vencord/discord-types";
 import { Parser } from "@webpack/common";
 
-export type Animal = "cat" | "dog" | "fox" | "bird";
-export const ANIMALS: Animal[] = ["cat", "dog", "fox", "bird"];
-export const EMOJI: Record<Animal, string> = { cat: "🐱", dog: "🐶", fox: "🦊", bird: "🐦" };
-export const NAME: Record<Animal, string> = { cat: "Cat", dog: "Dog", fox: "Fox", bird: "Bird" };
+// new ones go at the END: the hidden text stores the position in this list, so old messages keep decoding
+export type Animal = "cat" | "dog" | "fox" | "bird" | "protogen";
+export const ANIMALS: Animal[] = ["cat", "dog", "fox", "bird", "protogen"];
+export const EMOJI: Record<Animal, string> = { cat: "🐱", dog: "🐶", fox: "🦊", bird: "🐦", protogen: "🤖" };
+export const NAME: Record<Animal, string> = { cat: "Cat", dog: "Dog", fox: "Fox", bird: "Bird", protogen: "Protogen" };
 export const MAX_LEN = 2000;
 
 const INVISIBLE = ["\u200c", "\u200d", "\u2061", "\u2062", "\u2063", "\u2064"];
