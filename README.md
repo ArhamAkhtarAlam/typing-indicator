@@ -171,6 +171,16 @@ Windows, this plugin only:
 $env:PLUGINS="profileSlots"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: DogClicker
+
+Send `!click @friend` and a dog clicker sound plays for them (good friend!). Only people with the plugin hear it: the person who got clicked hears it from any channel, and so does everyone who's looking at the channel it was sent in. You can ping more than one person. In the settings you can change the volume, test the sound, and pick which clicks you hear (only yours, the open channel, or every click anywhere). People you blocked or ignored can't click you.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="dogClicker"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)
