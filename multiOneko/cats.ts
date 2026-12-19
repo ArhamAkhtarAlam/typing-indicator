@@ -5,7 +5,7 @@
  * Vencord's oneko plugin runs. Copyright (c) 2022 adryd, MIT License. Changed here to have more than one cat.
  */
 
-import { ANIMALS } from "./animals";
+import { ANIMALS, MARKS, PATTERN_NAMES } from "./animals";
 import { SPRITE } from "./sprite";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
@@ -31,15 +31,105 @@ export const coatName = (coat: string) => {
 };
 const RAINBOW = "linear-gradient(90deg, #ff7b7b, #ffb55c, #ffe55c, #86e08f, #7cc0ff, #c19bff, #ff7b7b)";
 
-// the server passes on one short word per cat: "orange" is a cat, "dogorange" a dog. (Older versions show those as a white cat)
-export const lookOf = (animal: string, coat: string) => (animal === "cat" ? "" : animal) + coat;
-function readLook(look: string): [animal: string, coat: string] {
-    const animal = KINDS.find(k => k !== "cat" && look.startsWith(k));
-    return animal ? [animal, look.slice(animal.length)] : ["cat", look];
+// ---------- fur patterns ----------
+const DARK = "#333339", FUR_BLACK = "#26262c";
+// the pattern's colours [1, 2, 3] when you don't pick one yourself, from the coat's colour
+const PATTERNS: Record<typeof PATTERN_NAMES[number], { label: string; colours: (coat: RGB) => [RGB, RGB, RGB]; }> = {
+    tabby: { label: "Tabby stripes (try orange or grey)", colours: c => [mix(c, [0, 0, 0], .42), mix(c, [255, 255, 255], .55), WHITE] },
+    tuxedo: { label: "Tuxedo (try black)", colours: () => [WHITE, WHITE, WHITE] },
+    siamese: { label: "Siamese (try cream)", colours: () => [rgb("#5f4638"), WHITE, WHITE] },
+    calico: { label: "Calico (try white)", colours: () => [rgb("#f0953f"), rgb(DARK), WHITE] },
+    tortie: { label: "Tortoiseshell (try black)", colours: () => [rgb("#d9843b"), WHITE, WHITE] },
+    cow: { label: "Cow patches (try white)", colours: () => [rgb(DARK), WHITE, WHITE] },
+    leopard: { label: "Leopard, like a Bengal (try light orange)", colours: c => [mix(c, [20, 8, 0], .72), mix(c, [60, 25, 0], .3), WHITE] },
+    socks: { label: "White socks (any colour)", colours: () => [WHITE, WHITE, WHITE] },
+};
+export const PATTERN_OPTIONS = [{ label: "None, just the colour", value: "none" }, ...PATTERN_NAMES.map(value => ({ label: PATTERNS[value].label, value: value as string }))];
+
+type RGB = [number, number, number];
+const WHITE: RGB = [255, 255, 255];
+const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) as RGB;
+const mix = (a: RGB, b: RGB, much: number) => a.map((v, i) => Math.round(v + (b[i] - v) * much)) as RGB;
+const bright = (c: RGB) => c[0] * .3 + c[1] * .59 + c[2] * .11;
+const solid = (coat: string) => rgb(coat === "black" ? FUR_BLACK : COATS[coat as Coat]);
+
+// the server passes on one short word per cat (12 letters): "orange" is a cat, "dogorange" a dog, and with a pattern it's
+// "x", then letters for the animal, colour, pattern and pattern colour. (Older versions show words they don't know as a white cat.)
+// So only ever add new ones at the end of those lists
+const COAT_NAMES = Object.keys(COATS);
+const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
+const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
+export function lookOf(animal: string, coat: string, pattern = "none", second = "auto") {
+    const p = PATTERN_NAMES.indexOf(pattern as any);
+    if (p < 0) return (animal === "cat" ? "" : animal) + coat;
+    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + letters(p)[1] + letters(COAT_NAMES.indexOf(second) + 1);
+}
+function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; } {
+    if (/^x[a-z]{6}$/.test(look)) {
+        const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
+        if (animal && coat && PATTERN_NAMES[pattern]) return { animal, coat, pattern, second: COAT_NAMES[number(look.slice(5)) - 1] };
+    }
+    const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
+    return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1 };
+}
+
+const RAINBOW_COLOURS = ["#ff7b7b", "#ffb55c", "#ffe55c", "#86e08f", "#7cc0ff", "#c19bff"];
+async function pixels(url: string) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const el = document.createElement("canvas");
+    el.width = img.width; el.height = img.height;
+    const g = el.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(img, 0, 0);
+    return { el, g, data: g.getImageData(0, 0, el.width, el.height) };
+}
+
+function coloursOf(look: string) {
+    const { coat, pattern, second } = readLook(look), name = PATTERN_NAMES[pattern];
+    const base = coat === "rainbow" ? WHITE : solid(coat), colours = PATTERNS[name].colours(base);
+    if (second && second !== "rainbow") colours[name === "tuxedo" || name === "socks" ? 2 : 0] = solid(second);
+    // white on white (or the like) wouldn't show
+    colours.forEach((c, i) => { if (i !== 1 && Math.hypot(c[0] - base[0], c[1] - base[1], c[2] - base[2]) < 40) colours[i] = bright(base) > 128 ? rgb(DARK) : WHITE; });
+    const paws = name === "siamese" ? colours[0] : name === "tuxedo" || name === "socks" ? colours[2] : undefined;
+    return { base, colours, paws };
+}
+
+const painted = new Map<string, Promise<string>>();
+/** the whole sheet with the pattern on it */
+function paint(look: string): Promise<string> {
+    const { animal, coat, pattern } = readLook(look);
+    const make = async () => {
+        const sheet = await pixels(SHEETS[animal]), marks = (await pixels(MARKS[animal])).data.data, d = sheet.data.data, w = sheet.el.width;
+        const { base, colours } = coloursOf(look);
+        const fur = new Map<number, RGB>();
+        for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 128 || d[i] === 0) continue;
+            const n = i / 4, code = marks[i + (pattern < 4 ? 0 : 1)] >> 2 * (pattern % 4) & 3;
+            const plain = coat === "rainbow" ? rgb(RAINBOW_COLOURS[Math.floor(n % w % 32 / 32 * 6)]) : base;
+            const c = code && !(coat === "rainbow" && code === 2) ? colours[code - 1] : plain;
+            fur.set(n, d[i] < 255 ? mix(c, [0, 0, 0], .28) : c);   // grey in the sheet = a darker shade
+        }
+        for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 128) continue;
+            const n = i / 4;
+            let c = fur.get(n);
+            if (!c) {
+                // black lines, but light ones where the fur is black, so you can still see the face
+                const around = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].map(o => fur.get(n + o)).filter(x => !!x).map(bright);
+                c = around.length && around.reduce((a, b) => a + b) / around.length < 60 ? [196, 196, 206] : [0, 0, 0];
+            }
+            [d[i], d[i + 1], d[i + 2]] = c;
+        }
+        sheet.g.putImageData(sheet.data, 0, 0);
+        return sheet.el.toDataURL();
+    };
+    if (!painted.has(look)) painted.set(look, make());
+    return painted.get(look)!;
 }
 
 // ---------- little pixel art pictures ----------
-const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98" };
+const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea" };
 const ICONS = {
     love: [".##...##.", "#rr#.#rr#", "#rprrrrr#", "#rrrrrrr#", ".#rrrrr#.", "..#rrr#..", "...#r#...", "....#...."],
     laugh: ["..#####..", ".#yyyyy#.", "#y#yyy#y#", "##y#y#y##", "#yyyyyyy#", "#y#####y#", ".#y#r#y#.", "..#####.."],
@@ -60,15 +150,21 @@ const ICONS = {
 };
 export type Icon = keyof typeof ICONS;
 
-function picture(rows: readonly string[]) {
+function picture(rows: readonly string[], colours = COLOURS) {
     const el = document.createElement("canvas");
     el.width = rows[0].length; el.height = rows.length;
     const g = el.getContext("2d")!;
     rows.forEach((row, y) => [...row].forEach((c, x) => {
-        if (COLOURS[c]) { g.fillStyle = COLOURS[c]; g.fillRect(x, y, 1, 1); }
+        if (colours[c]) { g.fillStyle = colours[c]; g.fillRect(x, y, 1, 1); }
     }));
     return el;
 }
+
+const KEYBOARD = [
+    ".##############################.", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwkwwkwwkwwkwwkwwkwwkwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
+    "#kwkwwkwwkwwkwwkwwkwwkwwkwwkwwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwwwwwwwwwwwwkwwkwwkwwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", ".##############################.",
+];
+const PAW = [".####.", "#oooo#", "#oooo#", "#oooo#", "#oooo#", "#o##o#", ".####."];
 
 // the picture in a speech bubble
 const bubble = (icon: Icon) => picture([
@@ -222,6 +318,7 @@ const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
+.vc-cat-keyboard { position: absolute; inset: 0; }
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
 .vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
@@ -272,7 +369,13 @@ class Cat {
     private hunt = 0;            // ...for this many more steps
     private caught?: () => void; // what happens after the chase
     animal = "cat";
+    mine = false;
     private look_ = "";
+    private fur = "#ffffff";
+    private typingUntil = 0;
+    private keyboard?: HTMLDivElement;
+    private keys = 0;            // how often it hit the keyboard
+    private lastKey = 0;
 
     constructor(x: number, y: number) {
         this.x = this.tx = x; this.y = this.ty = y;
@@ -285,20 +388,26 @@ class Cat {
     }
 
     look(look: string, name: string) {
-        const [animal, coat] = readLook(look);
-        if (animal !== this.animal) {
-            this.animal = animal;
-            this.body.style.maskImage = `url(${SHEETS[animal]})`;
-        }
-        const paint = COATS[coat as Coat] ?? COATS.white;
-        const rainbow = paint === "rainbow", sheet = `url(${SHEETS[animal]})`;
         if (look !== this.look_) {   // (only when it changes, or the rainbow starts over every time)
             this.look_ = look;
-            this.body.style.backgroundImage = rainbow ? `${sheet}, ${RAINBOW}` : sheet;
-            this.body.style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
+            const { animal, coat, pattern } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
+            const colour = COATS[coat as Coat] ?? COATS.white, rainbow = colour === "rainbow";
+            this.animal = animal;
+            this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
+            const paws = pattern >= 0 && coloursOf(look).paws;
+            if (paws) this.fur = `rgb(${paws.join()})`;
+            this.type(false);   // (a new keyboard with the right paws, if it's typing)
+            style.maskImage = sheet;
+            style.backgroundImage = rainbow ? `${sheet}, ${RAINBOW}` : sheet;
+            style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
+            style.backgroundColor = rainbow ? "" : colour || COATS.white;
+            style.filter = colour ? "" : "invert(.88)";
+            if (pattern >= 0) paint(look).then(url => {
+                if (this.look_ !== look) return;
+                style.backgroundImage = `url(${url})`;
+                style.backgroundColor = style.filter = "";
+            }, () => { });   // then it's just the colour
         }
-        this.body.style.backgroundColor = rainbow ? "" : paint || COATS.white;
-        this.body.style.filter = paint ? "" : "invert(.88)";
         this.name = name;
         this.label();
     }
@@ -417,6 +526,45 @@ class Cat {
 
     place(x: number, y: number) { this.x = x; this.y = y; this.move(); }
 
+    /** for this many ms. 0 = stopped */
+    typing(ms: number) { this.typingUntil = ms ? Date.now() + ms : 0; }
+
+    /** hit a key now (friends' cats do that by themselves: we only know that they're typing) */
+    key() {
+        this.lastKey = Date.now();
+        this.keys++;
+        this.paws();
+    }
+
+    private paws() {
+        const down = Date.now() - this.lastKey < 250 ? this.keys % 2 : -1;
+        this.keyboard?.querySelectorAll<HTMLCanvasElement>(".vc-cat-paw").forEach((paw, i) => { paw.style.top = i === down ? "20px" : "17px"; });
+    }
+
+    private type(on: boolean) {
+        if (!on) {
+            this.keyboard?.remove();
+            this.keyboard = undefined;
+            return;
+        }
+        if (!this.keyboard) {
+            this.keyboard = document.createElement("div");
+            this.keyboard.className = "vc-cat-keyboard";
+            const keys = picture(KEYBOARD);
+            keys.style.top = "22px";
+            const paws = [8, 18].map(x => {
+                const paw = picture(PAW, { o: this.fur, "#": this.fur === FUR_BLACK || this.fur === `rgb(${rgb(DARK).join()})` || this.fur === `rgb(${rgb(FUR_BLACK).join()})` ? "#c4c4ce" : "#000" });
+                paw.className = "vc-cat-paw";
+                paw.style.left = `${x}px`;
+                return paw;
+            });
+            this.keyboard.append(keys, ...paws);
+            this.el.append(this.keyboard);
+        }
+        this.sprite("idle", 0);
+        this.paws();
+    }
+
     private endEmote() {
         this.emoting = null;
         this.scene = undefined;
@@ -436,6 +584,8 @@ class Cat {
 
     step() {
         this.frames++;
+        const typing = !this.busy && Date.now() < this.typingUntil;
+        if (this.keyboard && !typing) this.type(false);
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         if (this.asleep) {
             if (this.emoting || this.scene) this.endEmote();
@@ -486,6 +636,12 @@ class Cat {
             if (far < 20 || --to.patience < 0) this.route.shift();
             else this.run(dx, dy, far, SPEED * 2);
             return;
+        }
+        if (typing) {
+            this.doing = null;
+            this.doingFrame = 0;
+            if (!this.mine && Math.random() < .75) this.key();
+            return this.type(true);
         }
         const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
         if (far < CLOSE) return this.idle();
@@ -622,7 +778,9 @@ export class Cats {
     setMine(show: boolean, coat: string) {
         const mine = this.cats.get("me");
         if (!show) { mine?.el.remove(); this.cats.delete("me"); return; }
-        (mine ?? this.add("me", 32, 32)).look(coat, "");
+        const cat = mine ?? this.add("me", 32, 32);
+        cat.mine = true;
+        cat.look(coat, "");
     }
 
     private add(id: string, x: number, y: number) {
@@ -652,6 +810,9 @@ export class Cats {
     }
 
     pet(id: string, note?: string) { this.cats.get(id)?.pet(note); }
+
+    typing(id: string, ms: number) { this.cats.get(id)?.typing(ms); }
+    key() { this.cats.get("me")?.key(); }
 
     has(id: string) { return this.cats.has(id); }
 

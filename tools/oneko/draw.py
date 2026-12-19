@@ -9,6 +9,7 @@ Pixels: "." clear, "o" white (gets the coat colour), "s" a darker shade of it, "
 import base64, math, sys
 from pathlib import Path
 import px
+from patterns import PATTERNS, marks
 
 HERE = Path(__file__).parent
 SHEET = px.load(HERE / "cat.png")
@@ -106,13 +107,21 @@ def stamp(grid, shape, x, y, degrees, flip=False, behind=False):
             c = shape(dx * along[0] + dy * along[1], -v if flip else v)
             if c: new[qx, py] = c
     edge = {(qx + i, py + j) for qx, py in new for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))} - set(new) if any(c != "#" for c in new.values()) else set()
+    drawn = set()
     for (qx, py), c in [*((p, "#") for p in edge), *new.items()]:
-        if 0 <= qx < 32 and 0 <= py < 32 and (not behind or grid[py][qx] == "."): grid[py][qx] = c
+        if 0 <= qx < 32 and 0 <= py < 32 and (not behind or grid[py][qx] == "."):
+            grid[py][qx] = c
+            drawn.add((qx, py))
+    return drawn
 
 def frame(name, animal):
-    f, a = F[name], ANIMALS[animal]
+    """Returns (its pixels, which ones are ears, which are the tail). None for the cat: patterns.py knows"""
+    f = F[name]
     cx, cy = AT[name]
     g = [SHEET[cy * 32 + y][cx * 32:cx * 32 + 32] for y in range(32)]
+    if animal == "cat": return g, None, None
+    a = ANIMALS[animal]
+    ear_at, tail_at = set(), set()
     if f.get("sparks"):
         sparks = [(x, y) for y in range(13) for x in range(32) if g[y][x] == "#" and (x < 8 or x > 24)]
         cx, cy = AT["idle"]
@@ -137,27 +146,40 @@ def frame(name, animal):
                 if c == "#" and g[qy][qx] in "os": g[qy][qx] = "#"
     if f.get("tail"):
         x, y, d = f["tail"]
-        stamp(g, a["tail"], x, y, d, flip=d < 0, behind=not f.get("tail_front"))
+        tail_at = stamp(g, a["tail"], x, y, d, flip=d < 0, behind=not f.get("tail_front"))
     ears = {"floppy": FLOPPY, "round": ROUND}.get(a["ears"], {}).get(name, f["ears"])
     ear = a["ear"] if a["ears"] == "floppy" or name not in BACK else lambda u, v: "o" if a["ear"](u, v) == "s" else a["ear"](u, v)
     for i, (x, y, d) in enumerate(ears):
         side = -1 if d < 0 else 1
         if a["ears"] == "floppy":
             if name not in FLOPPY: x, d = x + side * 2, side * 162
-            stamp(g, ear, x, y, d, flip=side < 0)
-        else: stamp(g, ear, x, y, d, flip=side < 0, behind=not f.get("front"))
+            ear_at |= stamp(g, ear, x, y, d, flip=side < 0)
+        else: ear_at |= stamp(g, ear, x, y, d, flip=side < 0, behind=not f.get("front"))
     if f.get("sparks"):
         for x, y in sparks: g[y][x] = "#"
-    return g
+    return g, ear_at, tail_at - ear_at
 
 def sheet(animal):
     out = [["."] * 256 for _ in range(128)]
     def put(g, at):
         for y in range(32): out[at[1] * 32 + y][at[0] * 32:at[0] * 32 + 32] = g[y]
     for name, at in AT.items():
-        g = frame(name, animal)
+        g = frame(name, animal)[0]
         put(g, at)
         if name in MIRROR: put([r[::-1] for r in g], MIRROR[name])
+    return out
+
+def marks_sheet(animal):
+    """Red and green hold a code for 4 patterns each, 2 bits per pattern"""
+    out = [[(0, 0, 0, 255)] * 256 for _ in range(128)]
+    for name, at in AT.items():
+        g, ears, tail = frame(name, animal)
+        root = F[name].get("tail", (16, 16, 0))[:2]
+        if name.startswith("sleep"): root = (13, 28)
+        for (x, y), codes in marks(name, g, ears, tail, root).items():
+            c = (sum(v << 2 * i for i, v in enumerate(codes[:4])), sum(v << 2 * i for i, v in enumerate(codes[4:])), 0, 255)
+            out[at[1] * 32 + y][at[0] * 32 + x] = c
+            if name in MIRROR: out[MIRROR[name][1] * 32 + y][MIRROR[name][0] * 32 + 31 - x] = c
     return out
 
 COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255)}
@@ -170,7 +192,14 @@ if __name__ == "__main__":
         px.write(tmp, [[COLOURS[c] for c in r] for r in s])
         lines.append(f'    {a}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
         tmp.unlink()
-    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + ["} as const;", ""]))
+    lines += ["} as const;", "", "// where the fur patterns go (patterns.py): 2 bits per pattern, the first four in red, the others in green",
+              f"export const PATTERN_NAMES = {str(PATTERNS).replace(chr(39), chr(34))} as const;", "export const MARKS: Record<string, string> = {"]
+    for a in ["cat", *ANIMALS]:
+        tmp = HERE / ".tmp.png"
+        px.write(tmp, marks_sheet(a))
+        lines.append(f'    {a}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
+        tmp.unlink()
+    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + ["};", ""]))
     if "--preview" in sys.argv:
         only = sys.argv[sys.argv.index("--preview") + 2:] or list(sheets)
         k, rows = 6 if len(only) == 1 else 3, []

@@ -17,6 +17,7 @@
  * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
  *   what you write, like "lol" or a heart (that just reads the chat you have open). The !emote itself isn't sent as a
  *   message: the server passes it on to the friends who see your animal, and forgets it right away.
+ * - While someone types in the chat you have open, their animal does too, on a tiny keyboard. (Discord already says who types.)
  * - Uses the same server and account as TypingVerbs and BlueStatus (they share the secret token).
  */
 
@@ -27,7 +28,7 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, TRIOS } from "./cats";
+import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, TRIOS } from "./cats";
 
 type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
@@ -73,6 +74,18 @@ const settings = definePluginSettings({
         options: Object.keys(COATS).map((c, i) => ({ label: coatName(c), value: c, default: i === 0 })),
         onChange: () => showMine(),
     },
+    pattern: {
+        type: OptionType.SELECT,
+        description: "Its fur pattern, like real cats have",
+        options: PATTERN_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
+        onChange: () => showMine(),
+    },
+    patternColour: {
+        type: OptionType.SELECT,
+        description: "The pattern's colour",
+        options: [{ label: "Automatic, like on a real cat", value: "auto", default: true }, ...Object.keys(COATS).filter(c => c !== "rainbow").map(c => ({ label: coatName(c), value: c }))],
+        onChange: () => showMine(),
+    },
     multiplayer: {
         type: OptionType.SELECT,
         description: "Whose cats are here. It goes both ways: the friends whose cats you see can also see yours",
@@ -85,6 +98,7 @@ const settings = definePluginSettings({
     },
     touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: dogs chase cats, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
     feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...). !emote works either way", default: true },
+    typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open", default: true },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -151,7 +165,8 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const showMine = () => cats?.setMine(settings.store.myCat, lookOf(settings.store.animal, settings.store.coat));
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour);
+const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
 async function leave() {
     if (!sent) return;
@@ -162,7 +177,7 @@ async function leave() {
 
 async function update(current: number) {
     const { multiplayer, serverUrl, names } = settings.store;
-    const coat = lookOf(settings.store.animal, settings.store.coat);
+    const coat = myLook();
     const userId = AuthenticationStore.getId();
     if (!cats || !userId || !serverUrl || multiplayer === "off") {
         cats?.setFriends([]);
@@ -229,6 +244,13 @@ function refresh() {
     timer = window.setTimeout(() => update(current), 150);
 }
 
+// you're typing: your animal hits a key too. Which key it was doesn't matter, except that Enter means it's sent
+function onKey(e: KeyboardEvent) {
+    if (!settings.store.typing || e.metaKey || e.ctrlKey || !(e.target as Element)?.closest?.("[class*=channelTextArea]")) return;
+    cats?.typing("me", e.key === "Enter" && !e.shiftKey ? 0 : 2500);
+    cats?.key();
+}
+
 // minimizing and coming back both change focus: check right away instead of at the next update
 const wakeUp = () => refresh();
 
@@ -245,6 +267,7 @@ export default definePlugin({
         cats.onPet = id => petted.add(id);
         showMine();
         document.addEventListener("visibilitychange", refresh);
+        document.addEventListener("keydown", onKey, true);
         window.addEventListener("focus", wakeUp);
         window.addEventListener("blur", wakeUp);
         refresh();
@@ -254,6 +277,7 @@ export default definePlugin({
         clearTimeout(timer);
         run++;
         document.removeEventListener("visibilitychange", refresh);
+        document.removeEventListener("keydown", onKey, true);
         window.removeEventListener("focus", wakeUp);
         window.removeEventListener("blur", wakeUp);
         petted.clear();
@@ -301,12 +325,21 @@ export default definePlugin({
         RELATIONSHIP_REMOVE: refresh,
         CONNECTION_OPEN: refresh,
 
+        // Discord tells everyone in a chat who's typing, every 10 seconds or so
+        TYPING_START({ channelId, userId }: { channelId: string; userId: string; }) {
+            if (settings.store.typing && channelId === SelectedChannelStore.getChannelId() && userId !== AuthenticationStore.getId()) cats?.typing(userId, 10_000);
+        },
+        TYPING_STOP({ userId }: { userId: string; }) {
+            if (userId !== AuthenticationStore.getId()) cats?.typing(userId, 0);
+        },
+
         MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
             if (optimistic || !message?.content || message.channel_id !== SelectedChannelStore.getChannelId()) return;
             const author = message.author?.id;
             if (!author || RelationshipStore.isBlockedOrIgnored(author)) return;
             const me = AuthenticationStore.getId();
             const whose = author === me ? "me" : author;
+            if (whose !== "me") cats?.typing(whose, 0);
             const emote = readEmote(message.content);
             if (emote) {
                 if (isEmote(emote.name) || isDuo(emote.name)) cats?.emote(whose, emote.name, emote.friends.map(id => id === me ? "me" : id), message.id);

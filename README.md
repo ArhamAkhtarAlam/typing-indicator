@@ -217,6 +217,8 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
 - **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
+- **Fur patterns:** tabby, tuxedo, siamese, calico, tortoiseshell, cow patches, leopard and white socks, in the colours real cats have or your own. They work on every animal.
+- **Typing:** while you type, your animal gets out a tiny keyboard and types too. Friends in the same chat see it.
 - **Touching:** they do something when they bump into each other. Dogs chase any cat that comes near, cats chase mice, foxes chase bunnies, and bears hug everyone.
 - **Emotes:** write `!emote dance` in chat. It isn't sent as a message: only friends who see your animal see it do that. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `think`, `idea`, `scratch`, `bonk` and `zoomies`.
 - **Emotes together:** `!emote dance @friend` makes your animals run to each other and do it at the same time. You can ping more friends.
