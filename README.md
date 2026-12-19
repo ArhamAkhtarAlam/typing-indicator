@@ -229,6 +229,33 @@ Windows, this plugin only:
 $env:PLUGINS="multiOneko"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: BongoCord
+
+[Bongo Cat](https://store.steampowered.com/app/3419430/Bongo_Cat/) (the Steam game) in Discord 🥁. A bongo cat sits on your chat box and bonks along. Friends with this plugin who have the same chat open, or are in your Bongo Cat lobby, sit next to it.
+
+| | |
+|---|---|
+| `!taps` | posts your lifetime taps |
+| `!taps top` | posts a leaderboard of you and your friends in that chat |
+| `!bongopet @friend` | pats their cat **in the game** |
+| `!bongogift @friend` | opens their chest for them **in the game**. Costs you taps, the same price as the button in the game |
+
+Your friends' lifetime taps are also on their profiles.
+
+**The game mod** makes the cat bonk for every tap in the game, and makes `!bongopet` and `!bongogift` work. In the plugin's settings, click **Add to Bongo Cat**, then quit the game and open it again. For pets and gifts, both of you need the mod and have to be in the same lobby. Without the mod, your cat bonks when you type in Discord, and your tap count updates every few minutes.
+
+- It adds one file (`BongoCordMod.dll`, [source](bongoCord/mod/BongoCordMod.cs)) and one entry in each of two lists in the game's folder. **Remove from Bongo Cat** undoes it, and so does *Verify integrity of game files* in Steam.
+- A game update can remove the mod. Click the button again.
+- It's not made by the Bongo Cat developers. It can't add taps or items, it only presses buttons the game already has.
+
+**What gets shared:** your user ID, how often your cat bonked (never which keys), scrambled codes that only you and one friend can match, and your lifetime taps. Only the taps are saved on the TypingVerbs server, and anyone who knows your user ID can look them up there. Turn off *shareTaps* to delete them. `!taps top` asks the server about your friends in that chat.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="bongoCord"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)

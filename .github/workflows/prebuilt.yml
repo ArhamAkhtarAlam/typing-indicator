@@ -45,7 +45,7 @@ jobs:
               working-directory: vencord
               run: |
                   mkdir -p src/userplugins
-                  for p in typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker jollyMode multiOneko; do cp -R "../$p" src/userplugins/; done
+                  for p in typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker jollyMode multiOneko bongoCord; do cp -R "../$p" src/userplugins/; done
                   pnpm install --frozen-lockfile
                   build() {  # build <out folder> <plugin names that must be in it>
                       # standalone + no updater: Vencord's own updater would replace this build and drop the plugins
@@ -57,7 +57,7 @@ jobs:
                       cp dist/patcher.js dist/preload.js dist/renderer.js dist/renderer.css "$1/"
                   }
                   # normal build: just our plugins
-                  build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker JollyMode MultiplayerOneko"
+                  build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker JollyMode MultiplayerOneko BongoCord"
                   echo "$(git rev-parse --short HEAD) $GITHUB_SHA" > ../out/version.txt
                   declare -f build > ../build.sh
 
@@ -67,7 +67,7 @@ jobs:
               working-directory: vencord
               run: |
                   source ../build.sh
-                  OURS="TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker JollyMode MultiplayerOneko"
+                  OURS="TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker JollyMode MultiplayerOneko BongoCord"
                   V="$(git rev-parse --short HEAD) $GITHUB_SHA"
                   "$GITHUB_WORKSPACE/extras/timezones/add.sh" .
                   build ../out-timezones "$OURS Timezones"

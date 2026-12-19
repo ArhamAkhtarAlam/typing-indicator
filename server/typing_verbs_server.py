@@ -17,6 +17,10 @@ No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
         yours since last time ("pets" you send: whose cats you petted). Kept in memory only, gone after 10s (70s asleep)
         rooms are hashes the plugin makes from the chat + you + one friend, so only you two can match.
         They're only sent when they change; {"needRooms": true} asks for them again
+  GET  /v1/taps?ids=1,2,3         -> {"taps": {"1": 2609464}}   (BongoCord: lifetime Bongo Cat taps)
+  POST /v1/bongo {userId, token?, bonks, taps?, tag?, rooms?, leave?}   (BongoCord: your bongo cat; rooms work like /v1/cats)
+        -> {"cats": [{"id", "bonks", "taps", "tag"}]}   bonks: how many since they opened Discord. taps is saved (null deletes
+        it, leaving it out changes nothing), the rest is in memory only. tag: a hash friends in the same game lobby can match
   GET  /health                    -> "ok"
 
 Admin (run on the Pi):
@@ -54,6 +58,8 @@ MAX_CATS_BODY = 8192
 CAT_EXPIRES = 10          # seconds without a word from someone until their cat is gone
 NAP_EXPIRES = 70          # ...same for sleeping cats (minimized Discord), they only check in now and then
 MAX_PETS = 10
+TAG_RE = ROOM_RE          # BongoCord
+MAX_TAPS = 2**31 - 1      # (what Steam can count to)
 CAT_GAP = 0.15            # seconds between updates from one person
 
 
@@ -76,6 +82,10 @@ class Store:
             self.db.execute("ALTER TABLE users ADD COLUMN blue INTEGER NOT NULL DEFAULT 0")
         except sqlite3.OperationalError:
             pass
+        try:  # added for BongoCord
+            self.db.execute("ALTER TABLE users ADD COLUMN taps INTEGER")
+        except sqlite3.OperationalError:
+            pass
         self.db.commit()
 
     def get_verbs(self, ids):
@@ -92,9 +102,16 @@ class Store:
         with self.lock:
             return [r[0] for r in self.db.execute(q, ids).fetchall()]
 
+    def get_taps(self, ids):
+        if not ids:
+            return {}
+        q = "SELECT user_id, taps FROM users WHERE taps IS NOT NULL AND user_id IN (%s)" % ",".join("?" * len(ids))
+        with self.lock:
+            return dict(self.db.execute(q, ids).fetchall())
+
     def _write(self, user_id, token, column, value):
         """Set one column for a user, claiming the account the first time. Returns (status, new_token_or_None)."""
-        assert column in ("verb", "blue")
+        assert column in ("verb", "blue", "taps")
         with self.lock:
             row = self.db.execute("SELECT token_hash FROM users WHERE user_id = ?", (user_id,)).fetchone()
             now = int(time.time())
@@ -117,6 +134,9 @@ class Store:
 
     def set_blue(self, user_id, blue, token):
         return self._write(user_id, token, "blue", 1 if blue else 0)
+
+    def set_taps(self, user_id, taps, token):
+        return self._write(user_id, token, "taps", taps)
 
     def check(self, user_id, token):
         """True = token is right, False = wrong, None = nobody claimed this account yet"""
@@ -187,9 +207,36 @@ class Cats:
             return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep")}} for u in sorted(others)], got
 
 
+class Bongos(Cats):
+    """The same for BongoCord: who's around, and how many times their cat bonked. self.cats: {"at", "rooms", "bonks", "taps", "tag"}"""
+
+    def sync(self, user_id, bonks, taps, tag, rooms):
+        now = self.clock()
+        with self.lock:
+            for other in [u for u, c in self.cats.items() if now - c["at"] > CAT_EXPIRES]:
+                self._remove(other)
+            cat = self.cats.get(user_id)
+            if cat is None and rooms is None:
+                return "rooms"
+            if cat and rooms is None and now - cat["at"] < CAT_GAP:
+                return "slow"
+            if rooms is None:
+                rooms = cat["rooms"]
+            self._set_rooms(user_id, cat["rooms"] if cat else set(), rooms)
+            self.cats[user_id] = {"at": now, "bonks": bonks, "taps": taps, "tag": tag, "rooms": rooms}
+            others = set().union(*(self.rooms[r] for r in rooms)) - {user_id} if rooms else set()
+            return [{"id": u, **{k: self.cats[u][k] for k in ("bonks", "taps", "tag")}} for u in sorted(others)]
+
+    def last_taps(self, user_id):
+        with self.lock:
+            cat = self.cats.get(user_id)
+            return cat["taps"] if cat else None
+
+
 class Handler(BaseHTTPRequestHandler):
     store: Store = None
     cats = Cats()
+    bongos = Bongos()
     write_log = {}
     write_lock = threading.Lock()
     server_version = "TypingVerbs/1.0"
@@ -240,18 +287,23 @@ class Handler(BaseHTTPRequestHandler):
             raw = parse_qs(url.query).get("ids", [""])[0]
             ids = [i for i in raw.split(",") if ID_RE.match(i)][:MAX_IDS]
             return self.send_json(200, {"blue": self.store.get_blue(ids)})
+        if url.path == "/v1/taps":
+            raw = parse_qs(url.query).get("ids", [""])[0]
+            ids = [i for i in raw.split(",") if ID_RE.match(i)][:MAX_IDS]
+            return self.send_json(200, {"taps": self.store.get_taps(ids)})
         self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ("/v1/verb", "/v1/blue", "/v1/cats"):
+        live = path in ("/v1/cats", "/v1/bongo")
+        if not live and path not in ("/v1/verb", "/v1/blue"):
             return self.send_json(404, {"error": "not found"})
         # cats move all the time: they have their own limit, per person, once the token checks out
-        if path != "/v1/cats" and self.rate_limited():
+        if not live and self.rate_limited():
             return self.send_json(429, {"error": "slow down"})
         try:
             length = int(self.headers.get("Content-Length", 0))
-            if length <= 0 or length > (MAX_CATS_BODY if path == "/v1/cats" else MAX_BODY):
+            if length <= 0 or length > (MAX_CATS_BODY if live else MAX_BODY):
                 return self.send_json(400, {"error": "bad body"})
             data = json.loads(self.rfile.read(length))
         except (ValueError, json.JSONDecodeError):
@@ -268,6 +320,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/v1/cats":
             return self.sync_cats(user_id, token, data)
+        if path == "/v1/bongo":
+            return self.sync_bongo(user_id, token, data)
 
         if path == "/v1/blue":
             blue = data.get("blue")
@@ -294,31 +348,75 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(status, resp)
 
 
-    def sync_cats(self, user_id, token, data):
+    def claim(self, user_id, token):
+        """For the cats: checks the token, claiming the account the first time. Returns {"token": new} or {}, or None if it already replied."""
         ok = self.store.check(user_id, token)
-        new_token = None
+        if ok:
+            return {}
+        if self.rate_limited():   # wrong tokens and new accounts count for the normal limit
+            self.send_json(429, {"error": "slow down"})
+            return None
+        new_token = self.store.set_verb(user_id, "", None)[1] if ok is None else None
+        if not new_token:
+            self.send_json(403, {"error": "this account is already claimed with a different token"})
+            return None
+        return {"token": new_token}
+
+    def read_rooms(self, data, extra):
+        """Returns (ok, rooms); if not ok, it already replied."""
+        rooms = data.get("rooms")
+        if rooms is None:
+            return True, None
+        if not isinstance(rooms, list) or len(rooms) > MAX_ROOMS or not all(isinstance(r, str) and ROOM_RE.match(r) for r in rooms):
+            self.send_json(400, {"error": "invalid rooms", **extra})
+            return False, None
+        return True, set(rooms)
+
+    def sync_bongo(self, user_id, token, data):
+        extra = self.claim(user_id, token)
+        if extra is None:
+            return
+        if data.get("leave") is True:
+            self.bongos.leave(user_id)
+            return self.send_json(200, {"cats": [], **extra})
+
+        is_count = lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= MAX_TAPS
+        bonks, taps, tag = data.get("bonks"), data.get("taps"), data.get("tag")
+        if not is_count(bonks) or not (taps is None or is_count(taps)) or not (tag is None or (isinstance(tag, str) and TAG_RE.match(tag))):
+            return self.send_json(400, {"error": "invalid bonks, taps or tag", **extra})
+        ok, rooms = self.read_rooms(data, extra)
         if not ok:
-            if self.rate_limited():   # wrong tokens and new accounts count for the normal limit
-                return self.send_json(429, {"error": "slow down"})
-            if ok is None:
-                _, new_token = self.store.set_verb(user_id, "", None)
-            if not new_token:
-                return self.send_json(403, {"error": "this account is already claimed with a different token"})
-        extra = {"token": new_token} if new_token else {}
+            return
+
+        before = self.bongos.last_taps(user_id)
+        result = self.bongos.sync(user_id, bonks, taps, tag, rooms)
+        if result == "slow":
+            return self.send_json(429, {"error": "slow down"})
+        if result == "rooms":
+            return self.send_json(200, {"cats": [], "needRooms": True, **extra})
+        # don't write to the SD card for every tap: only the first time, every 100 taps, and when it's deleted
+        if "taps" in data and (taps is None or before is None or taps // 100 != before // 100):
+            if self.store.get_taps([user_id]).get(user_id) != taps:
+                self.store.set_taps(user_id, taps, extra.get("token") or token)
+        self.send_json(200, {"cats": result, **extra})
+
+    def sync_cats(self, user_id, token, data):
+        extra = self.claim(user_id, token)
+        if extra is None:
+            return
 
         if data.get("leave") is True:
             self.cats.leave(user_id)
             return self.send_json(200, {"cats": [], **extra})
 
-        x, y, coat, rooms = data.get("x"), data.get("y"), data.get("coat"), data.get("rooms")
+        x, y, coat = data.get("x"), data.get("y"), data.get("coat")
         if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1 for v in (x, y)):
             return self.send_json(400, {"error": "x and y must be from 0 to 1", **extra})
         if not isinstance(coat, str) or not COAT_RE.match(coat):
             return self.send_json(400, {"error": "invalid coat", **extra})
-        if rooms is not None:
-            if not isinstance(rooms, list) or len(rooms) > MAX_ROOMS or not all(isinstance(r, str) and ROOM_RE.match(r) for r in rooms):
-                return self.send_json(400, {"error": "invalid rooms", **extra})
-            rooms = set(rooms)
+        ok, rooms = self.read_rooms(data, extra)
+        if not ok:
+            return
 
         asleep, pets = data.get("asleep", False), data.get("pets", [])
         if not isinstance(asleep, bool) or not isinstance(pets, list) or len(pets) > MAX_PETS or not all(isinstance(p, str) and ID_RE.match(p) for p in pets):

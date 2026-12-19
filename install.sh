@@ -52,7 +52,7 @@ else
 fi
 
 # ---------- copy plugin + build ----------
-ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker jollyMode multiOneko"
+ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker jollyMode multiOneko bongoCord"
 rm -rf "$VENCORD_DIR/src/userplugins/noChillZone"   # taken down
 rm -rf "$VENCORD_DIR/src/userplugins/meowTranslator"   # now part of AutoMeow
 rm -rf "$VENCORD_DIR/src/userplugins/tsundereTranslator"   # now part of SillySpeak
@@ -154,6 +154,7 @@ echo "   • ProfileSlots: save your whole look and switch between looks (!slot 
 echo "   • DogClicker: !click @friend plays a dog clicker sound for them"
 echo "   • JollyMode: Christmas countdown, and confetti when someone says something jolly"
 echo "   • MultiplayerOneko: a cat chases your mouse, and your friends' cats are there too"
+echo "   • BongoCord: Bongo Cat (the Steam game) on your chat box, with live taps, friends' cats, and !bongopet / !bongogift"
 if [ "$HAS_VESKTOP" = 1 ]; then
     echo
     echo "Vesktop users: Vesktop Settings → Developer Options → Vencord Location → pick $VENCORD_DIR/dist"
