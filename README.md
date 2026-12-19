@@ -227,7 +227,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Pillow fight, stack and hot potato:** `!emote pillow @friend`, `!emote stack @friend @friend` (a wobbly tower, until someone sneezes) and `!emote potato @friend` (a bomb goes round until it blows up on someone). More friends work too.
 - **Steal:** `!emote steal @friend` takes what their animal wears. They get it back by catching your animal with theirs.
 - **Laser pointer:** `!emote laser` makes your mouse a red dot for 10 seconds, and all animals go after it.
-- **Cute:** `!emote nuzzle @friend`, `!emote flower @friend` (they wear it for two minutes), `!emote purr` and `!emote butterfly`.
+- **Cute:** `!emote nuzzle @friend`, `!emote flower @friend` (they wear it for two minutes, or until they type `!emote flower off`), `!emote purr` and `!emote butterfly`.
 - **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
 - **Litter box:** five snacks in a short time, and... yeah.

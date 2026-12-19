@@ -43,13 +43,13 @@ const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 // "!emote dance", "!emote dance @friend" or "!emote @friend dance"
 const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
 function readEmote(text: string) {
-    const m = text.match(EMOTE);
+    const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").match(EMOTE);
     const name = m?.[2]?.toLowerCase();
     return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
-// "caught" is getting your hat back
-const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones"].includes(name!);
+// "caught" is getting your hat back, "unflower" is "!emote flower off"
+const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower"].includes(name!);
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
     [/😂|🤣|😭|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
@@ -202,6 +202,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
+    else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
     else if (name === "caught") { if (friends[0]) cats?.caught(whose, friends[0]); }
@@ -372,7 +373,7 @@ export default definePlugin({
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
                 `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
-                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`",
+                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got)",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts.",
             ].join("\n"));
         if (isDuo(m.name) && TRIOS.includes(m.name)) {
@@ -380,6 +381,7 @@ export default definePlugin({
             if (friends.filter(id => cats?.has(id)).length < 2) return say("Both of their animals need to be on your screen for that one.");
         }
         if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
+        if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
         if (m.name === "steal") {
             if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
             if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");

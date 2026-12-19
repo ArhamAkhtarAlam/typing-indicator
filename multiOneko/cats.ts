@@ -1193,6 +1193,15 @@ export class Cats {
         }
     }
 
+    hasFlower(id: string) { return Date.now() < (this.cats.get(id)?.bloom ?? 0); }
+
+    takeFlower(id: string) {
+        const cat = this.cats.get(id);
+        if (!cat) return;
+        cat.bloom = 0;
+        cat.dress();
+    }
+
     hatOf(id: string) { return this.cats.get(id)?.hatNow; }
 
     /** takes what the other one is wearing and runs. To get it back, they have to catch the thief with their own animal */
