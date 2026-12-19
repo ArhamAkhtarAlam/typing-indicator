@@ -224,6 +224,13 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Yarn:** `!emote throw` throws a ball of yarn and everyone's animals race to it. A dog brings it back to you.
 - **Snacks:** `!emote feed @friend` (or just `!emote feed` for your own). Everyone gets what their animal likes, and more than two makes them chonky for a while.
 - **Snowball fight:** `!emote snowball @friend`. The loser gets buried in snow.
+- **Pillow fight, stack and hot potato:** `!emote pillow @friend`, `!emote stack @friend @friend` (a wobbly tower, until someone sneezes) and `!emote potato @friend` (a bomb goes round until it blows up on someone). More friends work too.
+- **Steal:** `!emote steal @friend` takes what their animal wears. They get it back by catching your animal with theirs.
+- **Laser pointer:** `!emote laser` makes your mouse a red dot for 10 seconds, and all animals go after it.
+- **Cute:** `!emote nuzzle @friend`, `!emote flower @friend` (they wear it for two minutes), `!emote purr` and `!emote butterfly`.
+- **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
+- **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
+- **Litter box:** five snacks in a short time, and... yeah.
 - **Bed:** animals nap there when their owner does nothing for 45 seconds or minimizes Discord. Pick another corner, or no bed, in the settings.
 - **Touching:** they do something when they bump into each other. Dogs chase any cat that comes near, cats chase mice, foxes chase bunnies, and bears hug everyone.
 - **Emotes:** write `!emote dance` in chat. It isn't sent as a message: only friends who see your animal see it do that. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `think`, `idea`, `scratch`, `bonk` and `zoomies`.

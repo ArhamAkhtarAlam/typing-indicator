@@ -49,6 +49,7 @@ const CROWN: Piece = { on: "hat", at: [5, 5], art: ["#....#....#", "##..#y#..##"
 const BOW: Piece = { on: "hat", at: [6, 5], art: ["###.......###", "#pp##...##pp#", "#pppp###pppp#", "#ppp##p##ppp#", "#pppp###pppp#", "#pp##...##pp#", "###.......###"] };
 const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########."];
 const same = (p: Piece): Record<View, Piece> => ({ front: p, side: p, back: p });
+const FLOWER = ["..##...", ".#pp##.", "#pp#pp#", "#p#y#p#", "#pp#pp#", ".##pp#.", "...##..", "...e...", "..ee...", "...e...", "...e..."];
 export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     santa: same(SANTA),
     bow: same(BOW),
@@ -68,6 +69,13 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
         back: { on: "hat", at: [9, 1], art: ["...#############...", "..#kkkkkkkkkkkkk#..", ".#k#...........#k#.", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", ".##.............##."] },
         side: { on: "hat", at: [3, 2], art: ["..##..", ".#kk#.", ".#kk#.", ".####.", "#rrrr#", "#rrrr#", "#rrrr#", ".####."] },
     },
+    // a present from a friend, behind one ear
+    flower: same({ on: "hat", at: [-2, 5], art: FLOWER.slice(0, 7) }),
+    // for the anime ones
+    blush: { front: { on: "eyes", at: [6, -3], art: ["pp.......pp", "pp.......pp"].map(l => l.replace(/^/, ".").concat(".")) } },
+    hair: same({ on: "hat", at: [9, 14], art: ["........#..........", ".......#y#...#.....", "...#...#y#..#y#....", "..#y#.#yy#.#yy#....", "..#yy##yyy##yy#.#..", ".##yyy#yyyy#yyy#y#.", "#yy#yyyyyyyyyyyyy#.", ".#yyyyyyyyyyyyyyy#.", "..#yyyyyyyyyyyyy##.", ".#yyyyyyyyyyyyyyyy#", "#yyyyyyyyyyyyyyyy#.", ".##yyyywyyywyyyy#..", "..#yy#yy#yy#yyy#...", "..#y##y#.#y##yy#...", "...#..#...#..##...."] }),
+    // the eyes of someone covered in soot
+    soot: { front: { on: "eyes", at: [4, 1], art: ["ooo...ooo", "o#o...o#o", "ooo...ooo"] } },
     mouth: {
         front: { on: "eyes", at: [1, -5], art: ["###", "#r#", "###"] },
         side: { on: "eyes", at: [0, -5], art: ["###", "#r#", "###"] },
@@ -100,6 +108,39 @@ export const snowPile = () => picture([
     "............######............", ".........###oooooo###.........", ".......##oooooooooooo##.......", ".....##oooooooooooooooo##.....", "....#oooooooooooooooooooo#....", "...#oooooooooooooooooooooo#...",
     "..#oooooooooooooooooooooooo#..", ".#oooooowooooooooooowoooooow#.", ".#ooooooooooooowooooooooooww#.", "#ooooooooooooooooooooooooowww#", "#owwoooooowwooooooowwoooowwww#", "##############################",
 ], SNOW);
+
+export const flower = () => picture(FLOWER);
+export const butterfly = (open: boolean) => picture(open
+    ? ["##.......##", "#bb#.#.#bb#", "#bwb#.#bwb#", "#bbbb#bbbb#", ".#bbb#bbb#.", "..##b#b##..", ".#yy###yy#.", ".#yy#.#yy#.", "..##...##.."]
+    : ["...........", "...##.##...", "...#b.b#...", "...#b#b#...", "...#b#b#...", "....b#b....", "...#y#y#...", "...#y.y#...", "....#.#...."]);
+export const yuck = () => picture(["....###.......", "..##eee##.##..", ".#eeeeeee#ee#.", "#eeyeeeefeeee#", "#eeeeeyeeeeee#", ".############."]);
+export const drop = () => picture([".#.", "#e#", "#e#", ".#."]);
+/** a glowing ball, `size` pixels to each side */
+export const orb = (size: number) => picture(Array.from({ length: size * 2 }, (_, y) => Array.from({ length: size * 2 }, (_, x) => {
+    const d = Math.hypot(x + .5 - size, y + .5 - size) / size;
+    return d < .55 ? "o" : d < .8 ? "l" : d < 1 ? "b" : ".";
+}).join("")), { o: "#fff", l: "#a8e4ff", b: "#4aa8ff" });
+export const beam = (length: number) => picture("bbllooooooollbb".split("").map((c, y) => c.repeat(Math.max(20, Math.round(length) - Math.abs(y - 7)))), { o: "#fff", l: "#a8e4ff", b: "#4aa8ff" });
+/** flames around someone who's powering up */
+export const aura = (n: number) => picture(Array.from({ length: 52 }, (_, y) => Array.from({ length: 46 }, (_, x) => {
+    const wide = (y / 52) ** .55 * 22 + Math.sin(y * .9 + n * 2.1) * 2.2, d = Math.abs(x - 22.5) / wide;
+    const tip = 8 * Math.abs(Math.sin(x * .55 + n * 1.7));
+    return y < tip || d > 1 ? "." : d > .84 || y < tip + 3 ? "f" : d > .66 ? "y" : "w";
+}).join("")), { f: "#ffb52e", y: "#ffe14d", w: "#fff6b8" });
+export const bomb = () => picture(["......yr..", ".....n.y..", "....n.....", "..####....", ".#kkkk#...", "#kwkkkk#..", "#kwkkkk#..", "#kkkkkk#..", ".#kkkk#...", "..####...."]);
+export const pillow = () => picture([".##.......##.", "#oo#######oo#", "#ooooooooooo#", ".#opoopoopo#.", ".#ooooooooo#.", ".#opoopoopo#.", "#ooooooooooo#", "#oo#######oo#", ".##.......##."]);
+export const feather = () => picture(["...gg", "..gog", ".goog", ".gog.", "g...."]);
+export const poop = () => picture(["....##...", "...#nn#..", "..#nnn#..", ".#nnnnn#.", ".#n#n#n#.", "#nnnnnnn#", "#nnnnnnn#", ".#######."]);
+export const litterBox = () => picture([
+    "############################", "#bbbbbbbbbbbbbbbbbbbbbbbbbb#", "#b########################b#", "#b#yowyyoyywoyyoywyyoyyow#b#", "#bbbbbbbbbbbbbbbbbbbbbbbbbb#", "#bwbbbbbbbbbbbbbbbbbbbbbbbb#", "#bbbbbbbbbbbbbbbbbbbbbbbbbb#", ".##########################.",
+]);
+export function explosion() {
+    const rows = Array.from({ length: 48 }, (_, y) => Array.from({ length: 48 }, (_, x) => {
+        const a = Math.atan2(y - 23.5, x - 23.5), d = Math.hypot(x - 23.5, y - 23.5) / (.75 + .25 * Math.cos(a * 9));
+        return d < 8 ? "o" : d < 14 ? "y" : d < 19 ? "f" : d < 22 ? "r" : d < 23.5 ? "#" : ".";
+    }).join(""));
+    return picture(rows);
+}
 
 // ---------- the bed ----------
 export const BED = [92, 34];

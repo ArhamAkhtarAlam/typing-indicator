@@ -47,8 +47,9 @@ function readEmote(text: string) {
     const name = m?.[2]?.toLowerCase();
     return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
 }
-// passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing
-const isPlay = (name?: string) => name === "throw" || name === "feed";
+// passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
+// "caught" is getting your hat back
+const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones"].includes(name!);
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
     [/😂|🤣|😭|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
@@ -197,6 +198,13 @@ function showVoices() {
 /** an emote, a throw or a snack, yours or a friend's */
 function perform(whose: string, name: string | undefined, friends: string[], seed: string) {
     if (name === "throw") cats?.throwToy(whose, seed);
+    else if (name === "laser") cats?.startLaser(whose);
+    else if (name === "dizzy") cats?.dizzy(whose);
+    else if (name === "powerup") cats?.powerUp(whose);
+    else if (name === "clones") cats?.clones(whose);
+    else if (name === "butterfly") cats?.chaseButterfly(whose);
+    else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
+    else if (name === "caught") { if (friends[0]) cats?.caught(whose, friends[0]); }
     else if (name === "snack") cats?.feed([whose]);
     else if (name === "feed") {
         cats?.feed(friends.filter(id => id !== "me"));
@@ -320,6 +328,12 @@ export default definePlugin({
         cats.start();
         cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
+        cats.onDizzy = () => {
+            if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
+        };
+        cats.onCaught = thief => {
+            if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "caught", with: [thief], seed: newSeed() });
+        };
         cats.myId = AuthenticationStore.getId() ?? "";
         cats.setBed(settings.store.bed);
         showMine();
@@ -358,7 +372,7 @@ export default definePlugin({
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
                 `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
-                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`)",
+                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts.",
             ].join("\n"));
         if (isDuo(m.name) && TRIOS.includes(m.name)) {
@@ -366,8 +380,13 @@ export default definePlugin({
             if (friends.filter(id => cats?.has(id)).length < 2) return say("Both of their animals need to be on your screen for that one.");
         }
         if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
+        if (m.name === "steal") {
+            if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
+            if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
+            if (!cats.hatOf(friends[0])) return say("They aren't wearing anything you could steal 😔");
+        }
         if (m.name === "feed" && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to eat it.");
-        if (m.name !== "throw" && friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
+        if (!(isPlay(m.name) && m.name !== "feed") && friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
         // an older server can't pass it on: then it's a normal message, like before
         if (!quiet && settings.store.multiplayer !== "off") return;
         // someone in this chat couldn't see a hidden one: also a normal message then, so you both see it
