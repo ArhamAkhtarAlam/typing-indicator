@@ -11,6 +11,9 @@
  * - "!bongopet @friend" and "!bongogift @friend" pat their cat and gift them a chest in the real game. Both of you need
  *   the game mod (button in the settings) and to be in the same lobby. A gift costs your taps, the same as in the game.
  *   Everyone has two chests: "!bongogift @friend item" or "!bongogift @friend emote" picks one, otherwise it's whichever is ready.
+ *   "me" or yourself works too: pats your own cat, opens your own chest (for the normal price).
+ * - "!bongochat" in a chat links it: what you say in Bongo Cat's lobby chat is also posted there, as you. Only your own
+ *   messages, never anyone else's. Send it again to stop. "!bongosay hi" says it in Discord and in the lobby.
  * - What's sent: your user ID, codes only you and one friend can both make (from the chat or lobby), how often you bonked,
  *   your tap count (if you share it) and a code for you in your lobby. The server saves only the tap count.
  *   Anyone who uses the server can look up a tap count by user ID, like the TypingVerbs verbs.
@@ -21,6 +24,7 @@ import { BadgePosition, BadgeUserArgs, ProfileBadge } from "@api/Badges";
 import { sendBotMessage } from "@api/Commands";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Button } from "@components/Button";
+import { sendMessage } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
@@ -28,11 +32,14 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, React, Relationshi
 
 import { Bongos, short } from "./bongo";
 
-const Native = VencordNative.pluginHelpers.BongoCord as PluginNative<typeof import("./native")>;
+const Native = VencordNative.pluginHelpers.BongoCord as PluginNative<typeof import("./native")>;   // (missing until Discord was fully quit once after installing)
 const logger = new Logger("BongoCord");
 const DEFAULT_SERVER = "https://arham-pi.taila1cfdc.ts.net/typing-verbs";
 const TAPS = /^\s*!taps(?:\s+(top))?\s*$/i;
-const ACT = /^\s*!bongo(pet|pat|gift)\b\s*(?:<@!?(\d+)>)?\s*(.*?)\s*$/i;
+const ACT = /^\s*!bongo(pet|pat|gift)\b\s*(?:<@!?(\d+)>|me\b)?\s*(.*?)\s*$/i;
+const ACT_ME = /^\s*!bongo(?:pet|pat|gift)\s+me\b/i;
+const SAY = /^\s*!bongosay(?:\s+([\s\S]+?))?\s*$/i;
+const LINK = /^\s*!bongochat\s*$/i;
 const CHESTS: Record<string, "item" | "emote"> = { item: "item", items: "item", hat: "item", cosmetic: "item", normal: "item", emote: "emote", emotes: "emote" };
 
 const TOGETHER = 700;      // ms between updates while a friend is here
@@ -47,7 +54,12 @@ const settings = definePluginSettings({
     badge: { type: OptionType.BOOLEAN, description: "Show lifetime taps on profiles", default: true },
     mod: {
         type: OptionType.COMPONENT,
-        component: () => <ModButton />,
+        component: () => Native ? <ModButton /> : <div style={{ color: "var(--text-default)" }}>Almost there: fully quit Discord and open it again (reloading isn't enough). Then the button to add the mod to Bongo Cat is here.</div>,
+    },
+    chatChannel: {
+        type: OptionType.STRING,
+        description: "ID of the Discord chat where your Bongo Cat lobby messages are also posted. Easier: send !bongochat in that chat (and again to stop)",
+        default: "",
     },
     serverUrl: {
         type: OptionType.STRING,
@@ -127,7 +139,8 @@ let sendRooms = true;
 let sent = false;          // the server knows about us
 let saidClaimed = false;
 let bonks = 0;             // since Discord opened
-let now: { taps?: number; live: boolean; lobby?: string; tag?: string; } = { live: false };
+let now: { taps?: number; live: boolean; lobby?: string; tag?: string; version?: number; chat?: { n: number; text: string; }[]; } = { live: false };
+let chatSeen = 0;          // the last lobby message we handled
 const tags = new Map<string, string>();    // friend -> who they are in our lobby (only matches if we're in the same one)
 const known = new Map<string, { at: number; taps: number | null; }>();   // lifetime taps we looked up
 
@@ -151,8 +164,20 @@ async function checkGame() {
     if (!bongos) return;
     if (now.live && before.live && now.taps! > before.taps!) bonk(Math.min(now.taps! - before.taps!, 50), GAME_EVERY);
     if (now.taps !== before.taps) showMine();
+    postChat(now.chat ?? []);
     if (now.lobby !== before.lobby) refresh();
     gameTimer = window.setTimeout(checkGame, now.live ? GAME_EVERY : 3000);
+}
+
+// what you said in the lobby goes to the linked Discord chat
+function postChat(lines: { n: number; text: string; }[]) {
+    const fresh = lines.filter(l => l.n > chatSeen && l.text?.trim());
+    if (lines.length) chatSeen = Math.max(chatSeen, ...lines.map(l => l.n));
+    const channelId = settings.store.chatChannel.trim();
+    if (!channelId || !ChannelStore.getChannel(channelId)) return;
+    (async () => {
+        for (const l of fresh) await sendMessage(channelId, { content: l.text.slice(0, 2000) });   // in order
+    })().catch(e => logger.warn("Couldn't post your Bongo Cat message:", e));
 }
 
 async function leave() {
@@ -260,11 +285,12 @@ const badge: ProfileBadge = {
 
 // ---------- commands ----------
 const PROBLEMS: Record<string, string> = {
+    "half-loaded": "Fully quit Discord and open it again first (reloading isn't enough). BongoCord is only half loaded.",
     "no-game": "Bongo Cat isn't running with the mod. Open BongoCord's settings, click **Add to Bongo Cat**, then restart the game.",
     "no-lobby": "You're not in a Bongo Cat lobby.",
     "not-here": "They're not in your Bongo Cat lobby. Both of you need this plugin, the game mod, and to be in the same lobby.",
     "pats-off": "Pats are turned off in your Bongo Cat settings, so the game won't send any either.",
-    "old-mod": "Your Bongo Cat has an older version of the mod that can't pick a chest. Open BongoCord's settings, click **Update the mod**, then restart the game. Nothing was spent.",
+    "old-mod": "Your Bongo Cat has an older version of the mod that can't do that yet. Open BongoCord's settings, click **Update the mod**, then restart the game. Nothing was spent.",
     "chest-not-ready": "Their chest isn't ready yet, so there's nothing to gift. Nothing was spent.",
     "too-expensive": "You don't have enough taps for that gift. Nothing was spent.",
     "no-answer": "Bongo Cat didn't answer. Look at the game before you try again, in case it did go through.",
@@ -296,6 +322,7 @@ export default definePlugin({
     start() {
         bongos = new Bongos(() => document.querySelector("main form [class*=channelTextArea], form [class*=channelTextArea]"));
         bongos.start();
+        chatSeen = Date.now();   // messages from before a reload were already posted
         showMine();
         document.addEventListener("keydown", onKey, true);
         checkGame();
@@ -327,16 +354,36 @@ export default definePlugin({
             }
             return;
         }
+        if (LINK.test(msg.content)) {
+            const on = settings.store.chatChannel !== channelId;
+            settings.store.chatChannel = on ? channelId : "";
+            if (!on) return say("Unlinked. Your Bongo Cat messages stay in the game now.");
+            return say("Linked! What **you** say in Bongo Cat's lobby chat is now also posted here, as you. Send `!bongochat` again to stop."
+                + (now.live && (now.version ?? 0) < 4 ? "\n" + PROBLEMS["old-mod"] : now.live ? "" : "\n" + PROBLEMS["no-game"]));
+        }
+        const speech = msg.content.match(SAY);
+        if (speech) {
+            const text = speech[1];
+            if (!text) return say("Say what? Like this: `!bongosay hi`");
+            const result = !Native ? "half-loaded" : !now.live ? "no-game" : !now.lobby ? "no-lobby" : await Native.say(text);
+            if (result.startsWith("too-long")) return say(`That's too long for Bongo Cat's chat (at most ${result.split(":")[1]} characters).`);
+            if (result !== "ok") return say(PROBLEMS[result] ?? "That didn't work, sorry.");
+            msg.content = text;
+            // the translators leave it alone (it's already said in the game), but RandomUwU's traps still work
+            (msg as any).messageFx ??= { text, setText(t: string) { msg.content = t; } };
+            return;
+        }
         const m = msg.content.match(ACT);
         if (!m) return;
         const gift = m[1].toLowerCase() === "gift";
-        if (!m[2]) return say(`Who? Like this: \`!bongo${m[1].toLowerCase()} @friend\``);
-        if (isMe(m[2])) return say("That's you 😭 Pick a friend.");
+        const self = ACT_ME.test(msg.content) || (!!m[2] && isMe(m[2]));
+        if (!m[2] && !self) return say(`Who? Like this: \`!bongo${m[1].toLowerCase()} @friend\` (or \`me\`)`);
         const chest = gift && m[3] ? CHESTS[m[3].toLowerCase()] : undefined;
         if (gift && m[3] && !chest) return say("Which chest? `!bongogift @friend item` or `!bongogift @friend emote`. Leave it out for whichever is ready.");
-        const tag = tags.get(m[2]);
-        const result = !now.live ? "no-game" : !now.lobby ? "no-lobby" : !tag ? "not-here" : await Native.act(gift ? "gift" : "pat", tag, chest);
-        if (result === "chest-not-ready" && chest) return say(`Their ${chest} chest isn't ready yet. Nothing was spent.`);
+        const tag = self ? "me" : tags.get(m[2]);
+        const result = !Native ? "half-loaded" : !now.live ? "no-game" : !now.lobby && !self ? "no-lobby" : !tag ? "not-here" : await Native.act(gift ? "gift" : "pat", tag, chest);
+        if (result === "chest-not-ready" && chest) return say(`${self ? "Your" : "Their"} ${chest} chest isn't ready yet. Nothing was spent.`);
+        if (result === "chest-not-ready" && self) return say("Your chests aren't ready yet. Nothing was spent.");
         if (result !== "ok") return say(PROBLEMS[result] ?? "That didn't work, sorry.");
     },
 
@@ -349,8 +396,9 @@ export default definePlugin({
         MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
             if (optimistic || !message?.content || message.channel_id !== SelectedChannelStore.getChannelId()) return;
             const m = message.content.match(ACT);
-            if (!m?.[2] || RelationshipStore.isBlockedOrIgnored(message.author?.id)) return;
-            bongos?.float(isMe(m[2]) ? "me" : m[2], m[1].toLowerCase() === "gift" ? ["🎁", "✨", "🎉"] : ["❤️", "💕", "💖"]);
+            const who = m?.[2] ?? (ACT_ME.test(message.content) ? message.author?.id : undefined);
+            if (!m || !who || RelationshipStore.isBlockedOrIgnored(message.author?.id)) return;
+            bongos?.float(isMe(who) ? "me" : who, m[1].toLowerCase() === "gift" ? ["🎁", "✨", "🎉"] : ["❤️", "💕", "💖"]);
         },
     },
 });

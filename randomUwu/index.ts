@@ -177,7 +177,7 @@ export function addTraps(channelId: string, count: number) {
 
 // "!uwu", "!uwu @you", "@you !uwu", "!uwu @you x5"; also "!u-uwu" from friends on older versions
 // MessageFX commands: "!load " / "!boom 10 " stays, the rest is the message
-const FX_CMD = /^(\s*!(?:load|drama|decode|countdown|boom|swap|gift|santa|naughty|nice)\s+(?:(?:<@!?\d+>\s*)+)?(?:\d{0,3}(?:\.\d+)?s?\s+)?)([\s\S]+)$/i;
+const FX_CMD = /^(\s*!(?:load|drama|decode|countdown|boom|swap|gift|santa|naughty|nice|bongosay)\s+(?:(?:<@!?\d+>\s*)+)?(?:\d{0,3}(?:\.\d+)?s?\s+)?)([\s\S]+)$/i;
 const UWU_CMD = /^\s*(<@!?\d+>\s*)*!(u-)*uwu\b/i;
 
 // "!uwu @you x5" -> 5 (1 if there's no number, at most 100 per message)
@@ -283,7 +283,7 @@ export default definePlugin({
             return { cancel: true };
         }
         // never uwuify an !uwu (it would turn into "!u-uwu" and not count), and don't use up a trap on it
-        if (UWU_CMD.test(msg.content) || /^\s*!(?:(?:click|pet|bongo(?:pet|pat|gift))\s+<@|taps(?:\s+top)?\s*$)/i.test(msg.content)) return;   // (DogClicker's, MultiplayerOneko's and BongoCord's commands too)
+        if (UWU_CMD.test(msg.content) || /^\s*!(?:(?:click|pet|bongo(?:pet|pat|gift))\s+<@|bongo(?:pet|pat|gift)\s+me\b|(?:bongochat|taps(?:\s+top)?)\s*$)/i.test(msg.content)) return;   // (DogClicker's, MultiplayerOneko's and BongoCord's commands too)
         const left = traps.get(channelId) ?? 0;
         const level = left > 0 ? settings.store.trapLevel as Level : undefined;
         if (left <= 0 && !(Math.random() * 100 < settings.store.chance)) return;

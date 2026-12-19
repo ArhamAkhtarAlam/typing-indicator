@@ -9,7 +9,7 @@
 import { execFile } from "child_process";
 import { createHash } from "crypto";
 import type { IpcMainInvokeEvent } from "electron";
-import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "fs/promises";
+import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
 
@@ -77,7 +77,7 @@ async function savedTaps(): Promise<number | undefined> {
 }
 
 // ---------- the game mod ----------
-interface GameState { v: number; at: number; taps: number; me: string; lobby?: string; members: { id: string; name: string; chest: boolean; }[]; }
+interface GameState { v: number; at: number; taps: number; me: string; lobby?: string; members: { id: string; name: string; chests?: string[]; }[]; chat?: { n: number; text: string; }[]; }
 async function game(): Promise<GameState | undefined> {
     try {
         const s = JSON.parse(await readFile(join(DIR, "state.json"), "utf8"));
@@ -88,9 +88,9 @@ async function game(): Promise<GameState | undefined> {
 const tagOf = (lobby: string, id: string) => createHash("sha256").update(`bongo:${lobby}:${id}`).digest("hex").slice(0, 24);
 
 let slowTaps: { at: number; taps?: number; } | undefined;
-export async function status(_: IpcMainInvokeEvent): Promise<{ taps?: number; live: boolean; lobby?: string; tag?: string; }> {
+export async function status(_: IpcMainInvokeEvent): Promise<{ taps?: number; live: boolean; lobby?: string; tag?: string; version?: number; chat?: { n: number; text: string; }[]; }> {
     const s = await game();
-    if (s) return { taps: s.taps, live: true, lobby: s.lobby && tagOf(s.lobby, "lobby"), tag: s.lobby && tagOf(s.lobby, s.me) };
+    if (s) return { taps: s.taps, live: true, lobby: s.lobby && tagOf(s.lobby, "lobby"), tag: s.lobby && tagOf(s.lobby, s.me), version: s.v, chat: s.chat ?? [] };
     if (!slowTaps || Date.now() - slowTaps.at > 30_000) slowTaps = { at: Date.now(), taps: await savedTaps().catch(() => undefined) };
     return { taps: slowTaps.taps, live: false };
 }
@@ -100,13 +100,26 @@ export async function act(_: IpcMainInvokeEvent, what: "pat" | "gift", tag: stri
     if ((what !== "pat" && what !== "gift") || (chest && chest !== "item" && chest !== "emote")) return "error";
     const s = await game();
     if (!s) return "no-game";
+    if (tag === "me") return s.v >= 4 ? command({ act: what, to: "me", chest }) : "old-mod";
     if (!s.lobby) return "no-lobby";
     const member = s.members.find(m => tagOf(s.lobby!, m.id) === tag);
     if (!member) return "not-here";
     if (chest && !(s.v >= 2)) return "old-mod";   // it would ignore the choice, and maybe pay for the wrong chest
+    return command({ act: what, to: member.id, chest });
+}
+
+/** makes your cat say something in the lobby */
+export async function say(_: IpcMainInvokeEvent, text: string): Promise<string> {
+    const s = await game();
+    if (!s) return "no-game";
+    if (!s.lobby) return "no-lobby";
+    return s.v >= 4 ? command({ act: "say", text: String(text) }) : "old-mod";
+}
+
+async function command(what: { act: string; to?: string; chest?: string; text?: string; }): Promise<string> {
     const n = `${Date.now()}-${++count}`, result = join(DIR, "result.json");
     await unlink(result).catch(() => { });
-    await writeFile(join(DIR, "cmd.json"), JSON.stringify({ n, at: Date.now(), act: what, to: member.id, chest }));
+    await writeFile(join(DIR, "cmd.json"), JSON.stringify({ n, at: Date.now(), ...what }));
     for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 100));
         try {
@@ -152,7 +165,9 @@ async function setMod(on: boolean) {
         a.types.push(16);
         b.root.push({ assemblyName: "BongoCordMod", nameSpace: "BongoCord", className: "Link", methodName: "Boot", loadTypes: 0, isUnityClass: false });
         await mkdir(DIR, { recursive: true });
-        await writeFile(dll, Buffer.from(MOD, "base64"));   // first, so the game never looks for a file that isn't there
+        // first, so the game never looks for a file that isn't there. Swapped in whole: the game may be running the old one
+        await writeFile(dll + ".new", Buffer.from(MOD, "base64"));
+        await rename(dll + ".new", dll).catch(async e => { await unlink(dll + ".new").catch(() => { }); throw e; });
     }
     await writeFile(names, JSON.stringify(a));
     await writeFile(boots, JSON.stringify(b));
