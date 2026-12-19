@@ -8,11 +8,13 @@
 #   $env:QUESTS = "1"      also add QuestCompleter (someone else's plugin that does Discord Quests for you).
 #                          Remembered after that; $env:QUESTS = "0" takes it out again
 #   $env:TIMEZONES = "1"   also add Timezones (from Equicord: shows people's local time). Remembered / "0" like QUESTS
+#   $env:JOLLY = "1"       also put the Jolly Mode theme (jolly.css: snow, lights, Santa hats, snowman) in Vencord's themes folder
 #   $env:UNINSTALL = "1"   take Vencord out of Discord again
 
 $ErrorActionPreference = "Stop"
 
 $Release   = "https://github.com/ArhamAkhtarAlam/typing-indicator/releases/download/prebuilt"
+$JollyUrl  = "https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/extras/jolly.css"
 $ThisUrl   = "https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1"
 $Files     = @("patcher.js", "preload.js", "renderer.js", "renderer.css", "version.txt")
 $VencordAt = Join-Path $env:LOCALAPPDATA "discord-plugins\vencord"
@@ -62,6 +64,19 @@ if ($env:UNINSTALL -ne "1") {
         try { Invoke-WebRequest -UseBasicParsing -Uri "$Release/$f" -OutFile (Join-Path $New $f) }
         catch { Die "couldn't download $f ($($_.Exception.Message)). Check your internet and try again" }
     }
+}
+
+# ---------- Jolly Mode theme ----------
+# goes where Vencord looks for themes; turn it on in Settings -> Vencord -> Themes
+$JollyDone = $false
+if ($env:JOLLY -eq "1" -and $env:UNINSTALL -ne "1") {
+    Say "Downloading the Jolly Mode theme"
+    $Themes = Join-Path $env:APPDATA "Vencord\themes"
+    try {
+        New-Item -ItemType Directory -Force -Path $Themes | Out-Null
+        Invoke-WebRequest -UseBasicParsing -Uri $JollyUrl -OutFile (Join-Path $Themes "jolly.css")
+        $JollyDone = $true
+    } catch { Write-Host "couldn't get the Jolly Mode theme ($($_.Exception.Message)). Installing the rest anyway" -ForegroundColor Yellow }
 }
 
 # ---------- Discord has to be closed ----------
@@ -188,6 +203,12 @@ $list = "AutoMeow, RandomUwU, TypingVerbs, ValorantDND, SillySpeak, MessageFX, B
 foreach ($e in $Extras) { $list += ", $e" }
 Write-Host "Settings -> Vencord -> Plugins, then turn on what you want: $list."
 Write-Host "(RandomUwU's !uwu trap: also turn on 'Let friends type !uwu' in its settings.)"
+if ($JollyDone) {
+    Write-Host ""
+    Write-Host "To be JOLLY:" -ForegroundColor Green
+    Write-Host "   1. Settings -> Vencord -> Themes: turn on 'Jolly Mode' (snow, lights, Santa hats, snowman)"
+    Write-Host "   2. Settings -> Vencord -> Plugins: turn on 'JollyMode' (countdown and confetti)"
+}
 Write-Host ""
 Write-Host "Vencord moves along with Discord updates by itself. If it's ever gone, or you want the newest plugins:" -ForegroundColor Cyan
 if ($FixButton) {

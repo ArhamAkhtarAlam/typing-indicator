@@ -197,6 +197,12 @@ Two halves that go together 🎄. Only you see them, you can click through all o
 
 **The CSS**: snow, twinkling fairy lights, Santa hats on everyone's profile picture, a waving snowman and Christmas red buttons. Copy everything in [extras/jolly.css](extras/jolly.css) into **Settings → Vencord → Themes → Edit QuickCSS**. To drop a part, delete from its heading to the next one; after Christmas, delete all of it.
 
+On Windows, this does both halves at once: it installs the plugins and puts jolly.css in Vencord's themes folder. Then turn on **Jolly Mode** in **Settings → Vencord → Themes**, and **JollyMode** in **Plugins**:
+
+```powershell
+$env:JOLLY="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
+```
+
 **The plugin**: the snowman tells you how many sleeps til Christmas when Discord starts (or always), and when someone in the chat you're looking at says something jolly ("merry christmas", "jolly", "ho ho ho", 🎄, 🎅...) he hops and throws confetti. Both can be turned off in the settings.
 
 Windows, this plugin only:
