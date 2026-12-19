@@ -2,15 +2,15 @@
  * DogClicker, a Vencord user plugin
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * "!click @someone" plays a dog clicker sound for people with this plugin:
- * always for the person who got clicked, and (by default) for everyone looking at that channel.
+ * "!click @someone" plays a dog clicker sound for the person who got clicked, if they have this plugin.
+ * Nobody else hears it.
  */
 
 import { definePluginSettings } from "@api/Settings";
 import { Button } from "@components/Button";
 import definePlugin, { makeRange, OptionType } from "@utils/types";
 import { Message } from "@vencord/discord-types";
-import { React, RelationshipStore, SelectedChannelStore, UserStore } from "@webpack/common";
+import { React, RelationshipStore, UserStore } from "@webpack/common";
 
 import { CLICK } from "./sound";
 
@@ -19,15 +19,6 @@ const CMD = /^\s*!click((?:\s+<@!?\d+>)+)/i;
 const MIN_GAP = 150;   // ms between clicks, so spam doesn't turn into one long noise
 
 const settings = definePluginSettings({
-    hear: {
-        type: OptionType.SELECT,
-        description: "Which clicks you hear",
-        options: [
-            { label: "When I get clicked, and any click in the channel I'm looking at", value: "channel", default: true },
-            { label: "Only when I get clicked", value: "me" },
-            { label: "Every click, in any channel", value: "all" },
-        ],
-    },
     volume: {
         type: OptionType.SLIDER,
         description: "How loud the click is",
@@ -53,7 +44,7 @@ function play() {
 
 export default definePlugin({
     name: "DogClicker",
-    description: "Plays a dog clicker sound when someone sends !click @person (for the person who got clicked, and everyone with the plugin looking at that channel)",
+    description: "Plays a dog clicker sound when someone sends !click @person (only the person who got clicked hears it, and they need the plugin too)",
     authors: [{ name: "Arham", id: 0n }],
     settings,
 
@@ -65,10 +56,7 @@ export default definePlugin({
             if (!m || RelationshipStore.isBlockedOrIgnored(message.author?.id)) return;
 
             const me = UserStore.getCurrentUser()?.id;
-            const clickedMe = [...m[1].matchAll(/\d+/g)].some(x => x[0] === me);
-            const here = message.channel_id === SelectedChannelStore.getChannelId();
-            const { hear } = settings.store;
-            if (clickedMe || hear === "all" || (hear === "channel" && here)) play();
+            if ([...m[1].matchAll(/\d+/g)].some(x => x[0] === me)) play();   // only for the one who got clicked
         },
     },
 });

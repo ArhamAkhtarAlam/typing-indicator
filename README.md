@@ -183,7 +183,7 @@ $env:PLUGINS="profileSlots"; irm https://raw.githubusercontent.com/ArhamAkhtarAl
 
 ## Bonus plugin: DogClicker
 
-Send `!click @friend` and a dog clicker sound plays for them (good friend!). Only people with the plugin hear it: the person who got clicked hears it from any channel, and so does everyone who's looking at the channel it was sent in. You can ping more than one person. In the settings you can change the volume, test the sound, and pick which clicks you hear (only yours, the open channel, or every click anywhere). People you blocked or ignored can't click you.
+Send `!click @friend` and a dog clicker sound plays for them (good friend!). Only the person who got clicked hears it, from any channel, and they need the plugin too. You can ping more than one person. In the settings you can change the volume and test the sound.
 
 Windows, this plugin only:
 
