@@ -15,7 +15,8 @@
  * - Pick an animal: cat, dog, fox, bunny, bear or mouse. They do things when they touch each other.
  * - "!emote dance @friend": your animals run to each other and do it together.
  * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
- *   what you write, like "lol" or a heart. Both just read the chat you have open, nothing extra is sent.
+ *   what you write, like "lol" or a heart (that just reads the chat you have open). The !emote itself isn't sent as a
+ *   message: the server passes it on to the friends who see your animal, and forgets it right away.
  * - Uses the same server and account as TypingVerbs and BlueStatus (they share the secret token).
  */
 
@@ -28,6 +29,7 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore,
 
 import { Cats, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
 
+type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
 const logger = new Logger("MultiplayerOneko");
 const DEFAULT_SERVER = "https://arham-pi.taila1cfdc.ts.net/typing-verbs";
@@ -133,6 +135,8 @@ let run = 0;               // goes up on every (re)start, so an old answer can't
 let sendRooms = true;
 let sent = false;          // the server knows about us
 let saidClaimed = false;
+let quiet = false;         // the server can pass emotes on, so !emote doesn't have to be a message
+let emoting: SentEmote | undefined;   // yours, for the next update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
 const nameOf = (id: string) => {
@@ -170,21 +174,26 @@ async function update(current: number) {
         if (current !== run) return;
         const pets = [...petted].slice(0, 10);
         petted.clear();
-        const res = await Native.sync(serverUrl, { userId, token: myToken() || undefined, x, y, coat, rooms, pets });
+        const emote = emoting;
+        emoting = undefined;
+        const res = await Native.sync(serverUrl, { userId, token: myToken() || undefined, x, y, coat, rooms, pets, emote });
         if (res.token) saveToken(res.token);
         if (current !== run || !cats) return;
         if (res.status === 200) {
             sent = true;
-            if (res.needRooms) { sendRooms = true; wait = 200; }
+            if (res.needRooms) { sendRooms = true; emoting ??= emote; wait = 200; }
             else {
                 const here = res.cats.filter(c => isPal(c.id));
                 cats.setFriends(here.map(c => ({ ...c, name: names ? nameOf(c.id) : "" })));
                 cats.sleepMine(res.asleep);
                 for (const id of res.pets.filter(isPal)) cats.pet("me", `${nameOf(id)} pets your cat`);
+                quiet = !!res.emotes;
+                for (const e of res.emotes ?? []) if (isPal(e.id) && (isEmote(e.name) || isDuo(e.name))) cats.emote(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
         } else {
             if (withRooms) sendRooms = true;
+            if (res.status === 429) emoting ??= emote;
             if (res.status === 403) {
                 wait = 60_000;
                 cats.setFriends([]);
@@ -199,6 +208,7 @@ async function update(current: number) {
         // server down or no internet: only your own cat for now
         if (current !== run) return;
         sendRooms = true;
+        quiet = false;
         cats?.setFriends([]);
         wait = TROUBLE;
         logger.warn("Couldn't reach the server:", e);
@@ -241,6 +251,8 @@ export default definePlugin({
         window.removeEventListener("focus", wakeUp);
         window.removeEventListener("blur", wakeUp);
         petted.clear();
+        emoting = undefined;
+        quiet = false;
         leave();
         cats?.stop();
         cats = undefined;
@@ -256,6 +268,12 @@ export default definePlugin({
             return say(`Like this: \`!emote dance\`, or \`!emote dance @friend\` to do it together. There's also ${list(Object.keys(EMOTES).filter(e => e !== "dance"))}. Only with a friend: ${list(DUO_NAMES)}.`);
         if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
+        // an older server can't pass it on: then it's a normal message, like before
+        if (!quiet && settings.store.multiplayer !== "off") return;
+        const seed = Math.random().toString(36).slice(2, 12) || "0";
+        cats?.emote("me", m.name, friends, seed);
+        if (settings.store.multiplayer !== "off") emoting = { name: m.name, with: friends.slice(0, 8), seed };
+        return { cancel: true };
     },
 
     flux: {

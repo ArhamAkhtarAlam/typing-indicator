@@ -12,9 +12,10 @@ No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
         verb ""                  -> clears the verb (keeps your claim)
   GET  /v1/blue?ids=1,2,3         -> {"blue": ["1"]}            (BlueStatus: who has the blue status on)
   POST /v1/blue  {userId, blue, token?}   same account and token rules as /v1/verb
-  POST /v1/cats  {userId, token?, x, y, coat, asleep?, rooms?, pets?, leave?}   (MultiplayerOneko: where your cat's mouse is)
-        -> {"cats": [{"id", "x", "y", "coat", "asleep"}], "pets": ["id"]}   cats that share a room with you, and who petted
+  POST /v1/cats  {userId, token?, x, y, coat, asleep?, rooms?, pets?, emote?, leave?}   (MultiplayerOneko: where your cat's mouse is)
+        -> {"cats": [{"id", "x", "y", "coat", "asleep"}], "pets": ["id"], "emotes": [...]}   cats that share a room with you, and who petted
         yours since last time ("pets" you send: whose cats you petted). Kept in memory only, gone after 10s (70s asleep)
+        emote: {"name", "with": ["id"], "seed"} is passed on once to everyone who sees your cat, as {"id", "name", "with", "seed"}
         rooms are hashes the plugin makes from the chat + you + one friend, so only you two can match.
         They're only sent when they change; {"needRooms": true} asks for them again
   GET  /v1/taps?ids=1,2,3         -> {"taps": {"1": 2609464}}   (BongoCord: lifetime Bongo Cat taps)
@@ -53,6 +54,9 @@ WRITE_WINDOW = 60         # ...per this many seconds
 # MultiplayerOneko
 ROOM_RE = re.compile(r"^[0-9a-f]{24}$")
 COAT_RE = re.compile(r"^[a-z]{1,12}$")
+EMOTE_RE = COAT_RE
+SEED_RE = re.compile(r"^[0-9a-z]{1,16}$")
+MAX_EMOTES = 10           # waiting for one person, and friends in one emote
 MAX_ROOMS = 200
 MAX_CATS_BODY = 8192
 CAT_EXPIRES = 10          # seconds without a word from someone until their cat is gone
@@ -163,7 +167,7 @@ class Cats:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.Lock()
-        self.cats = {}    # user id -> {"at", "x", "y", "coat", "asleep", "rooms", "pets"}
+        self.cats = {}    # user id -> {"at", "x", "y", "coat", "asleep", "rooms", "pets", "emotes"}
         self.rooms = {}   # room -> set of user ids
 
     def _set_rooms(self, user_id, old, new):
@@ -183,8 +187,8 @@ class Cats:
         with self.lock:
             self._remove(user_id)
 
-    def sync(self, user_id, x, y, coat, rooms, asleep=False, pets=()):
-        """Returns (the other cats, who petted yours), "slow" (too many updates) or "rooms" (we don't know your rooms)."""
+    def sync(self, user_id, x, y, coat, rooms, asleep=False, pets=(), emote=None):
+        """Returns (the other cats, who petted yours, emotes of others), "slow" (too many updates) or "rooms" (we don't know your rooms)."""
         now = self.clock()
         with self.lock:
             for other in [u for u, c in self.cats.items() if now - c["at"] > (NAP_EXPIRES if c["asleep"] else CAT_EXPIRES)]:
@@ -197,14 +201,22 @@ class Cats:
             if rooms is None:
                 rooms = cat["rooms"]
             self._set_rooms(user_id, cat["rooms"] if cat else set(), rooms)
-            got = cat["pets"] if cat else []
-            self.cats[user_id] = {"at": now, "x": x, "y": y, "coat": coat, "asleep": asleep, "rooms": rooms, "pets": []}
+            got, seen = (cat["pets"], cat["emotes"]) if cat else ([], [])
+            self.cats[user_id] = {"at": now, "x": x, "y": y, "coat": coat, "asleep": asleep, "rooms": rooms, "pets": [], "emotes": []}
             others = set().union(*(self.rooms[r] for r in rooms)) - {user_id} if rooms else set()
             for u in others.intersection(pets):   # you can only pet a cat you can see
                 waiting = self.cats[u]["pets"]
                 if user_id not in waiting and len(waiting) < MAX_PETS:
                     waiting.append(user_id)
-            return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep")}} for u in sorted(others)], got
+            if emote:
+                together = [u for u in emote["with"] if u in others]
+                for u in others:
+                    waiting = self.cats[u]["emotes"]
+                    if len(waiting) < MAX_EMOTES:
+                        # nobody hears about someone whose cat they can't see
+                        known = [w for w in together if w == u or self.cats[w]["rooms"] & self.cats[u]["rooms"]]
+                        waiting.append({"id": user_id, "name": emote["name"], "with": known, "seed": emote["seed"]})
+            return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep")}} for u in sorted(others)], got, seen
 
 
 class Bongos(Cats):
@@ -422,13 +434,21 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(asleep, bool) or not isinstance(pets, list) or len(pets) > MAX_PETS or not all(isinstance(p, str) and ID_RE.match(p) for p in pets):
             return self.send_json(400, {"error": "invalid asleep or pets", **extra})
 
-        result = self.cats.sync(user_id, round(x, 4), round(y, 4), coat, rooms, asleep, pets)
+        emote = data.get("emote")
+        if emote is not None:
+            friends = emote.get("with", []) if isinstance(emote, dict) else None
+            if not isinstance(friends, list) or len(friends) > MAX_EMOTES or not all(isinstance(f, str) and ID_RE.match(f) for f in friends) \
+                    or not all(isinstance(emote.get(k), str) and r.match(emote[k]) for k, r in (("name", EMOTE_RE), ("seed", SEED_RE))):
+                return self.send_json(400, {"error": "invalid emote", **extra})
+            emote = {"name": emote["name"], "with": friends, "seed": emote["seed"]}
+
+        result = self.cats.sync(user_id, round(x, 4), round(y, 4), coat, rooms, asleep, pets, emote)
         if result == "slow":
             return self.send_json(429, {"error": "slow down"})
         if result == "rooms":
             return self.send_json(200, {"cats": [], "needRooms": True, **extra})
-        cats, got = result
-        self.send_json(200, {"cats": cats, "pets": got, **extra})
+        cats, got, emotes = result
+        self.send_json(200, {"cats": cats, "pets": got, "emotes": emotes, **extra})
 
 
 def main():

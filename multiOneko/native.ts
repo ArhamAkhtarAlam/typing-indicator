@@ -8,8 +8,9 @@
 
 import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
 
-export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; leave?: boolean; }
-export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; }[]; pets: string[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
+export interface SentEmote { name: string; with: string[]; seed: string; }
+export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; emote?: SentEmote; leave?: boolean; }
+export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; }[]; pets: string[]; emotes?: (SentEmote & { id: string; })[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
 
 export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: Sync): Promise<Reply> {
     // minimized or hidden = your cat naps. Asked here because the page itself doesn't always know
@@ -25,5 +26,5 @@ export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: S
         signal: AbortSignal.timeout(5000)
     });
     const reply = await res.json().catch(() => ({}));
-    return { status: res.status, cats: Array.isArray(reply?.cats) ? reply.cats : [], pets: Array.isArray(reply?.pets) ? reply.pets : [], asleep, needRooms: !!reply?.needRooms, token: reply?.token, error: reply?.error };
+    return { status: res.status, cats: Array.isArray(reply?.cats) ? reply.cats : [], pets: Array.isArray(reply?.pets) ? reply.pets : [], emotes: Array.isArray(reply?.emotes) ? reply.emotes : undefined, asleep, needRooms: !!reply?.needRooms, token: reply?.token, error: reply?.error };
 }
