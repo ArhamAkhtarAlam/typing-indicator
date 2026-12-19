@@ -52,7 +52,7 @@ else
 fi
 
 # ---------- copy plugin + build ----------
-ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker"
+ALL_PLUGINS="typingVerbs valorantDnd randomUwu autoMeow sillySpeak messageFx blueStatus profileSlots dogClicker jollyMode"
 rm -rf "$VENCORD_DIR/src/userplugins/noChillZone"   # taken down
 rm -rf "$VENCORD_DIR/src/userplugins/meowTranslator"   # now part of AutoMeow
 rm -rf "$VENCORD_DIR/src/userplugins/tsundereTranslator"   # now part of SillySpeak
@@ -152,6 +152,7 @@ echo "   • MessageFX: messages that edit themselves (!load, !drama, !decode, !
 echo "   • BlueStatus: a 5th status, blue (pick Blue in your status menu; friends with BlueStatus see you blue)"
 echo "   • ProfileSlots: save your whole look and switch between looks (!slot save normal, !slot normal)"
 echo "   • DogClicker: !click @friend plays a dog clicker sound for them"
+echo "   • JollyMode: Christmas countdown, and confetti when someone says something jolly"
 if [ "$HAS_VESKTOP" = 1 ]; then
     echo
     echo "Vesktop users: Vesktop Settings → Developer Options → Vencord Location → pick $VENCORD_DIR/dist"

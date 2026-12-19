@@ -191,9 +191,19 @@ Windows, this plugin only:
 $env:PLUGINS="dogClicker"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
-## Bonus: Jolly Mode (CSS, not a plugin)
+## Bonus plugin: JollyMode
 
-Snow, twinkling fairy lights, Santa hats on everyone's profile picture, a waving snowman and Christmas red buttons 🎄. Only you see it, and you can click through all of it. Copy everything in [extras/jolly.css](extras/jolly.css) into **Settings → Vencord → Themes → Edit QuickCSS**. To drop a part, delete from its heading to the next one; after Christmas, delete all of it.
+Two halves that go together 🎄. Only you see them, you can click through all of it, and each works without the other.
+
+**The CSS**: snow, twinkling fairy lights, Santa hats on everyone's profile picture, a waving snowman and Christmas red buttons. Copy everything in [extras/jolly.css](extras/jolly.css) into **Settings → Vencord → Themes → Edit QuickCSS**. To drop a part, delete from its heading to the next one; after Christmas, delete all of it.
+
+**The plugin**: the snowman tells you how many sleeps til Christmas when Discord starts (or always), and when someone in the chat you're looking at says something jolly ("merry christmas", "jolly", "ho ho ho", 🎄, 🎅...) he hops and throws confetti. Both can be turned off in the settings.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
 
 ## Bonus plugin: ValorantDND
 

@@ -5,7 +5,8 @@
  */
 
 /* How to use: Discord Settings > Vencord > Themes > Edit QuickCSS, and paste all of this in.
-   Don't want one of the parts? Delete from its heading down to the next one. */
+   Don't want one of the parts? Delete from its heading down to the next one.
+   Goes with the JollyMode plugin, which makes the snowman count down to Christmas and throw confetti. */
 
 /* ---------- SNOW: big flakes in front, small slow ones behind (smaller number of seconds = faster) ---------- */
 body::before, #app-mount::before {
