@@ -10,6 +10,7 @@
  * - Your lifetime taps: on your profile, "!taps" posts them, "!taps top" posts a leaderboard of the friends in that chat.
  * - "!bongopet @friend" and "!bongogift @friend" pat their cat and gift them a chest in the real game. Both of you need
  *   the game mod (button in the settings) and to be in the same lobby. A gift costs your taps, the same as in the game.
+ *   Everyone has two chests: "!bongogift @friend item" or "!bongogift @friend emote" picks one, otherwise it's whichever is ready.
  * - What's sent: your user ID, codes only you and one friend can both make (from the chat or lobby), how often you bonked,
  *   your tap count (if you share it) and a code for you in your lobby. The server saves only the tap count.
  *   Anyone who uses the server can look up a tap count by user ID, like the TypingVerbs verbs.
@@ -31,7 +32,8 @@ const Native = VencordNative.pluginHelpers.BongoCord as PluginNative<typeof impo
 const logger = new Logger("BongoCord");
 const DEFAULT_SERVER = "https://arham-pi.taila1cfdc.ts.net/typing-verbs";
 const TAPS = /^\s*!taps(?:\s+(top))?\s*$/i;
-const ACT = /^\s*!bongo(pet|pat|gift)\b\s*(?:<@!?(\d+)>)?\s*$/i;
+const ACT = /^\s*!bongo(pet|pat|gift)\b\s*(?:<@!?(\d+)>)?\s*(.*?)\s*$/i;
+const CHESTS: Record<string, "item" | "emote"> = { item: "item", items: "item", hat: "item", cosmetic: "item", normal: "item", emote: "emote", emotes: "emote" };
 
 const TOGETHER = 700;      // ms between updates while a friend is here
 const ALONE = 3000;        // ...and while nobody is
@@ -262,6 +264,7 @@ const PROBLEMS: Record<string, string> = {
     "no-lobby": "You're not in a Bongo Cat lobby.",
     "not-here": "They're not in your Bongo Cat lobby. Both of you need this plugin, the game mod, and to be in the same lobby.",
     "pats-off": "Pats are turned off in your Bongo Cat settings, so the game won't send any either.",
+    "old-mod": "Your Bongo Cat has an older version of the mod that can't pick a chest. Open BongoCord's settings, click **Update the mod**, then restart the game. Nothing was spent.",
     "chest-not-ready": "Their chest isn't ready yet, so there's nothing to gift. Nothing was spent.",
     "too-expensive": "You don't have enough taps for that gift. Nothing was spent.",
     "no-answer": "Bongo Cat didn't answer. Look at the game before you try again, in case it did go through.",
@@ -329,8 +332,11 @@ export default definePlugin({
         const gift = m[1].toLowerCase() === "gift";
         if (!m[2]) return say(`Who? Like this: \`!bongo${m[1].toLowerCase()} @friend\``);
         if (isMe(m[2])) return say("That's you 😭 Pick a friend.");
+        const chest = gift && m[3] ? CHESTS[m[3].toLowerCase()] : undefined;
+        if (gift && m[3] && !chest) return say("Which chest? `!bongogift @friend item` or `!bongogift @friend emote`. Leave it out for whichever is ready.");
         const tag = tags.get(m[2]);
-        const result = !now.live ? "no-game" : !now.lobby ? "no-lobby" : !tag ? "not-here" : await Native.act(gift ? "gift" : "pat", tag);
+        const result = !now.live ? "no-game" : !now.lobby ? "no-lobby" : !tag ? "not-here" : await Native.act(gift ? "gift" : "pat", tag, chest);
+        if (result === "chest-not-ready" && chest) return say(`Their ${chest} chest isn't ready yet. Nothing was spent.`);
         if (result !== "ok") return say(PROBLEMS[result] ?? "That didn't work, sorry.");
     },
 

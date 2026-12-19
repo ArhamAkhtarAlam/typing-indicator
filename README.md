@@ -239,6 +239,7 @@ $env:PLUGINS="multiOneko"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam
 | `!taps top` | posts a leaderboard of you and your friends in that chat |
 | `!bongopet @friend` | pats their cat **in the game** |
 | `!bongogift @friend` | opens their chest for them **in the game**. Costs you taps, the same price as the button in the game |
+| `!bongogift @friend item` or `emote` | picks which of their two chests. Without it, it's whichever is ready, item chest first |
 
 Your friends' lifetime taps are also on their profiles.
 

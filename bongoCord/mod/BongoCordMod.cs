@@ -23,8 +23,8 @@ namespace BongoCord
     public class Link : MonoBehaviour
     {
         class Member { public string id; public string name; public bool chest; }
-        class State { public int v = 1; public long at; public int taps; public string me; public string lobby; public List<Member> members = new List<Member>(); }
-        class Cmd { public string n; public long at; public string act; public string to; }
+        class State { public int v = 2; public long at; public int taps; public string me; public string lobby; public List<Member> members = new List<Member>(); }
+        class Cmd { public string n; public long at; public string act; public string to; public string chest; }
 
         const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         static readonly FieldInfo Gained = typeof(Pets).GetField("_currentGained", Hidden);
@@ -70,15 +70,17 @@ namespace BongoCord
 
         static string IdOf(LobbyMemberInstance m) { CSteamID id = m.steamUserData.Data; return id.m_SteamID.ToString(); }
 
-        // the little chest button next to someone's cat, if it's showing (= their chest is ready). Normal chest first
-        static OpenChestForMember ChestOf(LobbyMemberInstance m)
+        // the little chest button next to someone's cat, if it's showing (= their chest is ready).
+        // want: "item", "emote", or null for whichever is ready (item chest first)
+        static OpenChestForMember ChestOf(LobbyMemberInstance m, string want)
         {
             OpenChestForMember found = null;
             foreach (var c in m.GetComponentsInChildren<OpenChestForMember>(false))
             {
                 if (!c.isActiveAndEnabled || (bool)Clicked.GetValue(c)) continue;
-                if ((ChestType)Kind.GetValue(c) == ChestType.Cosmetic) return c;
-                found = c;
+                var kind = (ChestType)Kind.GetValue(c) == ChestType.Emote ? "emote" : "item";
+                if (kind == want || (want == null && kind == "item")) return c;
+                if (want == null) found = c;
             }
             return found;
         }
@@ -93,7 +95,7 @@ namespace BongoCord
             {
                 CSteamID id = lobby;
                 s.lobby = id.m_SteamID.ToString();
-                foreach (var m in Others()) s.members.Add(new Member { id = IdOf(m), name = m.steamUserData.Data.Name, chest = ChestOf(m) != null });
+                foreach (var m in Others()) s.members.Add(new Member { id = IdOf(m), name = m.steamUserData.Data.Name, chest = ChestOf(m, null) != null });
             }
             Save("state.json", s);
         }
@@ -132,7 +134,8 @@ namespace BongoCord
                 }
                 if (c.act == "gift")
                 {
-                    var chest = ChestOf(m);
+                    if (c.chest != null && c.chest != "item" && c.chest != "emote") return "error";
+                    var chest = ChestOf(m, c.chest);
                     if (chest == null) return "chest-not-ready";
                     chest.OnClicked();
                     return (bool)Clicked.GetValue(chest) ? "ok" : "too-expensive";

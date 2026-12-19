@@ -77,7 +77,7 @@ async function savedTaps(): Promise<number | undefined> {
 }
 
 // ---------- the game mod ----------
-interface GameState { at: number; taps: number; me: string; lobby?: string; members: { id: string; name: string; chest: boolean; }[]; }
+interface GameState { v: number; at: number; taps: number; me: string; lobby?: string; members: { id: string; name: string; chest: boolean; }[]; }
 async function game(): Promise<GameState | undefined> {
     try {
         const s = JSON.parse(await readFile(join(DIR, "state.json"), "utf8"));
@@ -96,16 +96,17 @@ export async function status(_: IpcMainInvokeEvent): Promise<{ taps?: number; li
 }
 
 let count = 0;
-export async function act(_: IpcMainInvokeEvent, what: "pat" | "gift", tag: string): Promise<string> {
-    if (what !== "pat" && what !== "gift") return "error";
+export async function act(_: IpcMainInvokeEvent, what: "pat" | "gift", tag: string, chest?: "item" | "emote"): Promise<string> {
+    if ((what !== "pat" && what !== "gift") || (chest && chest !== "item" && chest !== "emote")) return "error";
     const s = await game();
     if (!s) return "no-game";
     if (!s.lobby) return "no-lobby";
     const member = s.members.find(m => tagOf(s.lobby!, m.id) === tag);
     if (!member) return "not-here";
+    if (chest && !(s.v >= 2)) return "old-mod";   // it would ignore the choice, and maybe pay for the wrong chest
     const n = `${Date.now()}-${++count}`, result = join(DIR, "result.json");
     await unlink(result).catch(() => { });
-    await writeFile(join(DIR, "cmd.json"), JSON.stringify({ n, at: Date.now(), act: what, to: member.id }));
+    await writeFile(join(DIR, "cmd.json"), JSON.stringify({ n, at: Date.now(), act: what, to: member.id, chest }));
     for (let i = 0; i < 30; i++) {
         await new Promise(r => setTimeout(r, 100));
         try {
