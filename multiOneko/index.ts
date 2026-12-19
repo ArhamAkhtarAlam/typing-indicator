@@ -27,7 +27,7 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
+import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, TRIOS } from "./cats";
 
 type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
@@ -271,7 +271,11 @@ export default definePlugin({
         const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
         const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
         if (!isEmote(m.name) && !isDuo(m.name))
-            return say(`Like this: \`!emote dance\`, or \`!emote dance @friend\` to do it together. There's also ${list(Object.keys(EMOTES).filter(e => e !== "dance"))}. Only with a friend: ${list(DUO_NAMES)}.`);
+            return say(`Like this: \`!emote dance\`, or \`!emote dance @friend\` to do it together. There's also ${list(Object.keys(EMOTES).filter(e => e !== "dance"))}. Only with a friend: ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}. With two friends: ${list(TRIOS)}.`);
+        if (isDuo(m.name) && TRIOS.includes(m.name)) {
+            if (friends.length < 2) return say(`That one needs two friends: \`!emote ${m.name} @friend @friend\``);
+            if (friends.filter(id => cats?.has(id)).length < 2) return say("Both of their animals need to be on your screen for that one.");
+        }
         if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
         // an older server can't pass it on: then it's a normal message, like before

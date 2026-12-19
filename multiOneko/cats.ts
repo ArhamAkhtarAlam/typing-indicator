@@ -106,6 +106,7 @@ interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
     first: boolean;    // the one who started it
+    index: number;     // 0 for that one, then the friends in the order they were pinged
     win: boolean;      // the same on everyone's screen
     luck: number;      // this too
     dir: 1 | -1;       // where there's more room
@@ -173,13 +174,36 @@ const DUOS = {
         if (i < 44) return { sprite: ["alert", 0], x, icon: THROWS[mine] };
         return happyOrSad(i - 44, me, x);
     },
+    // ---------- for three ----------
+    // two at the bottom, the one who started it jumps on top, and then it all falls over
+    pyramid(i, me) {
+        if (i >= 84) return;
+        const top = me.place === 0, out = i < 8 ? 1 : i < 16 ? (16 - i) / 8 : i < 56 ? 0 : Math.min(1, (i - 56) / 6);   // 1 = standing next to each other
+        const wobble = i < 16 || i >= 56 ? 0 : Math.round(Math.sin(i / 2) * (i < 40 ? 1 : 3));   // it gets worse
+        const tumbled = i >= 62, icon: Icon | undefined = tumbled ? (i < 70 ? "bonk" : "laugh") : undefined;
+        if (top) {
+            const up = i < 8 ? 0 : i < 16 ? Math.sin((i - 8) / 8 * Math.PI * .6) * 30 : i < 56 ? 25 : Math.max(0, 25 - (i - 56) * 5);
+            return { sprite: [tumbled ? "tired" : "alert", 0], x: wobble * 2, y: -up, hop: tumbled && i >= 70 ? bounce(i, 3) : 0, icon: icon ?? (i < 16 ? undefined : i < 40 ? "sparkle" : "shock") };
+        }
+        return { sprite: [tumbled || (i >= 40 && i < 56) ? "tired" : "idle", 0], x: me.place * (15 + out * 18) + wobble, hop: tumbled && i >= 70 ? bounce(i, 3) : 0, icon };
+    },
+    // one behind the other, round and round. Works with more than three too
+    conga(i, me) {
+        if (i >= 100) return;
+        const a = i * .12 - me.index * .45 - Math.PI / 2, join = Math.min(1, i / 10, (100 - i) / 10);
+        const x = Math.cos(a) * 110, y = Math.sin(a) * 60, dx = -Math.sin(a) * 110, dy = Math.cos(a) * 60, far = Math.hypot(dx, dy);
+        const way = (dy / far < -0.5 ? "N" : dy / far > 0.5 ? "S" : "") + (dx / far < -0.5 ? "W" : dx / far > 0.5 ? "E" : "");
+        return { sprite: [way, i >> 1], x: me.place * 34 * (1 - join) + x * join, y: y * join, hop: i % 8 < 4 ? bounce(i, 7, 4) : 0, icon: me.first ? "music" : undefined };
+    },
 } satisfies Record<string, Scene>;
-const ANY_NUMBER = ["hug", "highfive", "cuddle"];   // the others are for two
+const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga"];   // the others are for two (or three)
+export const TRIOS: DuoName[] = ["pyramid", "conga"];
 export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
     hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
     leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies",
+    pyramid: "jump", conga: "dance",
 };
 
 // a cartoon fight cloud
@@ -635,9 +659,11 @@ export class Cats {
     emote(id: string, name: EmoteName | DuoName, friends: string[] = [], seed = "") {
         const first = this.cats.get(id);
         if (!first || first.asleep) return;
-        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, name in EMOTES || ANY_NUMBER.includes(name) ? 8 : 2);
+        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, name in EMOTES || ANY_NUMBER.includes(name) ? 8 : name === "pyramid" ? 3 : 2);
         const all = ids.map(x => this.cats.get(x)!);
         if (all.length < 2) return first.emote(name in ALONE ? ALONE[name as DuoName] : name as EmoteName);
+
+        if (name === "pyramid" && all.length < 3) name = "jump";   // not enough for that here
 
         this.parties = this.parties.filter(p => !p.cats.some(c => all.includes(c)));
         for (const c of all) c.reset();
@@ -647,8 +673,11 @@ export class Cats {
 
         const duo: Scene | undefined = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = duo ? 30 : 40;
         all.sort((a, b) => a.x - b.x);
+        const order = ids.map(x => this.cats.get(x)!);
+        if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
+        const roomX = name === "conga" ? 130 : 0, roomY = name === "conga" ? 85 : 60;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
-        const x = middle(all.map(c => c.x), 16 + gap * (all.length - 1) / 2, innerWidth), y = middle(all.map(c => c.y), 60, innerHeight);
+        const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), innerWidth), y = middle(all.map(c => c.y), roomY, innerHeight);
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
         for (const s of spots) s.c.runTo(s.x, s.y, 150);
         this.parties.push({
@@ -660,7 +689,7 @@ export class Cats {
                 const track = Math.min(260, Math.min(x, innerWidth - x) - 20), dir = x < innerWidth / 2 ? 1 : -1;
                 spots.forEach((s, i) => {
                     const place = i - (spots.length - 1) / 2, mine = s.c === first;
-                    const role: Role = { side: place < 0 ? -1 : 1, place, first: mine, win: mine === (luck % 2 === 0), luck: Math.floor(luck / 2), dir, track: Math.max(60, track) };
+                    const role: Role = { side: place < 0 ? -1 : 1, place, first: mine, index: order.indexOf(s.c), win: mine === (luck % 2 === 0), luck: Math.floor(luck / 2), dir, track: Math.max(60, track) };
                     s.c.act(x, y, i => duo(i, role));
                 });
             }

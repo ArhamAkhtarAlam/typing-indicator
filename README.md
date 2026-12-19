@@ -221,6 +221,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Emotes:** write `!emote dance` in chat. It isn't sent as a message: only friends who see your animal see it do that. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `think`, `idea`, `scratch`, `bonk` and `zoomies`.
 - **Emotes together:** `!emote dance @friend` makes your animals run to each other and do it at the same time. You can ping more friends.
 - **Emotes for two:** `hug`, `kiss`, `highfive`, `boop`, `pat`, `cuddle`, `waltz`, `leapfrog`, `fight`, `race`, `rps` (rock paper scissors) and `chase`, like `!emote race @friend`. Everyone sees the same winner.
+- **Emotes for three:** `!emote pyramid @friend @friend` (they carry you) and `!emote conga @friend @friend` (works with more friends too).
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
 - **Settings:** your animal and its colour, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
