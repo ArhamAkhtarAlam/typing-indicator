@@ -44,6 +44,10 @@ const ICONS = {
     shock: ["...##....", "...##....", "...##....", "...##....", "...##....", ".........", "...##....", "...##...."].map(l => l.replace(/#/g, "r")),
     sparkle: ["...y.....", "...y...y.", ".yyyyyyyy", "...y...y.", "...y.....", ".y.....y.", "yyy...yyy", ".y.....y."],
     sleepy: ["#####....", "...#.....", "..#......", ".#...###.", "#####..#.", "......#..", ".....###.", "........."].map(l => l.replace(/#/g, "b")),
+    kiss: [".........", ".##...##.", "#rr#.#rr#", "#rrr#rrr#", "#########", "#rpprrrr#", ".#rrrrr#.", "..#####.."],
+    rock: [".........", "..####...", ".#gggg##.", "#ggoggggs", "#gggggggs", "#gggggggs", ".#gggggs.", "..#####.."].map(l => l.replace(/s/g, "#")),
+    paper: [".######..", ".#oooo##.", ".#obbo##.", ".#ooooo#.", ".#obbbo#.", ".#ooooo#.", ".#obbbo#.", ".#######."],
+    scissors: ["#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", ".rr#.#rr.", "r..r.r..r", ".rr...rr."],
     bonk: ["....#....", ".##.#.##.", ".#y#y#y#.", "..#yyy#..", "##yyyyy##", "..#yyy#..", ".#y#y#y#.", ".##.#.##."],
 };
 export type Icon = keyof typeof ICONS;
@@ -86,20 +90,106 @@ export const EMOTES = {
 } satisfies Record<string, Emote>;
 export type EmoteName = keyof typeof EMOTES;
 
-// only with a friend: the one on the left faces right, and the other way around. gap: how close they stand
+// ---------- emotes for two ----------
+interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; }   // x, y: from the middle
+interface Role {
+    side: 1 | -1;      // -1: on the left
+    place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
+    first: boolean;    // the one who started it
+    win: boolean;      // the same on everyone's screen
+    luck: number;      // this too
+    dir: 1 | -1;       // where there's more room
+    track: number;     // how far they can run to each side
+}
+/** what one of them does at step i, or nothing when it's over */
+type Scene = (i: number, me: Role) => Pose | undefined;
+
+const toward = (me: Role) => me.side < 0 ? "E" : "W";
+const pawsUp = (me: Role) => me.side < 0 ? "scratchWallE" : "scratchWallW";
+const bounce = (i: number, high: number, steps = 6) => Math.sin(i % steps / steps * Math.PI) * high;
+const happyOrSad = (i: number, me: Role, x: number, y = 0): Pose | undefined => i >= 24 ? undefined
+    : me.win ? { sprite: ["alert", 0], x, y, hop: bounce(i, 10), icon: "sparkle" } : { sprite: ["tired", 0], x, y, icon: "cry" };
+const THROWS: Icon[] = ["rock", "paper", "scissors"];   // each one beats the one before it
+
 const DUOS = {
-    hug: { gap: 25, left: { icon: "love", frames: [["scratchWallE", 0]], steps: 36, hearts: 6 }, right: { frames: [["scratchWallW", 0]], steps: 36, hearts: 6 } },
-    highfive: { gap: 30, left: { icon: "sparkle", frames: [["scratchWallE", 0], ["scratchWallE", 1]], hop: 7, steps: 18 }, right: { icon: "sparkle", frames: [["scratchWallW", 0], ["scratchWallW", 1]], hop: 7, steps: 18 } },
-} satisfies Record<string, { gap: number; left: Emote; right: Emote; }>;
+    // a long squeeze, rocking from side to side
+    hug: (i, me) => i >= 44 ? undefined : { sprite: [pawsUp(me), 0], x: me.place * 22 + Math.round(Math.sin(i / 4) * 3), icon: me.first ? "love" : undefined, hearts: i % 11 === 2 ? 1 : 0 },
+    // sneak up, a quick peck, then back off all shy
+    kiss(i, me) {
+        if (i < 12) return { sprite: [toward(me), 1], x: me.side * (27 - i) };
+        if (i < 24) return { sprite: [toward(me), 1], x: me.side * 15, icon: me.first ? "kiss" : undefined, hearts: i === 14 ? 3 : 0 };
+        if (i < 30) return { sprite: ["alert", 0], x: me.side * (15 + (i - 23) * 2), hop: bounce(i, 8) };
+        return i >= 50 ? undefined : { sprite: [i % 8 < 6 ? "tired" : "idle", 0], x: me.side * 27, icon: "love" };
+    },
+    highfive: (i, me) => i >= 18 ? undefined : { sprite: [pawsUp(me), i >> 1], x: me.place * 30, hop: bounce(i, 7), icon: "sparkle" },
+    boop(i, me) {
+        if (i >= 40) return;
+        if (me.first) return i < 20 ? { sprite: [toward(me), 1], x: me.side * Math.max(15, 35 - i * 1.4) } : { sprite: ["tired", 0], x: me.side * 18, hop: bounce(i, 3), icon: "laugh" };
+        return i < 15 ? { sprite: ["idle", 0], x: me.side * 15 } : i < 21 ? { sprite: ["alert", 0], x: me.side * 15, hop: bounce(i - 15, 12), icon: "shock" } : { sprite: ["idle", 0], x: me.side * 15, icon: "confused" };
+    },
+    pat: (i, me) => i >= 36 ? undefined : me.first ? { sprite: [pawsUp(me), i >> 2], x: me.side * 14 }
+        : { sprite: [i % 12 < 9 ? "tired" : "idle", 0], x: me.side * 14, icon: "love", hearts: i % 9 === 4 ? 1 : 0 },
+    cuddle: (i, me) => i >= 80 ? undefined : i < 8 ? { sprite: ["tired", 0], x: me.place * 30 }
+        : { sprite: ["sleeping", i >> 2], x: me.place * 28, icon: me.first ? "sleepy" : undefined, hearts: i % 24 === 20 ? 1 : 0 },
+    waltz(i, me) {
+        if (i >= 54) return;
+        const a = i * .35 + (me.side > 0 ? 0 : Math.PI);
+        return { sprite: [AROUND[Math.round((Math.PI - a) / (Math.PI / 4) + 32) % 8], i >> 1], x: Math.cos(a) * 24, y: Math.sin(a) * 14, icon: "music" };
+    },
+    leapfrog(i, me) {
+        const jump = Math.floor(i / 8), p = i % 8 / 8, rank = me.side === me.dir ? 1 : 0;   // the one at the back goes first
+        if (jump >= 4) return;
+        const mine = jump % 2 === rank, done = Math.floor((jump + 1 - rank) / 2);
+        return { sprite: mine ? [me.dir > 0 ? "E" : "W", 0] : ["idle", 0], x: me.dir * ((rank ? 17 : -17) + 68 * (done + (mine ? p : 0))), hop: mine ? Math.sin(p * Math.PI) * 28 : 0 };
+    },
+    fight(i, me) {
+        if (i < 36) return { sprite: [pick(AROUND), i], x: me.side * (4 + Math.random() * 14), y: Math.random() * 20 - 10, cloud: me.first };
+        return i >= 58 ? undefined : { sprite: ["tired", 0], x: me.side * 24, icon: me.first ? "bonk" : "laugh" };
+    },
+    race(i, me) {
+        // to one side, to the other side, and back to the middle
+        const far = Math.max(0, i - 8) * (me.win ? 18 : 16.5 + Math.sin(i / 5)), D = me.track, y = me.side * 14;
+        if (i < 8) return { sprite: ["alert", 0], x: 0, y, icon: "shock" };
+        if (far < 4 * D) {
+            const back = far > D && far < 3 * D, x = far <= D ? far : back ? 2 * D - far : far - 4 * D;
+            return { sprite: [back === me.dir > 0 ? "W" : "E", i], x: me.dir * x, y };
+        }
+        const over = 8 + Math.ceil(4 * D / (me.win ? 18 : 16.5));
+        return happyOrSad(Math.max(0, i - over), me, me.win ? me.dir * 20 : me.dir * -20, y);
+    },
+    rps(i, me) {
+        const x = me.side * 22, mine = (me.luck + (me.win ? 0 : 2)) % 3;
+        if (i < 24) return { sprite: ["idle", 0], x, hop: bounce(i, 6, 8), icon: THROWS[(i >> 3) % 3] };
+        if (i < 44) return { sprite: ["alert", 0], x, icon: THROWS[mine] };
+        return happyOrSad(i - 44, me, x);
+    },
+} satisfies Record<string, Scene>;
+const ANY_NUMBER = ["hug", "highfive", "cuddle"];   // the others are for two
 export type DuoName = keyof typeof DUOS | "chase";
-export const DUO_NAMES: DuoName[] = ["hug", "highfive", "chase"];
-const ALONE: Record<DuoName, EmoteName> = { hug: "love", highfive: "jump", chase: "zoomies" };   // when the friend isn't here
+export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
+const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
+    hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
+    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies",
+};
+
+// a cartoon fight cloud
+function cloud() {
+    const puffs = Array.from({ length: 9 }, (_, i) => [27 + Math.cos(i / 9 * 6.28) * 14, 21 + Math.sin(i / 9 * 6.28) * 9, 6 + Math.random() * 4]).concat([[27, 21, 13]]);
+    const inside = (x: number, y: number) => puffs.some(([px, py, size]) => Math.hypot(x - px, y - py) < size);
+    const rows: string[][] = Array.from({ length: 42 }, (_, y) => Array.from({ length: 54 }, (_, x) => !inside(x, y) ? "." : !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1) ? "#" : "o"));
+    for (let n = 0; n < 3; n++) {
+        const x0 = 12 + Math.floor(Math.random() * 22), y0 = 10 + Math.floor(Math.random() * 14);
+        ICONS.bonk.forEach((row, y) => [...row].forEach((c, x) => { if (c !== "." && rows[y0 + y][x0 + x] === "o") rows[y0 + y][x0 + x] = c; }));
+    }
+    return picture(rows.map(row => row.join("")));
+}
 
 const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
+.vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
 .vc-cat-bubble.vc-cat-named { left: 9px; bottom: 48px; }
 .vc-cat-bubble.vc-cat-top { left: 34px; bottom: 8px; }
@@ -138,6 +228,9 @@ class Cat {
     private emoting: Emote | null = null;
     private emoteStep = 0;
     private bubble?: HTMLCanvasElement;
+    private icon?: Icon;
+    private scene?: { pose: (i: number) => Pose | undefined; x: number; y: number; };   // an emote for two, around this spot
+    private cloud?: HTMLCanvasElement;
     private route: { x: number; y: number; patience: number; }[] = [];   // running somewhere else than the mouse for a moment
     waiting = 0;                 // for the others, before an emote together
     private prey?: Cat;          // chasing this one...
@@ -202,10 +295,11 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
+    get busy() { return this.asleep || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     get running() { return this.route.length > 0; }
 
     private say(icon?: Icon) {
+        this.icon = icon;
         this.bubble?.remove();
         this.bubble = undefined;
         if (!icon) return;
@@ -222,13 +316,40 @@ class Cat {
 
     /** drop whatever it's doing */
     reset() {
-        if (this.emoting) this.endEmote();
+        if (this.emoting || this.scene) this.endEmote();
         this.held = this.waiting = 0;
         this.route = [];
         this.prey = undefined;
     }
 
-    play(emote: Emote) {
+    act(x: number, y: number, pose: (i: number) => Pose | undefined) {
+        this.reset();
+        this.doing = null;
+        this.doingFrame = this.emoteStep = 0;
+        this.scene = { x, y, pose };
+    }
+
+    private acting() {
+        const { scene } = this, i = this.emoteStep++, p = scene!.pose(i);
+        if (!p) return this.endEmote();
+        this.sprite(...p.sprite);
+        this.x = Math.min(Math.max(16, scene!.x + p.x), innerWidth - 16);
+        this.y = Math.min(Math.max(16, scene!.y + (p.y ?? 0)), innerHeight - 16);
+        this.move();
+        this.body.style.transform = p.hop ? `translateY(${-Math.round(p.hop)}px)` : "";
+        if (p.icon !== this.icon) this.say(p.icon);
+        if (p.hearts) this.hearts(p.hearts);
+        if (p.cloud && i % 3 === 0 || !p.cloud) this.cloud?.remove();
+        if (p.cloud && i % 3 === 0) {
+            this.cloud = cloud();
+            this.cloud.className = "vc-cat-cloud";
+            this.el.append(this.cloud);
+        }
+        this.el.style.zIndex = p.cloud ? "1" : "";
+    }
+
+    private play(emote: Emote) {
+        this.scene = undefined;
         this.held = this.waiting = 0;
         this.doing = null;
         this.doingFrame = 0;
@@ -256,6 +377,9 @@ class Cat {
 
     private endEmote() {
         this.emoting = null;
+        this.scene = undefined;
+        this.cloud?.remove();
+        this.el.style.zIndex = "";
         this.body.style.transform = "";
         this.say();
     }
@@ -272,7 +396,7 @@ class Cat {
         this.frames++;
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         if (this.asleep) {
-            if (this.emoting) this.endEmote();
+            if (this.emoting || this.scene) this.endEmote();
             this.route = [];
             this.prey = undefined;
             this.waiting = 0;
@@ -288,6 +412,7 @@ class Cat {
             this.doing = null;
             return this.sprite(this.held % 6 < 3 ? "tired" : "idle", 0);   // happy blinking
         }
+        if (this.scene) return this.acting();
         if (this.emoting) {
             const e = this.emoting, i = this.emoteStep++;
             if (i >= e.steps) this.endEmote();
@@ -486,20 +611,20 @@ export class Cats {
     has(id: string) { return this.cats.has(id); }
 
     /** with friends: they run to each other first, then do it at the same time. Whoever isn't here (or sleeps) is left out */
-    emote(id: string, name: EmoteName | DuoName, friends: string[] = []) {
+    emote(id: string, name: EmoteName | DuoName, friends: string[] = [], seed = "") {
         const first = this.cats.get(id);
         if (!first || first.asleep) return;
-        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, 8);
+        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, name in EMOTES || ANY_NUMBER.includes(name) ? 8 : 2);
         const all = ids.map(x => this.cats.get(x)!);
         if (all.length < 2) return first.emote(name in ALONE ? ALONE[name as DuoName] : name as EmoteName);
 
         this.parties = this.parties.filter(p => !p.cats.some(c => all.includes(c)));
         for (const c of all) c.reset();
-        // no bumping into each other right after
-        for (const a of ids) for (const b of ids) if (a < b) this.met.set([a, b].sort().join(" "), Date.now());
+        // no bumping into each other right after (they need time to get there and do it)
+        for (const a of ids) for (const b of ids) if (a < b) this.met.set([a, b].sort().join(" "), Date.now() + 15_000);
         if (name === "chase") return chase("shock", "shock", 5, (a, b) => { a.emote("jump"); b.emote("laugh"); })(all[0], all[1]);
 
-        const duo = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = duo?.gap ?? 40;
+        const duo: Scene | undefined = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = duo ? 30 : 40;
         all.sort((a, b) => a.x - b.x);
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
         const x = middle(all.map(c => c.x), 16 + gap * (all.length - 1) / 2, innerWidth), y = middle(all.map(c => c.y), 60, innerHeight);
@@ -508,7 +633,15 @@ export class Cats {
         this.parties.push({
             cats: all, steps: 150, go: () => {
                 for (const s of spots) s.c.place(s.x, s.y);
-                spots.forEach((s, i) => duo ? s.c.play(i % 2 ? duo.right : duo.left) : s.c.emote(name as EmoteName));
+                if (!duo) return spots.forEach(s => s.c.emote(name as EmoteName));
+                // from the message's ID, so everyone sees the same winner
+                const luck = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+                const track = Math.min(260, Math.min(x, innerWidth - x) - 20), dir = x < innerWidth / 2 ? 1 : -1;
+                spots.forEach((s, i) => {
+                    const place = i - (spots.length - 1) / 2, mine = s.c === first;
+                    const role: Role = { side: place < 0 ? -1 : 1, place, first: mine, win: mine === (luck % 2 === 0), luck: Math.floor(luck / 2), dir, track: Math.max(60, track) };
+                    s.c.act(x, y, i => duo(i, role));
+                });
             }
         });
     }
@@ -535,7 +668,9 @@ export class Cats {
         this.gather();
         for (const cat of this.cats.values()) cat.step();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
-        const list = [...this.cats];
+        // (whoever is about to do an emote together is left alone)
+        const going = new Set(this.parties.flatMap(p => p.cats));
+        const list = [...this.cats].filter(([, c]) => !going.has(c));
         for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
             const [a, ca] = list[i], [b, cb] = list[j];
             if (this.touching && this.bump([a, b].sort().join(" "), ca, cb)) continue;

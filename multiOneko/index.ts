@@ -272,7 +272,7 @@ export default definePlugin({
             const whose = author === me ? "me" : author;
             const emote = readEmote(message.content);
             if (emote) {
-                if (isEmote(emote.name) || isDuo(emote.name)) cats?.emote(whose, emote.name, emote.friends.map(id => id === me ? "me" : id));
+                if (isEmote(emote.name) || isDuo(emote.name)) cats?.emote(whose, emote.name, emote.friends.map(id => id === me ? "me" : id), message.id);
                 return;
             }
             const m = message.content.match(PET);
