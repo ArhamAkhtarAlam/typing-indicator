@@ -1,0 +1,29 @@
+/*
+ * MultiplayerOneko, a Vencord user plugin
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Runs in Discord's main (Node) process, so requests to the server aren't blocked
+// by Discord's Content-Security-Policy or by CORS. Same server as TypingVerbs.
+
+import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
+
+export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; leave?: boolean; }
+export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; }[]; pets: string[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
+
+export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: Sync): Promise<Reply> {
+    // minimized or hidden = your cat naps. Asked here because the page itself doesn't always know
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const asleep = !!win && (win.isMinimized() || !win.isVisible());
+    const base = new URL(serverUrl);
+    if (base.protocol !== "http:" && base.protocol !== "https:")
+        throw new Error("Server URL must start with http:// or https://");
+    const res = await fetch(new URL("v1/cats", base.href.endsWith("/") ? base.href : base.href + "/"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, asleep }),
+        signal: AbortSignal.timeout(5000)
+    });
+    const reply = await res.json().catch(() => ({}));
+    return { status: res.status, cats: Array.isArray(reply?.cats) ? reply.cats : [], pets: Array.isArray(reply?.pets) ? reply.pets : [], asleep, needRooms: !!reply?.needRooms, token: reply?.token, error: reply?.error };
+}

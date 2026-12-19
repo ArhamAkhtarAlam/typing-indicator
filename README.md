@@ -211,6 +211,24 @@ Windows, this plugin only:
 $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
 
+## Bonus plugin: MultiplayerOneko
+
+[oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
+
+- **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
+- **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
+- **Settings:** your cat's colour, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
+
+Cats never block clicks. It hides the normal oneko's cat, so you don't get two.
+
+**What gets shared:** only friends can see your cat, but they can tell you have the same chat open. The plugin sends your user ID, your mouse position inside the Discord window, your cat's colour, and one scrambled code per friend in the chat to the TypingVerbs server, which keeps it in memory for 10 seconds (70 while your cat sleeps) and never saves it. Set *multiplayer* to *Nobody* to send nothing.
+
+Windows, this plugin only:
+
+```powershell
+$env:PLUGINS="multiOneko"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
+```
+
 ## Bonus plugin: ValorantDND
 
 Turns on **Do Not Disturb** only while VALORANT is running, then puts your old status back when you close it. Other games don't trigger it. (Vencord's built-in AutoDNDWhilePlaying fires for *every* game.)

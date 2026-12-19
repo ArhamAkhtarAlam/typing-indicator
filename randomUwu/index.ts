@@ -283,7 +283,7 @@ export default definePlugin({
             return { cancel: true };
         }
         // never uwuify an !uwu (it would turn into "!u-uwu" and not count), and don't use up a trap on it
-        if (UWU_CMD.test(msg.content) || /^\s*!click\s+<@/i.test(msg.content)) return;   // (DogClicker's !click too)
+        if (UWU_CMD.test(msg.content) || /^\s*!(?:click|pet)\s+<@/i.test(msg.content)) return;   // (DogClicker's !click and MultiplayerOneko's !pet too)
         const left = traps.get(channelId) ?? 0;
         const level = left > 0 ? settings.store.trapLevel as Level : undefined;
         if (left <= 0 && !(Math.random() * 100 < settings.store.chance)) return;

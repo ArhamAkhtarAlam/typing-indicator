@@ -1,4 +1,4 @@
-# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak + MessageFX + BlueStatus + ProfileSlots + DogClicker + JollyMode),
+# Vencord plugin installer for Windows (TypingVerbs + ValorantDND + RandomUwU + AutoMeow + SillySpeak + MessageFX + BlueStatus + ProfileSlots + DogClicker + JollyMode + MultiplayerOneko),
 # plus a daily check + 'Fix Discord' button for after Discord updates (needs Python).
 #   irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 # Re-run it any time to update Vencord + the plugin.
@@ -73,7 +73,7 @@ try {
     }
 
     # ---------- copy plugin + build ----------
-    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak", "messageFx", "blueStatus", "profileSlots", "dogClicker", "jollyMode")
+    $AllPlugins = @("typingVerbs", "valorantDnd", "randomUwu", "autoMeow", "sillySpeak", "messageFx", "blueStatus", "profileSlots", "dogClicker", "jollyMode", "multiOneko")
     foreach ($old in @("noChillZone", "meowTranslator", "tsundereTranslator")) {   # taken down / now part of AutoMeow / now part of SillySpeak
         $Retired = Join-Path $VencordDir "src\userplugins\$old"
         if (Test-Path $Retired) { Remove-Item -Recurse -Force $Retired }
@@ -148,6 +148,7 @@ Write-Host "   - BlueStatus: a 5th status, blue (pick Blue in your status menu; 
 Write-Host "   - ProfileSlots: save your whole look and switch between looks (!slot save normal, !slot normal)"
 Write-Host "   - DogClicker: !click @friend plays a dog clicker sound for them"
 Write-Host "   - JollyMode: Christmas countdown, and confetti when someone says something jolly"
+Write-Host "   - MultiplayerOneko: a cat chases your mouse, and your friends' cats are there too"
 if (Test-Path (Join-Path $env:LOCALAPPDATA "vesktop")) {
     Write-Host ""
     Write-Host "Vesktop users: Vesktop Settings -> Developer Options -> Vencord Location -> pick $VencordDir\dist"
