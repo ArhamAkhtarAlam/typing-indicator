@@ -7,6 +7,9 @@
  *   !boom [seconds] <msg> your message, then it turns into "💥 This message has self-destructed." (10s by default)
  *   !swap [seconds] <a> >> <b>  sends a, and once they've had time to read it, quietly edits it into b
  *                        (3-20s depending on length; it does show "edited", and notifications show a)
+ *   !gift [@who] [what]  🎁 a present that unwraps itself (something random if you don't say what)
+ *   !santa @who          🎅 Santa checks his list: naughty or nice (same answer all day)
+ *   !naughty / !nice @who [why]  you decide which list they're on
  *   !fx                  shows this list (only to you)
  * @mentions in the message don't ping: Discord only pings for what's in a message when it's first sent.
  * Other plugins can change the real text through msg.messageFx.setText (RandomUwU does: traps still work on FX messages).
@@ -29,7 +32,9 @@ const HELP = [
     "`!countdown we won`: 3️⃣ 2️⃣ 1️⃣ then your message",
     "`!boom 10 delete this later`: turns into 💥 after 10 seconds (3 to 600)",
     "`!swap i love you >> ok`: sends the first part, and once they've read it, it quietly becomes the second (3 to 20 seconds depending on length, or set it, 0.1 to 60: `!swap 8 i love you >> ok`, `!swap 0.1 i love you >> ok`). Shows \"edited\"; notifications show the first part",
-    "-# @mentions inside them don't ping",
+    "🎄 `!gift @friend`: a present that unwraps itself into something random (or say what: `!gift @friend a hug`)",
+    "🎄 `!santa @friend`: Santa checks if they're naughty or nice. `!naughty @friend ate my fries` / `!nice @friend` to decide yourself",
+    "-# @mentions inside them don't ping (except the first message of !gift / !santa / !naughty / !nice)",
 ].join("\n");
 
 // Discord doesn't say which sent message is which, so: your next own message in that channel is the one
@@ -60,7 +65,7 @@ async function play(fx: Effect, message: Message) {
 
 export default definePlugin({
     name: "MessageFX",
-    description: "Messages that edit themselves: !load (fake loading bar), !drama (a few words at a time), !decode (glitch that decodes), !countdown (3 2 1), !boom (self-destructs) and !swap (sends one thing, once they've read it it's something else). Type !fx for the list",
+    description: "Messages that edit themselves: !load (fake loading bar), !drama (a few words at a time), !decode (glitch that decodes), !countdown (3 2 1), !boom (self-destructs) and !swap (sends one thing, once they've read it it's something else), plus 🎄 !gift and !santa / !naughty / !nice. Type !fx for the list",
     authors: [{ name: "Arham", id: 0n }],
 
     onBeforeMessageSend(channelId, msg) {

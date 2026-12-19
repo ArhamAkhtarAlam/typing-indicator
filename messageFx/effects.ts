@@ -102,7 +102,73 @@ export function swap(first: string, then: string, seconds = readTime(first)): Ma
     return { first, frames: [{ content: then, wait: Math.round(seconds * 1000) }] };
 }
 
-export const COMMANDS = ["load", "drama", "decode", "countdown", "boom", "swap"] as const;
+// ---------- 🎄 jolly ones ----------
+// they start with @mentions (or nobody), then the gift / reason: "!gift <@1> <@2> a hug"
+const MENTIONS = /^((?:<@!?\d+>\s*)*)([\s\S]*)$/;
+const pick = <T,>(list: readonly T[]) => list[rand(0, list.length - 1)];
+const people = (mentions: string) => mentions.trim().split(/\s+/).filter(Boolean).join(" ");
+
+const GIFTS = [
+    "a lump of coal 🪨", "a lump of coal 🪨", "a lump of coal 🪨",   // the classic, so it comes up more
+    "socks 🧦. Again.", "a $0 gift card 💳", "an empty box 📦 (it's the thought that counts)",
+    "a rock 🪨 (not coal, just a rock)", "a hug 🫂", "one (1) cookie 🍪, already bitten",
+    "a puppy 🐶 (it's not yours, it's mine)", "a single grape 🍇", "a picture of a gift 🖼️🎁",
+    "a coupon for one free \"ok\" reply 🎟️", "an IOU 📝", "a fidget spinner from 2017 🌀",
+    "the wrapping paper. That's it. Just the paper. 🧻", "a stick 🪵", "another box 🎁 (it's empty)",
+    "a candy cane 🍬 (licked)", "a snowman ⛄ (it melted)", "glory and honor 🏆", "a Nitro gift link 💎 (expired)",
+    "Santa's phone number ☎️ (it's a pizza place)", "a reindeer 🦌 (please feed it)",
+    "a brand new keyboard ⌨️ with no W key", "absolutely nothing ✨",
+];
+
+// !gift [@who] [what]: a wrapped present that unwraps itself (something random if you don't say what)
+export function gift(mentions: string, what: string): Made {
+    const who = people(mentions);
+    const inside = what || pick(GIFTS);
+    return {
+        first: `🎁 **A present${who ? ` for ${who}` : ""}!**\n-# 🎀 unwrapping…`,
+        frames: [
+            { content: `🎁 *rip…* *tear…* 🎀\n-# almost there…`, wait: rand(2400, 3200) },
+            { content: `🎁 ${who ? `${who} got` : "It's"}: **${inside}**`, wait: rand(1800, 2400) },
+        ],
+    };
+}
+
+const NAUGHTY_WHY = [
+    "left 47 messages on read", "said \"k\"", "replied with just a 💀", "pinged everyone at 3am",
+    "still hasn't returned the charger", "said \"one more game\" 9 times", "skipped the tutorial",
+    "uses light mode", "typed for 5 minutes then sent \"ok\"", "has 2,483 unread messages",
+    "ate the last slice", "spoiled the movie", "said \"brb\" in October",
+];
+const NICE_WHY = [
+    "always replies", "shared their snacks", "said gg even when they lost", "remembered everyone's birthday",
+    "fixed the group chat drama", "sends the best memes", "let someone else pick the game", "is just built different",
+];
+
+// the same person gets the same answer from !santa all day (Santa doesn't change his mind every 5 minutes)
+const santaSays = (mentions: string) => {
+    const day = new Date().toDateString();
+    let h = 0;
+    for (const c of mentions.replace(/\D/g, "") + day) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return h % 100 < 60 ? "naughty" : "nice";   // it's funnier when people are naughty
+};
+
+// !santa @who: Santa checks his list. !naughty / !nice @who [why]: you decide
+export function santa(kind: "santa" | "naughty" | "nice", mentions: string, why: string): Made {
+    const who = people(mentions);
+    const verdict = kind === "santa" ? santaSays(mentions) : kind;
+    const reason = why || pick(verdict === "naughty" ? NAUGHTY_WHY : NICE_WHY);
+    const result = verdict === "naughty" ? "**NAUGHTY** list 😈🪨" : "**NICE** list 😇🎁";
+    return {
+        first: `🎅 Santa is checking his list${who ? ` for ${who}` : ""}…\n-# 📜 making a list…`,
+        frames: [
+            { content: `🎅 Santa is checking his list${who ? ` for ${who}` : ""}…\n-# 📜 checking it twice…`, wait: rand(2000, 2600) },
+            { content: `🎅 ${who || "You"} ${who.includes(" ") ? "are" : "is"} on the ${result}\n-# reason: ${reason}`, wait: rand(2200, 3000) },
+        ],
+    };
+}
+const JOLLY = ["gift", "santa", "naughty", "nice"];
+
+export const COMMANDS = ["load", "drama", "decode", "countdown", "boom", "swap", "gift", "santa", "naughty", "nice"] as const;
 export type Command = typeof COMMANDS[number];
 
 export function build(cmd: Command, rest: string): Effect | { error: string; } {
@@ -113,6 +179,16 @@ export function build(cmd: Command, rest: string): Effect | { error: string; } {
         if (m) { seconds = Math.min(600, Math.max(3, +m[1])); text = m[2].trim(); prefix = `${m[1]} `; }
     }
     if (cmd === "boom" && /^\d{1,3}s?$/.test(text)) text = "";   // "!boom 5" with no message
+    if (JOLLY.includes(cmd)) {
+        const [, mentions, rest] = text.match(MENTIONS)!;
+        if (cmd !== "gift" && !mentions) return { error: `Say who, like \`!${cmd} @someone\`` };
+        const what = rest.trim();
+        const made = cmd === "gift" ? gift(mentions, what) : santa(cmd as "santa", mentions, what);
+        // the real text is the gift / reason, so RandomUwU can uwuify just that
+        const fx: Effect = { ...made, text: what || made.frames.at(-1)!.content.match(cmd === "gift" ? /\*\*([\s\S]*)\*\*$/ : /reason: ([\s\S]*)$/)![1], prefix: `${people(mentions)} ` };
+        if ([fx.first, ...fx.frames.map(f => f.content)].some(c => c.length > MAX_LEN)) return { error: "That message is too long" };
+        return fx;
+    }
     if (!text) return { error: cmd === "swap" ? "Write both messages, like `!swap i love you >> ok`" : `Write a message after it, like \`!${cmd}${cmd === "boom" ? " 10" : ""} i have news\`` };
     if (cmd === "swap") {
         // text = "[seconds] first >> then"; the part after >> is the real message

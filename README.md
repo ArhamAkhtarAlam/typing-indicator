@@ -134,9 +134,11 @@ Messages that edit themselves. Start a message with one of these:
 - `!countdown we won`: 3️⃣, 2️⃣, 1️⃣, then your message.
 - `!boom 10 delete this later`: your message with "💣 self-destructs in 10s" under it, then it turns into "💥 *This message has self-destructed.*" (3 to 600 seconds, 10 by default).
 - `!swap i love you >> ok`: sends "i love you", and once they've had time to read it (3 to 20 seconds depending on how long it is, or set it yourself, anywhere from 0.1 to 60 seconds: `!swap 8 i love you >> ok`, `!swap 0.1 i love you >> ok`), it quietly turns into "ok". Discord still shows a small "(edited)", notifications show the first part, and anyone with a message-logger plugin can see the original.
+- 🎄 `!gift @friend`: "🎁 **A present for @friend!** 🎀 unwrapping…", then *rip… tear…*, then what's inside: something random (a lump of coal, socks again, a $0 gift card, a licked candy cane…) or what you say (`!gift @friend a hug`). Works without an @ too.
+- 🎄 `!santa @friend`: "🎅 Santa is checking his list… making a list… checking it twice…", then whether they're on the **NAUGHTY** or **NICE** list, with a reason ("reason: said \"brb\" in October"). Same person, same answer all day. To decide yourself: `!naughty @friend ate my fries` or `!nice @friend`.
 - `!fx`: shows the list (only to you).
 
-Links, @mentions and emojis stay intact, but @mentions inside these don't ping (Discord only pings for what's in a message when it's first sent; `!swap`'s first part does ping). The edits are spaced out so Discord's edit limits don't kick in. Works with RandomUwU: a trap still gets you, it uwuifies the message that gets revealed.
+Links, @mentions and emojis stay intact, but @mentions inside these don't ping (Discord only pings for what's in a message when it's first sent; `!swap`'s first part and the @ in the jolly ones do ping). The edits are spaced out so Discord's edit limits don't kick in. Works with RandomUwU: a trap still gets you, it uwuifies the message that gets revealed.
 
 Windows, this plugin only:
 
@@ -188,6 +190,10 @@ Windows, this plugin only:
 ```powershell
 $env:PLUGINS="dogClicker"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install.ps1 | iex
 ```
+
+## Bonus: Jolly Mode (CSS, not a plugin)
+
+Snow, twinkling fairy lights, Santa hats on everyone's profile picture, a waving snowman and Christmas red buttons 🎄. Only you see it, and you can click through all of it. Copy everything in [extras/jolly.css](extras/jolly.css) into **Settings → Vencord → Themes → Edit QuickCSS**. To drop a part, delete from its heading to the next one; after Christmas, delete all of it.
 
 ## Bonus plugin: ValorantDND
 
