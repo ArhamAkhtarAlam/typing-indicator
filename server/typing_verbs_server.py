@@ -12,10 +12,11 @@ No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
         verb ""                  -> clears the verb (keeps your claim)
   GET  /v1/blue?ids=1,2,3         -> {"blue": ["1"]}            (BlueStatus: who has the blue status on)
   POST /v1/blue  {userId, blue, token?}   same account and token rules as /v1/verb
-  POST /v1/cats  {userId, token?, x, y, coat, asleep?, rooms?, pets?, emote?, leave?}   (MultiplayerOneko: where your cat's mouse is)
-        -> {"cats": [{"id", "x", "y", "coat", "asleep"}], "pets": ["id"], "emotes": [...]}   cats that share a room with you, and who petted
+  POST /v1/cats  {userId, token?, x, y, coat, asleep?, rooms?, pets?, emote?, hears?, leave?}   (MultiplayerOneko: where your cat's mouse is)
+        -> {"cats": [{"id", "x", "y", "coat", "asleep", "hears"}], "pets": ["id"], "emotes": [...]}   cats that share a room with you, and who petted
         yours since last time ("pets" you send: whose cats you petted). Kept in memory only, gone after 10s (70s asleep)
-        emote: {"name", "with": ["id"], "seed"} is passed on once to everyone who sees your cat, as {"id", "name", "with", "seed"}
+        emote: {"name", "with": ["id"], "seed"} is passed on once to everyone who sees your cat, as {"id", "name", "with", "seed"}.
+        hears: this plugin version can receive those
         rooms are hashes the plugin makes from the chat + you + one friend, so only you two can match.
         They're only sent when they change; {"needRooms": true} asks for them again
   GET  /v1/taps?ids=1,2,3         -> {"taps": {"1": 2609464}}   (BongoCord: lifetime Bongo Cat taps)
@@ -167,7 +168,7 @@ class Cats:
     def __init__(self, clock=time.monotonic):
         self.clock = clock
         self.lock = threading.Lock()
-        self.cats = {}    # user id -> {"at", "x", "y", "coat", "asleep", "rooms", "pets", "emotes"}
+        self.cats = {}    # user id -> {"at", "x", "y", "coat", "asleep", "rooms", "pets", "emotes", "hears"}
         self.rooms = {}   # room -> set of user ids
 
     def _set_rooms(self, user_id, old, new):
@@ -187,7 +188,7 @@ class Cats:
         with self.lock:
             self._remove(user_id)
 
-    def sync(self, user_id, x, y, coat, rooms, asleep=False, pets=(), emote=None):
+    def sync(self, user_id, x, y, coat, rooms, asleep=False, pets=(), emote=None, hears=False):
         """Returns (the other cats, who petted yours, emotes of others), "slow" (too many updates) or "rooms" (we don't know your rooms)."""
         now = self.clock()
         with self.lock:
@@ -202,7 +203,7 @@ class Cats:
                 rooms = cat["rooms"]
             self._set_rooms(user_id, cat["rooms"] if cat else set(), rooms)
             got, seen = (cat["pets"], cat["emotes"]) if cat else ([], [])
-            self.cats[user_id] = {"at": now, "x": x, "y": y, "coat": coat, "asleep": asleep, "rooms": rooms, "pets": [], "emotes": []}
+            self.cats[user_id] = {"at": now, "x": x, "y": y, "coat": coat, "asleep": asleep, "rooms": rooms, "pets": [], "emotes": [], "hears": hears}
             others = set().union(*(self.rooms[r] for r in rooms)) - {user_id} if rooms else set()
             for u in others.intersection(pets):   # you can only pet a cat you can see
                 waiting = self.cats[u]["pets"]
@@ -216,7 +217,7 @@ class Cats:
                         # nobody hears about someone whose cat they can't see
                         known = [w for w in together if w == u or self.cats[w]["rooms"] & self.cats[u]["rooms"]]
                         waiting.append({"id": user_id, "name": emote["name"], "with": known, "seed": emote["seed"]})
-            return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep")}} for u in sorted(others)], got, seen
+            return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep", "hears")}} for u in sorted(others)], got, seen
 
 
 class Bongos(Cats):
@@ -442,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(400, {"error": "invalid emote", **extra})
             emote = {"name": emote["name"], "with": friends, "seed": emote["seed"]}
 
-        result = self.cats.sync(user_id, round(x, 4), round(y, 4), coat, rooms, asleep, pets, emote)
+        result = self.cats.sync(user_id, round(x, 4), round(y, 4), coat, rooms, asleep, pets, emote, data.get("hears") is True)
         if result == "slow":
             return self.send_json(429, {"error": "slow down"})
         if result == "rooms":

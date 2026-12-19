@@ -136,6 +136,8 @@ let sendRooms = true;
 let sent = false;          // the server knows about us
 let saidClaimed = false;
 let quiet = false;         // the server can pass emotes on, so !emote doesn't have to be a message
+const deaf = new Set<string>();     // friends who are here, but can't receive hidden emotes yet (older version)
+const toldAbout = new Set<string>();
 let emoting: SentEmote | undefined;   // yours, for the next update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
@@ -188,6 +190,8 @@ async function update(current: number) {
                 cats.sleepMine(res.asleep);
                 for (const id of res.pets.filter(isPal)) cats.pet("me", `${nameOf(id)} pets your cat`);
                 quiet = !!res.emotes;
+                deaf.clear();
+                for (const c of here) if (!c.hears) deaf.add(c.id);
                 for (const e of res.emotes ?? []) if (isPal(e.id) && (isEmote(e.name) || isDuo(e.name))) cats.emote(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
@@ -270,6 +274,15 @@ export default definePlugin({
         if (friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
         // an older server can't pass it on: then it's a normal message, like before
         if (!quiet && settings.store.multiplayer !== "off") return;
+        // someone in this chat couldn't see a hidden one: also a normal message then, so you both see it
+        const channel = ChannelStore.getChannel(channelId);
+        const behind = [...deaf].filter(id => channel?.guild_id ? GuildMemberStore.isMember(channel.guild_id, id) : channel?.recipients?.includes(id));
+        if (behind.length && settings.store.multiplayer !== "off") {
+            const fresh = behind.filter(id => !toldAbout.has(id));
+            fresh.forEach(id => toldAbout.add(id));
+            if (fresh.length) say(`Sent as a normal message, so ${fresh.map(nameOf).join(", ")} can see it too. It stays hidden once they update the plugins and fully restart Discord.`);
+            return;
+        }
         const seed = Math.random().toString(36).slice(2, 12) || "0";
         cats?.emote("me", m.name, friends, seed);
         if (settings.store.multiplayer !== "off") emoting = { name: m.name, with: friends.slice(0, 8), seed };

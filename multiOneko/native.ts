@@ -10,7 +10,7 @@ import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
 
 export interface SentEmote { name: string; with: string[]; seed: string; }
 export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; emote?: SentEmote; leave?: boolean; }
-export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; }[]; pets: string[]; emotes?: (SentEmote & { id: string; })[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
+export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; hears?: boolean; }[]; pets: string[]; emotes?: (SentEmote & { id: string; })[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
 
 export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: Sync): Promise<Reply> {
     // minimized or hidden = your cat naps. Asked here because the page itself doesn't always know
@@ -20,9 +20,10 @@ export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: S
     if (base.protocol !== "http:" && base.protocol !== "https:")
         throw new Error("Server URL must start with http:// or https://");
     const res = await fetch(new URL("v1/cats", base.href.endsWith("/") ? base.href : base.href + "/"), {
+        // hears: we can receive emotes. Said here and not in index.ts, because this half is only new after a full restart
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...body, asleep }),
+        body: JSON.stringify({ ...body, asleep, hears: true }),
         signal: AbortSignal.timeout(5000)
     });
     const reply = await res.json().catch(() => ({}));
