@@ -17,6 +17,9 @@
  * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
  *   what you write, like "lol" or a heart (that just reads the chat you have open). The !emote itself isn't sent as a
  *   message: the server passes it on to the friends who see your animal, and forgets it right away.
+ * - "!emote throw" a ball of yarn, "!emote feed @friend" a snack, or have a snowball fight: "!emote snowball @friend".
+ * - Typing fast or in caps makes your animal smash its keyboard. Friends are only told "it's angry", never what or how you typed.
+ * - In a voice chat it wears headphones, and its mouth moves when its owner talks (from what Discord shows you anyway).
  * - While someone types in the chat you have open, their animal does too, on a tiny keyboard. (Discord already says who types.)
  * - Uses the same server and account as TypingVerbs and BlueStatus (they share the secret token).
  */
@@ -26,9 +29,10 @@ import { definePluginSettings, Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
-import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
+import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, TRIOS } from "./cats";
+import { HAT_OPTIONS } from "./things";
 
 type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
@@ -43,10 +47,12 @@ function readEmote(text: string) {
     const name = m?.[2]?.toLowerCase();
     return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
 }
+// passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing
+const isPlay = (name?: string) => name === "throw" || name === "feed";
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
-    [/😂|🤣|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
-    [/😭|😢|🥺|\bcrying\b/i, "cry"],
+    [/😂|🤣|😭|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
+    [/😢|🥺|\bcrying\b/i, "cry"],
     [/😡|😠|🤬|💢|\bgr{2,}\b/i, "angry"],
     [/❤|💕|💖|💗|🥰|😍|😘|🫶|<3|\bi?ly(?:sm)?\b/iu, "love"],
     [/🎉|🥳|\b(?:ya+y+|woo+(?:hoo+)?|let'?s go+)\b/i, "jump"],
@@ -86,6 +92,12 @@ const settings = definePluginSettings({
         options: [{ label: "Automatic, like on a real cat", value: "auto", default: true }, ...Object.keys(COATS).filter(c => c !== "rainbow").map(c => ({ label: coatName(c), value: c }))],
         onChange: () => showMine(),
     },
+    wears: {
+        type: OptionType.SELECT,
+        description: "What it wears (your friends see it too)",
+        options: HAT_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
+        onChange: () => showMine(),
+    },
     multiplayer: {
         type: OptionType.SELECT,
         description: "Whose cats are here. It goes both ways: the friends whose cats you see can also see yours",
@@ -97,8 +109,15 @@ const settings = definePluginSettings({
         onChange: () => refresh(),
     },
     touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: dogs chase cats, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
-    feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...). !emote works either way", default: true },
-    typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open", default: true },
+    feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...), laugh along with others, and yours jumps when you get pinged. !emote works either way", default: true },
+    typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open. Type really fast or in all caps and it gets angry", default: true },
+    voice: { type: OptionType.BOOLEAN, description: "Animals wear headphones while their owner is in a voice chat, and their mouth moves when they talk", default: true, onChange: () => showVoices() },
+    bed: {
+        type: OptionType.SELECT,
+        description: "A bed where animals nap when their owner does nothing for a while",
+        options: [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"], ["top-right", "Top right"], ["top-left", "Top left"], ["", "No bed"]].map(([value, label], i) => ({ value, label, default: i === 0 })),
+        onChange: (corner: string) => cats?.setBed(corner),
+    },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -154,7 +173,7 @@ let saidClaimed = false;
 let quiet = false;         // the server can pass emotes on, so !emote doesn't have to be a message
 const deaf = new Set<string>();     // friends who are here, but can't receive hidden emotes yet (older version)
 const toldAbout = new Set<string>();
-let emoting: SentEmote | undefined;   // yours, for the next update
+let emoting: SentEmote[] = [];   // yours, one per update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
 const nameOf = (id: string) => {
@@ -165,8 +184,28 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour);
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears);
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
+
+function showVoices() {
+    for (const id of cats?.here ?? []) {
+        const userId = id === "me" ? AuthenticationStore.getId() : id;
+        cats!.voice(id, settings.store.voice && !!VoiceStateStore.getVoiceStateForUser(userId)?.channelId);
+    }
+}
+
+/** an emote, a throw or a snack, yours or a friend's */
+function perform(whose: string, name: string | undefined, friends: string[], seed: string) {
+    if (name === "throw") cats?.throwToy(whose, seed);
+    else if (name === "snack") cats?.feed([whose]);
+    else if (name === "feed") {
+        cats?.feed(friends.filter(id => id !== "me"));
+        if (friends.includes("me")) cats?.feed(["me"], whose === "me" ? undefined : `A snack from ${nameOf(whose)}`);
+    } else if (name === "rage") { if (settings.store.typing) cats?.rage(whose, 5000); }
+    else if (isEmote(name) || isDuo(name)) cats?.emote(whose, name, friends, seed);
+}
+
+const newSeed = () => Math.random().toString(36).slice(2, 12) || "0";
 
 async function leave() {
     if (!sent) return;
@@ -193,28 +232,28 @@ async function update(current: number) {
         if (current !== run) return;
         const pets = [...petted].slice(0, 10);
         petted.clear();
-        const emote = emoting;
-        emoting = undefined;
+        const emote = emoting.shift();
         const res = await Native.sync(serverUrl, { userId, token: myToken() || undefined, x, y, coat, rooms, pets, emote });
         if (res.token) saveToken(res.token);
         if (current !== run || !cats) return;
         if (res.status === 200) {
             sent = true;
-            if (res.needRooms) { sendRooms = true; emoting ??= emote; wait = 200; }
+            if (res.needRooms) { sendRooms = true; if (emote) emoting.unshift(emote); wait = 200; }
             else {
                 const here = res.cats.filter(c => isPal(c.id));
                 cats.setFriends(here.map(c => ({ ...c, name: names ? nameOf(c.id) : "" })));
+                showVoices();
                 cats.sleepMine(res.asleep);
                 for (const id of res.pets.filter(isPal)) cats.pet("me", `${nameOf(id)} pets your cat`);
                 quiet = !!res.emotes;
                 deaf.clear();
                 for (const c of here) if (!c.hears) deaf.add(c.id);
-                for (const e of res.emotes ?? []) if (isPal(e.id) && (isEmote(e.name) || isDuo(e.name))) cats.emote(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
+                for (const e of res.emotes ?? []) if (isPal(e.id)) perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
         } else {
             if (withRooms) sendRooms = true;
-            if (res.status === 429) emoting ??= emote;
+            if (res.status === 429 && emote) emoting.unshift(emote);
             if (res.status === 403) {
                 wait = 60_000;
                 cats.setFriends([]);
@@ -244,11 +283,27 @@ function refresh() {
     timer = window.setTimeout(() => update(current), 150);
 }
 
+const taps: number[] = [];   // when you hit the last keys
+let caps = 0;                // capitals in a row
+let toldAngry = 0;
+
 // you're typing: your animal hits a key too. Which key it was doesn't matter, except that Enter means it's sent
 function onKey(e: KeyboardEvent) {
     if (!settings.store.typing || e.metaKey || e.ctrlKey || !(e.target as Element)?.closest?.("[class*=channelTextArea]")) return;
-    cats?.typing("me", e.key === "Enter" && !e.shiftKey ? 0 : 2500);
+    const send = e.key === "Enter" && !e.shiftKey, now = Date.now();
+    cats?.typing("me", send ? 0 : 2500);
     cats?.key();
+    if (send) { caps = 0; taps.length = 0; return; }
+    if (e.repeat || e.altKey) return;   // holding a key isn't fast typing
+    if (/^\p{L}$/u.test(e.key)) caps = e.key !== e.key.toLowerCase() ? caps + 1 : 0;
+    if (e.key.length !== 1) return;
+    taps.push(now);
+    while (taps[0] < now - 2000) taps.shift();
+    if (caps < 8 && taps.length < 20) return;   // 8 capitals in a row, or 10 keys a second
+    cats?.rage("me", 1500);
+    if (now - toldAngry < 4000 || !quiet || settings.store.multiplayer === "off") return;
+    toldAngry = now;
+    if (!emoting.length) emoting.push({ name: "rage", with: [], seed: newSeed() });
 }
 
 // minimizing and coming back both change focus: check right away instead of at the next update
@@ -265,7 +320,10 @@ export default definePlugin({
         cats.start();
         cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
+        cats.myId = AuthenticationStore.getId() ?? "";
+        cats.setBed(settings.store.bed);
         showMine();
+        showVoices();
         document.addEventListener("visibilitychange", refresh);
         document.addEventListener("keydown", onKey, true);
         window.addEventListener("focus", wakeUp);
@@ -281,7 +339,7 @@ export default definePlugin({
         window.removeEventListener("focus", wakeUp);
         window.removeEventListener("blur", wakeUp);
         petted.clear();
-        emoting = undefined;
+        emoting = [];
         quiet = false;
         leave();
         cats?.stop();
@@ -294,14 +352,22 @@ export default definePlugin({
         const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
         const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
         const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
-        if (!isEmote(m.name) && !isDuo(m.name))
-            return say(`Like this: \`!emote dance\`, or \`!emote dance @friend\` to do it together. There's also ${list(Object.keys(EMOTES).filter(e => e !== "dance"))}. Only with a friend: ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}. With two friends: ${list(TRIOS)}.`);
+        if (!isEmote(m.name) && !isDuo(m.name) && !isPlay(m.name))
+            return say([
+                m.name ? `There's no \`${m.name}\`. Here's everything:` : "**Everything your animal can do**",
+                `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
+                `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}`,
+                `**With two friends:** ${list(TRIOS)}`,
+                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`)",
+                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts.",
+            ].join("\n"));
         if (isDuo(m.name) && TRIOS.includes(m.name)) {
             if (friends.length < 2) return say(`That one needs two friends: \`!emote ${m.name} @friend @friend\``);
             if (friends.filter(id => cats?.has(id)).length < 2) return say("Both of their animals need to be on your screen for that one.");
         }
         if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
-        if (friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
+        if (m.name === "feed" && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to eat it.");
+        if (m.name !== "throw" && friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
         // an older server can't pass it on: then it's a normal message, like before
         if (!quiet && settings.store.multiplayer !== "off") return;
         // someone in this chat couldn't see a hidden one: also a normal message then, so you both see it
@@ -313,9 +379,12 @@ export default definePlugin({
             if (fresh.length) say(`Sent as a normal message, so ${fresh.map(nameOf).join(", ")} can see it too. It stays hidden once they update the plugins and fully restart Discord.`);
             return;
         }
-        const seed = Math.random().toString(36).slice(2, 12) || "0";
-        cats?.emote("me", m.name, friends, seed);
-        if (settings.store.multiplayer !== "off") emoting = { name: m.name, with: friends.slice(0, 8), seed };
+        const name = m.name === "feed" && !friends.length ? "snack" : m.name!, seed = newSeed();
+        perform("me", name, friends, seed);
+        if (settings.store.multiplayer !== "off") {
+            emoting = emoting.filter(e => e.name !== "rage").slice(-4);
+            emoting.push({ name, with: friends.slice(0, 8), seed });
+        }
         return { cancel: true };
     },
 
@@ -323,7 +392,10 @@ export default definePlugin({
         CHANNEL_SELECT: refresh,
         RELATIONSHIP_ADD: refresh,
         RELATIONSHIP_REMOVE: refresh,
-        CONNECTION_OPEN: refresh,
+        CONNECTION_OPEN() {
+            if (cats) cats.myId = AuthenticationStore.getId() ?? "";
+            refresh();
+        },
 
         // Discord tells everyone in a chat who's typing, every 10 seconds or so
         TYPING_START({ channelId, userId }: { channelId: string; userId: string; }) {
@@ -333,22 +405,36 @@ export default definePlugin({
             if (userId !== AuthenticationStore.getId()) cats?.typing(userId, 0);
         },
 
+        // headphones, and a moving mouth while someone talks
+        VOICE_STATE_UPDATES: () => void setTimeout(showVoices),
+        SPEAKING({ userId, speakingFlags }: { userId: string; speakingFlags: number; }) {
+            if (settings.store.voice) cats?.talk(userId === AuthenticationStore.getId() ? "me" : userId, (speakingFlags & 1) === 1);
+        },
+
         MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
-            if (optimistic || !message?.content || message.channel_id !== SelectedChannelStore.getChannelId()) return;
+            if (optimistic || !message?.content) return;
             const author = message.author?.id;
             if (!author || RelationshipStore.isBlockedOrIgnored(author)) return;
-            const me = AuthenticationStore.getId();
+            const me = AuthenticationStore.getId(), here = message.channel_id === SelectedChannelStore.getChannelId();
+            if (settings.store.feelings && !message.content.startsWith("!")) {
+                // you, from any chat. Friends only when it's this chat
+                const pinged = ((message as any).mentions ?? []).map((u: any) => typeof u === "string" ? u : u?.id).filter((id: string) => id && id !== author);
+                if (pinged.includes(me)) cats?.poke("me", `${nameOf(author) || message.author.username} pinged you`);
+                if (here) for (const id of pinged) if (id !== me) cats?.poke(id);
+            }
+            if (!here) return;
             const whose = author === me ? "me" : author;
             if (whose !== "me") cats?.typing(whose, 0);
             const emote = readEmote(message.content);
             if (emote) {
-                if (isEmote(emote.name) || isDuo(emote.name)) cats?.emote(whose, emote.name, emote.friends.map(id => id === me ? "me" : id), message.id);
-                return;
+                const friends = emote.friends.filter(id => id !== author).map(id => id === me ? "me" : id);
+                return perform(whose, emote.name === "feed" && !friends.length ? "snack" : emote.name, friends, message.id);
             }
             const m = message.content.match(PET);
             if (!m) {
                 const feeling = settings.store.feelings && !message.content.startsWith("!") && FEELINGS.find(([words]) => words.test(message.content));
                 if (feeling) cats?.emote(whose, feeling[1]);
+                if (feeling?.[1] === "laugh") cats?.laughAlong(whose);
                 return;
             }
             for (const [id] of m[1].matchAll(/\d+/g)) cats?.pet(id === me ? "me" : id);

@@ -7,6 +7,7 @@
 
 import { ANIMALS, MARKS, PATTERN_NAMES } from "./animals";
 import { SPRITE } from "./sprite";
+import { BED, bed, HATS, HEADS, picture, SNACKS, snowball, snowPile, splat, WEAR, yarn } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = Object.keys(SHEETS);
@@ -54,20 +55,21 @@ const bright = (c: RGB) => c[0] * .3 + c[1] * .59 + c[2] * .11;
 const solid = (coat: string) => rgb(coat === "black" ? FUR_BLACK : COATS[coat as Coat]);
 
 // the server passes on one short word per cat (12 letters): "orange" is a cat, "dogorange" a dog, and with a pattern it's
-// "x", then letters for the animal, colour, pattern and pattern colour. (Older versions show words they don't know as a white cat.)
+// "x", then letters for the animal, colour, pattern (z = none), pattern colour and, if it wears something, that. (Older versions show words they don't know as a white cat.)
 // So only ever add new ones at the end of those lists
 const COAT_NAMES = Object.keys(COATS);
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
-export function lookOf(animal: string, coat: string, pattern = "none", second = "auto") {
-    const p = PATTERN_NAMES.indexOf(pattern as any);
-    if (p < 0) return (animal === "cat" ? "" : animal) + coat;
-    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + letters(p)[1] + letters(COAT_NAMES.indexOf(second) + 1);
+export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none") {
+    const p = PATTERN_NAMES.indexOf(pattern as any), h = HATS.indexOf(hat);
+    if (p < 0 && h < 0) return (animal === "cat" ? "" : animal) + coat;
+    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1) + (h < 0 ? "" : letters(h)[1]);
 }
-function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; } {
-    if (/^x[a-z]{6}$/.test(look)) {
+function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; } {
+    if (/^x[a-z]{6,7}$/.test(look)) {
         const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
-        if (animal && coat && PATTERN_NAMES[pattern]) return { animal, coat, pattern, second: COAT_NAMES[number(look.slice(5)) - 1] };
+        if (animal && coat && (PATTERN_NAMES[pattern] || pattern === 25))
+            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[number(look.slice(5, 7)) - 1], hat: HATS[look.charCodeAt(7) - 97] };
     }
     const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
     return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1 };
@@ -129,7 +131,6 @@ function paint(look: string): Promise<string> {
 }
 
 // ---------- little pixel art pictures ----------
-const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea" };
 const ICONS = {
     love: [".##...##.", "#rr#.#rr#", "#rprrrrr#", "#rrrrrrr#", ".#rrrrr#.", "..#rrr#..", "...#r#...", "....#...."],
     laugh: ["..#####..", ".#yyyyy#.", "#y#yyy#y#", "##y#y#y##", "#yyyyyyy#", "#y#####y#", ".#y#r#y#.", "..#####.."],
@@ -149,16 +150,6 @@ const ICONS = {
     bonk: ["....#....", ".##.#.##.", ".#y#y#y#.", "..#yyy#..", "##yyyyy##", "..#yyy#..", ".#y#y#y#.", ".##.#.##."],
 };
 export type Icon = keyof typeof ICONS;
-
-function picture(rows: readonly string[], colours = COLOURS) {
-    const el = document.createElement("canvas");
-    el.width = rows[0].length; el.height = rows.length;
-    const g = el.getContext("2d")!;
-    rows.forEach((row, y) => [...row].forEach((c, x) => {
-        if (colours[c]) { g.fillStyle = colours[c]; g.fillRect(x, y, 1, 1); }
-    }));
-    return el;
-}
 
 const KEYBOARD = [
     ".##############################.", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwkwwkwwkwwkwwkwwkwwkwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
@@ -202,7 +193,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; }   // x, y: from the middle
+interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; }   // x, y: from the middle. shot: throws a snowball there
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -275,6 +266,23 @@ const DUOS = {
         if (i < 44) return { sprite: ["alert", 0], x, icon: THROWS[mine] };
         return happyOrSad(i - 44, me, x);
     },
+    // the one who started it against everyone else. The losers end up under a pile of snow
+    snowball(i, me) {
+        if (i >= 128) return;
+        const s = me.first ? -me.dir : me.dir, row = me.first ? 0 : Math.ceil((me.index - 1) / 2) * (me.index % 2 ? 26 : -26);
+        const at = { x: s * 75, y: row }, them = { x: -s * 75, y: 0 }, aim = s < 0 ? "scratchWallE" : "scratchWallW";
+        if (i < 10) return { sprite: [s < 0 ? "W" : "E", i], x: me.place * 30 + (at.x - me.place * 30) * i / 10, y: row * i / 10 };
+        const round = Math.floor((i - 10) / 14), t = (i - 10) % 14;
+        if (round < 5) {
+            const mine = me.first ? 3 : 8, ouch = me.first ? 0 : 9, hit = (me.luck >> round + (me.first ? 5 : 0)) % 2 === 1;   // where the other one's ball lands
+            if (t === mine) return { sprite: [aim, 0], ...at, shot: them };
+            if (t >= ouch && t < ouch + 4 && (round > 0 || !me.first)) return hit ? { sprite: ["tired", 0], ...at, icon: "shock" } : { sprite: ["alert", 0], ...at, hop: Math.sin((t - ouch + 1) / 5 * Math.PI) * 22 };
+            return { sprite: t < mine && t > mine - 4 ? ["scratchSelf", t] : t > mine && t < mine + 3 ? [aim, 1] : ["idle", 0], ...at };
+        }
+        if (me.win) return { sprite: i < 90 ? [aim, i >> 2] : ["alert", 0], ...at, shot: i === 88 ? { ...them, big: true } : undefined, hop: i < 96 ? 0 : bounce(i, 10), icon: i < 96 ? undefined : i < 112 ? "sparkle" : "laugh" };
+        if (i < 94) return { sprite: ["alert", 0], ...at, icon: i < 86 ? undefined : "shock" };
+        return i < 114 ? { sprite: ["tired", 0], ...at, buried: true } : { sprite: ["scratchSelf", i], x: at.x + (i % 2 ? 2 : -2), y: at.y, icon: "laugh" };
+    },
     // ---------- for three ----------
     // two at the bottom, the one who started it jumps on top, and then it all falls over
     pyramid(i, me) {
@@ -297,13 +305,13 @@ const DUOS = {
         return { sprite: [way, i >> 1], x: me.place * 34 * (1 - join) + x * join, y: y * join, hop: i % 8 < 4 ? bounce(i, 7, 4) : 0, icon: me.first ? "music" : undefined };
     },
 } satisfies Record<string, Scene>;
-const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga"];   // the others are for two (or three)
+const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga", "snowball"];   // the others are for two (or three)
 export const TRIOS: DuoName[] = ["pyramid", "conga"];
 export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
     hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
-    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies",
+    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused",
     pyramid: "jump", conga: "dance",
 };
 
@@ -323,6 +331,12 @@ const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
+.vc-cat-body, .vc-cat-wear { transform-origin: 16px 28px; }
+.vc-cat-wear { position: absolute; inset: 0; }
+.vc-cat .vc-cat-pile { left: 1px; top: 18px; }
+#vc-cats > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+.vc-cat-flykey { width: 4px; height: 4px; box-sizing: border-box; position: absolute; left: 14px; top: 22px; background: #dfe3ea; border: 1px solid #000; animation: vc-cat-flykey .8s linear forwards; }
+@keyframes vc-cat-flykey { 40% { transform: translate(calc(var(--dx) * .5), var(--up)) rotate(200deg); opacity: 1; } to { transform: translate(var(--dx), 26px) rotate(480deg); opacity: 0; } }
 .vc-cat-keyboard { position: absolute; inset: 0; transform-origin: 16px 26px; }
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
 .vc-cat-cloud { left: -11px; top: -5px; }
@@ -338,6 +352,7 @@ const CSS = `
 #oneko { display: none !important; }
 `;   // (#oneko is the normal plugin's cat: hidden so you don't have two)
 
+const BEDTIME = 45_000;
 const SPEED = 10, FRAME = 100, CLOSE = 48;   // the same as oneko: 10 pixels, 10 times a second
 const SPRITES: Record<string, [number, number][]> = {
     idle: [[3, 3]], alert: [[7, 3]], tired: [[3, 2]], sleeping: [[2, 0], [2, 1]],
@@ -382,13 +397,30 @@ class Cat {
     private out = 0;             // how far it has pulled the keyboard out, see PULL
     private keys = 0;            // how often it hit the keyboard
     private lastKey = 0;
+    private rageUntil = 0;
+    private raging = false;
+    private wear = document.createElement("div");
+    private pieces = new Map<string, HTMLCanvasElement>();
+    private hat?: string;
+    private cell = "3,3";
+    inCall = false;              // wears headphones
+    talking = false;
+    private snacks = 0;          // more than 2 and it gets chonky
+    private digest = 0;          // when the next one is gone
+    private pile?: HTMLCanvasElement;
+    since = Date.now();          // when its owner last did something
+    bedAt?: { x: number; y: number; };   // nap time: its spot in the bed
+    slot = -1;
+    private napFrame = 0;
+    toss?: (x: number, y: number, toX: number, toY: number, big?: boolean) => void;
 
     constructor(x: number, y: number) {
         this.x = this.tx = x; this.y = this.ty = y;
         this.el.className = "vc-cat";
         this.body.className = "vc-cat-body";
         this.tag.className = "vc-cat-name";
-        this.el.append(this.body, this.tag);
+        this.wear.className = "vc-cat-wear";
+        this.el.append(this.body, this.wear, this.tag);
         this.sprite("idle", 0);
         this.move();
     }
@@ -396,9 +428,10 @@ class Cat {
     look(look: string, name: string) {
         if (look !== this.look_) {   // (only when it changes, or the rainbow starts over every time)
             this.look_ = look;
-            const { animal, coat, pattern } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
+            const { animal, coat, pattern, hat } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
             const colour = COATS[coat as Coat] ?? COATS.white, rainbow = colour === "rainbow";
             this.animal = animal;
+            this.hat = hat;
             this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
             const paws = pattern >= 0 && coloursOf(look).paws;
             if (paws) this.fur = `rgb(${paws.join()})`;
@@ -423,14 +456,55 @@ class Cat {
         else if (Date.now() < this.noteUntil) return;
         const text = note ?? this.name;
         if (this.tag.textContent !== text) this.tag.textContent = text;
-        this.tag.style.display = text ? "" : "none";
+        this.tag.style.display = text && (note || this.noteUntil || !this.napping) ? "" : "none";   // (names would cover each other in the bed)
     }
 
     private move() { this.el.style.transform = `translate(${Math.round(this.x - 16)}px, ${Math.round(this.y - 16)}px)`; }
 
     private sprite(name: string, frame: number) {
         const [x, y] = SPRITES[name][frame % SPRITES[name].length];
+        this.cell = `${x},${y}`;
         this.body.style.backgroundPosition = this.body.style.maskPosition = `${-x * 32}px ${-y * 32}px`;
+    }
+
+    get napping() { return !!this.bedAt && this.napFrame > 0; }
+    note(text: string) { this.label(text); }
+
+    /** how wide it is */
+    private get width() { return 1 + Math.min(5, Math.max(0, this.snacks - 2)) * .13; }
+
+    /** this many pixels off the ground */
+    private lift(up: number) {
+        const { width } = this;
+        this.body.style.transform = this.wear.style.transform = `${up ? `translateY(${-Math.round(up)}px)` : ""}${width > 1 ? ` scale(${width}, ${1 + (width - 1) * .25})` : ""}`;
+    }
+
+    eat() {
+        this.snacks = Math.min(8, this.snacks + 1);
+        this.digest = Date.now() + 60_000;
+        this.lift(0);
+    }
+
+    /** puts what it's wearing in the right place for the picture it has now */
+    dress() {
+        if (this.snacks && Date.now() >= this.digest) { this.snacks--; this.digest = Date.now() + 60_000; this.lift(0); }
+        const h = HEADS[this.cell];
+        const on = new Set([this.hat, this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${x} ${h.view}`));
+        for (const [key, el] of this.pieces) if (!on.has(key)) el.style.display = "none";
+        for (const key of on) {
+            const [name, view] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && h[piece.on];
+            let el = this.pieces.get(key as string);
+            if (!piece || !spot) { if (el) el.style.display = "none"; continue; }
+            if (!el) {
+                this.pieces.set(key as string, el = picture(piece.art));
+                this.wear.append(el);
+            }
+            const left = spot[0] - piece.at[0];
+            el.style.display = "";
+            el.style.top = `${spot[1] - piece.at[1]}px`;
+            el.style.left = `${h.mirrored ? 32 - left - piece.art[0].length : left}px`;
+            el.style.transform = h.mirrored ? "scaleX(-1)" : "";
+        }
     }
 
     private idle() {
@@ -454,6 +528,8 @@ class Cat {
 
     get busy() { return this.asleep || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     get running() { return this.route.length > 0; }
+    get playing() { return !!this.scene; }
+    get free() { return !this.busy && !this.bedAt && !this.out; }
 
     private say(icon?: Icon) {
         this.icon = icon;
@@ -493,7 +569,14 @@ class Cat {
         this.x = Math.min(Math.max(16, scene!.x + p.x), innerWidth - 16);
         this.y = Math.min(Math.max(16, scene!.y + (p.y ?? 0)), innerHeight - 16);
         this.move();
-        this.body.style.transform = p.hop ? `translateY(${-Math.round(p.hop)}px)` : "";
+        this.lift(p.hop ?? 0);
+        if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
+        if (!p.buried) { this.pile?.remove(); this.pile = undefined; }
+        else if (!this.pile) {
+            this.pile = snowPile();
+            this.pile.className = "vc-cat-pile";
+            this.el.append(this.pile);
+        }
         if (p.icon !== this.icon) this.say(p.icon);
         if (p.hearts) this.hearts(p.hearts);
         if (p.cloud && i % 3 === 0 || !p.cloud) this.cloud?.remove();
@@ -533,7 +616,38 @@ class Cat {
     place(x: number, y: number) { this.x = x; this.y = y; this.move(); }
 
     /** for this many ms. 0 = stopped */
-    typing(ms: number) { this.typingUntil = ms ? Date.now() + ms : 0; }
+    typing(ms: number) {
+        this.since = Date.now();
+        this.typingUntil = ms ? Date.now() + ms : 0;
+        if (!ms) this.rageUntil = 0;
+    }
+
+    /** typing really fast or in all caps: it smashes the keyboard for this many ms */
+    rage(ms: number) {
+        this.rageUntil = Date.now() + ms;
+        if (this.typingUntil < this.rageUntil) this.typing(ms);
+    }
+
+    private smash() {
+        if (Date.now() >= this.rageUntil) {
+            if (this.raging) { this.raging = false; this.say(); this.lift(0); this.keyboard!.style.transform = ""; }
+            return;
+        }
+        if (!this.raging) { this.raging = true; this.say("angry"); }
+        this.key();
+        this.lift(this.frames % 2 ? 5 : 0);
+        this.keyboard!.style.transform = `translate(${this.frames % 2 ? 1 : -1}px, ${this.frames % 2 ? 0 : 2}px) rotate(${this.frames % 2 ? 3 : -3}deg)`;
+        if (this.frames % 2) return;
+        // one key flies off and leaves a hole
+        const g = (this.keyboard!.firstChild as HTMLCanvasElement | null)?.getContext("2d");
+        if (g) { g.fillStyle = "#1d1f24"; g.fillRect(2 + 3 * Math.floor(Math.random() * 9), 2 + 2 * Math.floor(Math.random() * 3), 3, 1); }
+        const key = document.createElement("div");
+        key.className = "vc-cat-flykey";
+        key.style.setProperty("--dx", `${Math.random() * 90 - 45}px`);
+        key.style.setProperty("--up", `${-20 - Math.random() * 26}px`);
+        key.addEventListener("animationend", () => key.remove());
+        this.el.append(key);
+    }
 
     /** hit a key now (friends' cats do that by themselves: we only know that they're typing) */
     key() {
@@ -548,6 +662,11 @@ class Cat {
     }
 
     private dropKeyboard() {
+        if (this.raging) {
+            this.raging = false;
+            this.lift(0);
+            if (!this.emoting && !this.scene) this.say();
+        }
         this.keyboard?.remove();
         this.keyboard = undefined;
     }
@@ -581,18 +700,23 @@ class Cat {
         this.keyboard.style.zIndex = behind ? "-1" : "";
         this.keyboard.querySelectorAll<HTMLCanvasElement>(".vc-cat-paw").forEach(paw => { paw.style.display = ready ? "" : "none"; });
         this.paws();
+        if (ready) this.smash();
+        else if (this.raging) { this.raging = false; this.say(); this.lift(0); }
     }
 
     private endEmote() {
         this.emoting = null;
         this.scene = undefined;
         this.cloud?.remove();
+        this.pile?.remove();
+        this.pile = undefined;
         this.el.style.zIndex = "";
-        this.body.style.transform = "";
+        this.lift(0);
         this.say();
     }
 
     private run(dx: number, dy: number, far: number, speed: number) {
+        if (this.width > 1) speed *= .75;   // too many snacks
         const way = (dy / far > 0.5 ? "N" : dy / far < -0.5 ? "S" : "") + (dx / far > 0.5 ? "W" : dx / far < -0.5 ? "E" : "");
         this.sprite(way, this.frames);
         this.x = Math.min(Math.max(16, this.x - dx / far * speed), innerWidth - 16);
@@ -600,8 +724,22 @@ class Cat {
         this.move();
     }
 
+    /** in the bed, or on the way there */
+    private nap() {
+        const { x, y } = this.bedAt!, dx = this.x - x, dy = this.y - y, far = Math.hypot(dx, dy);
+        this.doing = null;
+        this.doingFrame = 0;
+        if (far > 12) { this.napFrame = 0; return this.run(dx, dy, far, SPEED); }
+        if (far) this.place(x, y);
+        this.idleTime++;
+        if (this.napFrame++ < 8) this.sprite("tired", 0);
+        else this.sprite("sleeping", Math.floor(this.napFrame / 4));
+        if (this.napFrame === 1) this.label();
+    }
+
     step() {
         this.frames++;
+        if (!this.bedAt && this.napFrame) { this.napFrame = 0; this.label(); }
         const typing = !this.busy && Date.now() < this.typingUntil;
         if (this.out && (this.busy || this.asleep)) { this.out = 0; this.dropKeyboard(); }   // no time to put it away
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
@@ -610,6 +748,7 @@ class Cat {
             this.route = [];
             this.prey = undefined;
             this.waiting = 0;
+            if (this.bedAt) return this.nap();
             this.doing = "sleeping";
             this.idleTime = 8;
             if (this.doingFrame < 8) this.sprite("tired", 0);
@@ -632,7 +771,7 @@ class Cat {
             else {
                 this.sprite(...e.frames[Math.floor(i / 2) % e.frames.length]);
                 // up and down again, 6 steps per hop
-                this.body.style.transform = e.hop ? `translateY(${-Math.round(Math.sin(i % 6 / 6 * Math.PI) * e.hop)}px)` : "";
+                this.lift(e.hop ? Math.sin(i % 6 / 6 * Math.PI) * e.hop : 0);
                 return;
             }
         }
@@ -661,6 +800,7 @@ class Cat {
             if (!this.mine && this.out === PULL.length && Math.random() < .75) this.key();
             return this.type(typing);
         }
+        if (this.bedAt) return this.nap();
         const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
         if (far < CLOSE) return this.idle();
         this.doing = null;
@@ -741,6 +881,11 @@ export class Cats {
     private cuddled = new Map<string, number>();
     private met = new Map<string, number>();   // when a pair last bumped into each other. Infinity = they're still touching
     private parties: { cats: Cat[]; steps: number; go: () => void; }[] = [];   // on their way to do an emote together
+    private toys: { el: HTMLElement; i: number; at: (i: number) => { x: number; y: number; turn?: number; } | undefined; }[] = [];
+    private beds: HTMLCanvasElement[] = [];
+    private corner = "";
+    private laughed = 0;
+    myId = "";         // your real ID, so everyone gets the same winner
     touching = true;   // do something when two of them touch
     private rub = { id: "", far: 0, at: 0, x: 0, y: 0 };
     onPet?: (id: string) => void;   // you petted this friend's cat
@@ -768,12 +913,165 @@ export class Cats {
         this.cuddled.clear();
         this.met.clear();
         this.parties = [];
+        this.toys = [];
+        this.beds = [];
     }
+
+    /** "bottom-right" (or another corner), or "" for no bed */
+    setBed(corner: string) {
+        this.corner = corner;
+        this.beds.forEach(b => b.remove());
+        this.beds = [];
+        if (!corner || !this.root) return;
+        this.beds = [bed(false), bed(true)];
+        this.beds[0].style.zIndex = "-1";
+        this.beds[1].style.zIndex = "1";
+        this.root.append(...this.beds);
+        this.bedtime();
+    }
+
+    // whoever's owner does nothing for a while (or minimized Discord) goes to bed
+    private bedtime() {
+        const now = Date.now(), list = [...this.cats.values()];
+        const x = this.corner.endsWith("left") ? 8 : innerWidth - BED[0] - 8, y = this.corner.startsWith("top") ? 40 : innerHeight - BED[1] - 8;
+        for (const b of this.beds) b.style.transform = `translate(${x}px, ${y}px)`;
+        for (const c of list) {
+            const sleepy = this.corner && (c.asleep || now - c.since > BEDTIME);
+            if (!sleepy) { c.bedAt = undefined; c.slot = -1; continue; }
+            if (c.slot < 0) for (c.slot = 0; list.some(o => o !== c && o.slot === c.slot);) c.slot++;
+            c.bedAt = { x: x + BED[0] / 2 + [0, -24, 24, -12, 12][c.slot % 5], y: y + (c.slot % 5 > 2 ? 4 : 8) };
+        }
+    }
+
+    private play(el: HTMLElement, at: (i: number) => { x: number; y: number; turn?: number; } | undefined) {
+        el.style.display = "none";
+        this.root?.append(el);
+        this.toys.push({ el, i: 0, at });
+    }
+
+    private moveToys() {
+        this.toys = this.toys.filter(t => {
+            const p = t.at(t.i++);
+            if (!p) { t.el.remove(); return false; }
+            const { width = 12, height = 12 } = t.el as HTMLCanvasElement;
+            t.el.style.display = "";
+            t.el.style.transform = `translate(${Math.round(p.x - width / 2)}px, ${Math.round(p.y - height / 2)}px) rotate(${p.turn ?? 0}deg)`;
+            return true;
+        });
+    }
+
+    private toss(x: number, y: number, toX: number, toY: number, big?: boolean) {
+        this.play(snowball(big), i => i >= 6 ? undefined : { x: x + (toX - x) * i / 6, y: y + (toY - y) * i / 6 - Math.sin(i / 6 * Math.PI) * (big ? 45 : 24), turn: i * 50 });
+        this.play(splat(), i => i >= 9 ? undefined : { x: i < 6 ? -50 : toX, y: toY });
+    }
+
+    /** a ball of yarn. Everyone runs after it, and a dog brings it back */
+    throwToy(id: string, seed: string) {
+        const thrower = this.cats.get(id);
+        if (!thrower || thrower.asleep) return;
+        thrower.since = Date.now();
+        const luck = (text: string) => {   // 0 to 1, the same for everyone
+            let h = 7;
+            for (const c of `${seed} ${text}`) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
+            h = Math.imul(h ^ h >>> 15, 0x85ebca6b);
+            h = Math.imul(h ^ h >>> 13, 0xc2b2ae35);
+            return ((h ^ h >>> 16) >>> 0) / 2 ** 32;
+        };
+        const going = new Set(this.parties.flatMap(p => p.cats));
+        const far = (c: Cat, p: { x: number; y: number; }) => Math.hypot(c.x - p.x, c.y - p.y);
+        // two places to throw it, and it's the one that's further away
+        const ball = [1, 2].map(n => ({ x: (.12 + .76 * luck(`x${n}`)) * innerWidth, y: (.2 + .6 * luck(`y${n}`)) * innerHeight })).sort((a, b) => far(thrower, b) - far(thrower, a))[0];
+        const score = new Map([...this.cats].map(([i, c]) => [c, luck(i === "me" ? this.myId : i)]));
+        let players = [...this.cats.values()].filter(c => c !== thrower && !c.asleep && !going.has(c)).sort((a, b) => score.get(b)! - score.get(a)!);
+        const alone = !players.length;
+        if (alone) players = [thrower];
+        this.parties = this.parties.filter(p => !p.cats.includes(thrower));
+        const all = new Set([thrower, ...players]);
+        const ids = [...this.cats].filter(([, c]) => all.has(c)).map(([i]) => i);
+        for (const a of ids) for (const b of ids) if (a < b) this.met.set(`${a} ${b}`, Date.now() + 8000);
+
+        const [winner] = players, from = { x: thrower.x, y: thrower.y }, got = Math.max(16, Math.ceil(6 + far(winner, ball) / 22));
+        const fetch = winner.animal === "dog" && !alone, home = { x: from.x + (ball.x > from.x ? 28 : -28), y: from.y };
+        const back = fetch ? Math.ceil(Math.hypot(home.x - ball.x, home.y - ball.y) / 16) : 0, end = got + 8 + back + 22;
+        const way = (dx: number, dy: number) => { const d = Math.hypot(dx, dy) || 1; return (dy / d < -0.5 ? "N" : dy / d > 0.5 ? "S" : "") + (dx / d < -0.5 ? "W" : dx / d > 0.5 ? "E" : "") || "E"; };
+        const runs = (a: { x: number; y: number; }, b: { x: number; y: number; }, i: number, steps: number): Pose => ({ sprite: [way(b.x - a.x, b.y - a.y), i], x: a.x + (b.x - a.x) * i / steps, y: a.y + (b.y - a.y) * i / steps });
+
+        players.forEach((c, n) => {
+            const start = { x: c.x, y: c.y }, won = n === 0;
+            const spot = won ? ball : { x: ball.x + (n % 2 ? 1 : -1) * (34 + 12 * n), y: ball.y + (n % 3 - 1) * 14 };
+            const there = won ? got : Math.max(got + 2 + 2 * n, Math.ceil(6 + far(c, spot) / 30));
+            c.act(0, 0, i => {
+                if (i < 6) return { sprite: ["alert", 0], ...start, icon: "shock" };
+                if (i < there) return runs(start, spot, i - 6, there - 6);
+                if (!won) return i >= there + 18 ? undefined : { sprite: ["tired", 0], ...spot, icon: fetch ? "confused" : "cry" };
+                if (i < got + 8) return { sprite: ["alert", 0], ...ball, hop: bounce(i, 9), icon: "sparkle" };
+                if (!fetch) return i >= end ? undefined : { sprite: [i % 8 < 4 ? "scratchWallE" : "alert", i >> 1], ...ball, hop: bounce(i, 4), icon: "love", hearts: i === got + 12 ? 2 : 0 };
+                if (i < got + 8 + back) return runs(ball, home, i - got - 8, back);
+                return i >= end ? undefined : { sprite: ["alert", 0], ...home, hop: bounce(i, 6), icon: "love" };
+            });
+        });
+        if (!alone) thrower.act(0, 0, i => i >= end ? undefined
+            : { sprite: i < 4 ? [ball.x > from.x ? "scratchWallE" : "scratchWallW", 0] : i < 12 ? ["alert", 0] : ["idle", 0], ...from, hearts: fetch && i === got + 10 + back ? 4 : 0 });
+        this.play(yarn(Math.floor(luck("colour") * 5)), i => {
+            if (i < 10) return { x: from.x + (ball.x - from.x) * i / 10, y: from.y + (ball.y - from.y) * i / 10 - Math.sin(i / 10 * Math.PI) * 90, turn: i * 70 };
+            if (i < got) return { x: ball.x, y: ball.y + 8 - (i < 16 ? Math.sin((i - 10) / 6 * Math.PI) * 16 : 0) };
+            if (i >= end || !winner.playing || !winner.el.isConnected) return;
+            if (fetch) return { x: winner.x + (i < got + 8 || home.x > ball.x ? 13 : -13), y: winner.y + (i < got + 8 + back ? 2 : 9), turn: i * 20 };
+            return { x: ball.x + 18 + Math.sin(i * .8) * 6, y: ball.y + 8, turn: Math.sin(i * .8) * 90 };
+        });
+    }
+
+    /** a snack for each of them, whatever their animal likes */
+    feed(ids: string[], note?: string) {
+        for (const id of new Set(ids)) {
+            const cat = this.cats.get(id);
+            if (!cat || cat.asleep) continue;
+            const { x, y } = cat, side = x > innerWidth - 50 ? -1 : 1, el = picture(SNACKS[cat.animal] ?? SNACKS.cat);
+            this.parties = this.parties.filter(p => !p.cats.includes(cat));
+            cat.act(x, y, i => {
+                if (i === 34) cat.eat();
+                if (i < 10) return { sprite: ["alert", 0], x: 0, icon: "shock" };
+                if (i < 34) return { sprite: [i % 4 < 2 ? "tired" : "idle", 0], x: side * 3, hop: i % 4 < 2 ? 0 : 2 };
+                return i >= 52 ? undefined : { sprite: ["tired", 0], x: 0, hop: bounce(i, 5), icon: "love", hearts: i === 35 ? 4 : 0 };
+            });
+            this.play(el, i => {
+                if (i >= 34 || !cat.playing || !cat.el.isConnected) return;
+                // three bites, from the side where the animal is
+                if (i === 16 || i === 22 || i === 28) el.getContext("2d")?.clearRect(side > 0 ? 0 : 13 - (i - 10) / 6 * 4, 0, (i - 10) / 6 * 4, 7);
+                return { x: x + side * 21, y: y + 9 - Math.max(0, 8 - i) * 9 };
+            });
+            if (note) cat.note(note);
+        }
+    }
+
+    /** someone wrote "lol": the others laugh along, but not all the time */
+    laughAlong(writer: string) {
+        if (Date.now() - this.laughed < 20_000) return;
+        this.laughed = Date.now();
+        for (const [id, cat] of this.cats) if (id !== writer) setTimeout(() => { if (cat.free) cat.emote("laugh"); }, 400 + Math.random() * 700);
+    }
+
+    /** pinged. Doesn't interrupt anything */
+    poke(id: string, note?: string) {
+        const cat = this.cats.get(id);
+        if (cat?.free || cat?.napping && !cat.asleep) cat.emote("jump");
+        if (note) cat?.note(note);
+    }
+
+    voice(id: string, inCall: boolean) {
+        const cat = this.cats.get(id);
+        if (!cat) return;
+        cat.inCall = inCall;
+        if (!inCall) cat.talking = false;
+    }
+    talk(id: string, on: boolean) { const cat = this.cats.get(id); if (cat) cat.talking = on && cat.inCall; }
+    rage(id: string, ms: number) { this.cats.get(id)?.rage(ms); }
+    get here() { return [...this.cats.keys()]; }
 
     private onMouse = (e: MouseEvent) => {
         this.mouse = { x: Math.min(1, Math.max(0, e.clientX / innerWidth)), y: Math.min(1, Math.max(0, e.clientY / innerHeight)) };
         const mine = this.cats.get("me");
-        if (mine) { mine.tx = e.clientX; mine.ty = e.clientY; }
+        if (mine) { mine.tx = e.clientX; mine.ty = e.clientY; mine.since = Date.now(); }
         this.petting(e.clientX, e.clientY);
     };
 
@@ -803,6 +1101,7 @@ export class Cats {
 
     private add(id: string, x: number, y: number) {
         const cat = new Cat(x, y);
+        cat.toss = (...shot) => this.toss(...shot);
         this.cats.set(id, cat);
         this.root?.append(cat.el);
         return cat;
@@ -821,6 +1120,7 @@ export class Cats {
         for (const f of friends) {
             const tx = f.x * innerWidth, ty = f.y * innerHeight;
             const cat = this.cats.get(f.id) ?? this.add(f.id, f.x < 0.5 ? 16 : innerWidth - 16, Math.min(Math.max(16, ty), innerHeight - 16));
+            if (Math.hypot(cat.tx - tx, cat.ty - ty) > 1) cat.since = Date.now();
             cat.tx = tx; cat.ty = ty;
             cat.asleep = f.asleep;
             cat.look(f.coat, f.name);
@@ -838,6 +1138,7 @@ export class Cats {
     emote(id: string, name: EmoteName | DuoName, friends: string[] = [], seed = "") {
         const first = this.cats.get(id);
         if (!first || first.asleep) return;
+        first.since = Date.now();
         const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, name in EMOTES || ANY_NUMBER.includes(name) ? 8 : name === "pyramid" ? 3 : 2);
         const all = ids.map(x => this.cats.get(x)!);
         if (all.length < 2) return first.emote(name in ALONE ? ALONE[name as DuoName] : name as EmoteName);
@@ -854,7 +1155,7 @@ export class Cats {
         all.sort((a, b) => a.x - b.x);
         const order = ids.map(x => this.cats.get(x)!);
         if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
-        const roomX = name === "conga" ? 130 : 0, roomY = name === "conga" ? 85 : 60;
+        const roomX = name === "conga" ? 130 : name === "snowball" ? 95 : 0, roomY = name === "conga" ? 85 : 60;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
         const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), innerWidth), y = middle(all.map(c => c.y), roomY, innerHeight);
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
@@ -895,7 +1196,9 @@ export class Cats {
 
     private step = () => {
         this.gather();
-        for (const cat of this.cats.values()) cat.step();
+        this.bedtime();
+        for (const cat of this.cats.values()) { cat.step(); cat.dress(); }
+        this.moveToys();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
         // (whoever is about to do an emote together is left alone)
         const going = new Set(this.parties.flatMap(p => p.cats));
@@ -903,8 +1206,9 @@ export class Cats {
         for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
             const [a, ca] = list[i], [b, cb] = list[j];
             if (this.touching && this.bump([a, b].sort().join(" "), ca, cb)) continue;
-            if (ca.busy || cb.busy) continue;
-            if (ca.idleTime < 15 || cb.idleTime < 15 || Math.hypot(ca.x - cb.x, ca.y - cb.y) > 60) continue;
+            const cosy = ca.napping && cb.napping;
+            if (!cosy && (ca.busy || cb.busy || ca.idleTime < 15 || cb.idleTime < 15)) continue;
+            if (Math.hypot(ca.x - cb.x, ca.y - cb.y) > 60) continue;
             const key = `${a} ${b}`, now = Date.now();
             if (now - (this.cuddled.get(key) ?? 0) < 20_000) continue;
             this.cuddled.set(key, now);
@@ -914,6 +1218,7 @@ export class Cats {
 
     // once when they touch, not again until they've been apart, and at most every 8 seconds
     private bump(key: string, a: Cat, b: Cat) {
+        if (a.bedAt || b.bedAt) return false;   // let them sleep
         const far = Math.hypot(a.x - b.x, a.y - b.y), last = this.met.get(key), now = Date.now();
         // a dog doesn't wait for that: it goes after any cat nearby, at most every 45 seconds
         if ((a.animal === "dog" && b.animal === "cat") || (a.animal === "cat" && b.animal === "dog")) {
