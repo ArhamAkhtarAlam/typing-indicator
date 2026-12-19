@@ -42,6 +42,7 @@ const ACT_ME = /^\s*!bongo(?:pet|pat|gift)\s+me\b/i;
 const SAY = /^\s*!bongosay(?:\s+([\s\S]+?))?\s*$/i;
 const FIX = /^\s*!bongofix\s*$/i;
 const LINK = /^\s*!bongochat\s*$/i;
+const INVITE = "🥁 **Bongo Cat lobby chat is linked to this group!**";   // posted when the first one links a group chat
 const CHESTS: Record<string, "item" | "emote"> = { item: "item", items: "item", hat: "item", cosmetic: "item", normal: "item", emote: "emote", emotes: "emote" };
 
 const TOGETHER = 700;      // ms between updates while a friend is here
@@ -143,6 +144,7 @@ let sent = false;          // the server knows about us
 let saidClaimed = false;
 let bonks = 0;             // since Discord opened
 let now: { taps?: number; live: boolean; lobby?: string; tag?: string; version?: number; chat?: { n: number; text: string; }[]; } = { live: false };
+const invited = new Set<string>();   // group chats where someone already posted the invite
 let chatSeen = 0;          // the last lobby message we handled
 const tags = new Map<string, string>();    // friend -> who they are in our lobby (only matches if we're in the same one)
 const known = new Map<string, { at: number; taps: number | null; }>();   // lifetime taps we looked up
@@ -367,8 +369,14 @@ export default definePlugin({
             const on = settings.store.chatChannel !== channelId;
             settings.store.chatChannel = on ? channelId : "";
             if (!on) return say("Unlinked. Your Bongo Cat messages stay in the game now.");
-            return say("Linked! What **you** say in Bongo Cat's lobby chat is now also posted here, as you. Send `!bongochat` again to stop."
+            const done = say("Linked! What **you** say in Bongo Cat's lobby chat is now also posted here, as you. Send `!bongochat` again to stop."
                 + (now.live && (now.version ?? 0) < 4 ? "\n" + PROBLEMS["old-mod"] : now.live ? "" : "\n" + PROBLEMS["no-game"]));
+            // in a group, tell the others once. Everyone picks for themselves: nobody's messages are posted unless they link it too
+            if (!ChannelStore.getChannel(channelId)?.isGroupDM?.() || invited.has(channelId)) return done;
+            invited.add(channelId);
+            msg.content = `${INVITE}\nIn the lobby too? Send \`!bongochat\` here and what you say in the game shows up here as well (needs the BongoCord plugin).`;
+            (msg as any).messageFx ??= { text: "", setText() { } };   // so AutoMeow, SillySpeak and RandomUwU leave it alone
+            return;
         }
         const speech = msg.content.match(SAY);
         if (speech) {
@@ -403,6 +411,7 @@ export default definePlugin({
         CONNECTION_OPEN: refresh,
 
         MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
+            if (!optimistic && message?.content?.startsWith(INVITE)) invited.add(message.channel_id);
             if (optimistic || !message?.content || message.channel_id !== SelectedChannelStore.getChannelId()) return;
             const m = message.content.match(ACT);
             const who = m?.[2] ?? (ACT_ME.test(message.content) ? message.author?.id : undefined);

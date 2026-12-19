@@ -247,7 +247,7 @@ $env:PLUGINS="multiOneko"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam
 | `!bongogift @friend` | opens their chest for them **in the game**. Costs you taps, the same price as the button in the game |
 | `!bongogift @friend item` or `emote` | picks which of their two chests. Without it, it's whichever is ready, item chest first |
 | `!bongopet me`, `!bongogift me` | pats your own cat, or opens your own chest for the normal price. No lobby needed |
-| `!bongochat` | links this Discord chat: what you say in the lobby chat in the game is also posted here, as you. Send it again to stop |
+| `!bongochat` | links this Discord chat: what you say in the lobby chat in the game is also posted here, as you. Send it again to stop. In a group chat it also posts one message telling the others how to join, and everyone who sends it gets their own lobby messages posted |
 | `!bongofix` | closes Bongo Cat, puts the mod in and opens it again |
 | `!bongosay hi` | sends "hi" here, and your cat says it in the game |
 
