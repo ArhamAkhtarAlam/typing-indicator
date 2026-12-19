@@ -219,6 +219,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 9 colours. Friends see your pick too.
 - **Touching:** they do something when they bump into each other. Dogs chase any cat that comes near, cats chase mice, foxes chase bunnies, and bears hug everyone.
 - **Emotes:** `!emote dance` in chat, and everyone with the plugin who has the chat open sees it. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `scratch`, `bonk` and `zoomies`.
+- **Emotes together:** `!emote dance @friend` makes your animals run to each other and do it at the same time. You can ping more friends. `hug`, `highfive` and `chase` only work with a friend.
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
 - **Settings:** your animal and its colour, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.

@@ -86,6 +86,15 @@ export const EMOTES = {
 } satisfies Record<string, Emote>;
 export type EmoteName = keyof typeof EMOTES;
 
+// only with a friend: the one on the left faces right, and the other way around. gap: how close they stand
+const DUOS = {
+    hug: { gap: 25, left: { icon: "love", frames: [["scratchWallE", 0]], steps: 36, hearts: 6 }, right: { frames: [["scratchWallW", 0]], steps: 36, hearts: 6 } },
+    highfive: { gap: 30, left: { icon: "sparkle", frames: [["scratchWallE", 0], ["scratchWallE", 1]], hop: 7, steps: 18 }, right: { icon: "sparkle", frames: [["scratchWallW", 0], ["scratchWallW", 1]], hop: 7, steps: 18 } },
+} satisfies Record<string, { gap: number; left: Emote; right: Emote; }>;
+export type DuoName = keyof typeof DUOS | "chase";
+export const DUO_NAMES: DuoName[] = ["hug", "highfive", "chase"];
+const ALONE: Record<DuoName, EmoteName> = { hug: "love", highfive: "jump", chase: "zoomies" };   // when the friend isn't here
+
 const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
@@ -129,8 +138,8 @@ class Cat {
     private emoting: Emote | null = null;
     private emoteStep = 0;
     private bubble?: HTMLCanvasElement;
-    private route: { x: number; y: number; }[] = [];   // running somewhere else than the mouse for a moment
-    private patience = 0;        // steps left to get there
+    private route: { x: number; y: number; patience: number; }[] = [];   // running somewhere else than the mouse for a moment
+    waiting = 0;                 // for the others, before an emote together
     private prey?: Cat;          // chasing this one...
     private hunt = 0;            // ...for this many more steps
     private caught?: () => void; // what happens after the chase
@@ -193,7 +202,7 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0 || !!this.prey; }
+    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     get running() { return this.route.length > 0; }
 
     private say(icon?: Icon) {
@@ -207,22 +216,33 @@ class Cat {
 
     emote(name: EmoteName) {
         if (this.asleep) return;
-        this.held = 0;
+        this.play(EMOTES[name]);
+        if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * innerWidth, this.y + (Math.random() - .5) * 300);
+    }
+
+    /** drop whatever it's doing */
+    reset() {
+        if (this.emoting) this.endEmote();
+        this.held = this.waiting = 0;
+        this.route = [];
+        this.prey = undefined;
+    }
+
+    play(emote: Emote) {
+        this.held = this.waiting = 0;
         this.doing = null;
         this.doingFrame = 0;
-        this.emoting = EMOTES[name];
+        this.emoting = emote;
         this.emoteStep = 0;
         this.route = [];
         this.prey = undefined;
         this.say(this.emoting.icon);
         if (this.emoting.hearts) this.hearts(this.emoting.hearts);
-        if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * innerWidth, this.y + (Math.random() - .5) * 300);
     }
 
     /** run somewhere else first, then back to the mouse */
-    runTo(x: number, y: number) {
-        this.route.push({ x: Math.min(Math.max(16, x), innerWidth - 16), y: Math.min(Math.max(16, y), innerHeight - 16) });
-        this.patience = 25;
+    runTo(x: number, y: number, patience = 25) {
+        this.route.push({ x: Math.min(Math.max(16, x), innerWidth - 16), y: Math.min(Math.max(16, y), innerHeight - 16), patience });
     }
 
     /** run after another one until it stops running */
@@ -231,6 +251,8 @@ class Cat {
         this.hunt = 100;
         this.caught = after;
     }
+
+    place(x: number, y: number) { this.x = x; this.y = y; this.move(); }
 
     private endEmote() {
         this.emoting = null;
@@ -253,6 +275,7 @@ class Cat {
             if (this.emoting) this.endEmote();
             this.route = [];
             this.prey = undefined;
+            this.waiting = 0;
             this.doing = "sleeping";
             this.idleTime = 8;
             if (this.doingFrame < 8) this.sprite("tired", 0);
@@ -275,6 +298,10 @@ class Cat {
                 return;
             }
         }
+        if (this.waiting > 0) {
+            this.waiting--;
+            return this.sprite("idle", 0);
+        }
         if (this.prey) {
             const { prey } = this, dx = this.x - prey.x, dy = this.y - prey.y, far = Math.hypot(dx, dy);
             if (--this.hunt < 0 || !prey.running || !prey.el.isConnected) {
@@ -286,7 +313,7 @@ class Cat {
         }
         if (this.route.length) {
             const [to] = this.route, dx = this.x - to.x, dy = this.y - to.y, far = Math.hypot(dx, dy);
-            if (far < 20 || --this.patience < 0) { this.route.shift(); this.patience = 25; }
+            if (far < 20 || --to.patience < 0) this.route.shift();
             else this.run(dx, dy, far, SPEED * 2);
             return;
         }
@@ -317,9 +344,7 @@ class Cat {
     }
 
     pet(note?: string) {
-        if (this.emoting) this.endEmote();
-        this.route = [];
-        this.prey = undefined;
+        this.reset();
         this.held = 14;
         this.hearts(5);
         if (note) this.label(note);
@@ -371,6 +396,7 @@ export class Cats {
     private timer?: number;
     private cuddled = new Map<string, number>();
     private met = new Map<string, number>();   // when a pair last bumped into each other. Infinity = they're still touching
+    private parties: { cats: Cat[]; steps: number; go: () => void; }[] = [];   // on their way to do an emote together
     touching = true;   // do something when two of them touch
     private rub = { id: "", far: 0, at: 0, x: 0, y: 0 };
     onPet?: (id: string) => void;   // you petted this friend's cat
@@ -397,6 +423,7 @@ export class Cats {
         this.cats.clear();
         this.cuddled.clear();
         this.met.clear();
+        this.parties = [];
     }
 
     private onMouse = (e: MouseEvent) => {
@@ -456,7 +483,48 @@ export class Cats {
 
     pet(id: string, note?: string) { this.cats.get(id)?.pet(note); }
 
-    emote(id: string, name: EmoteName) { this.cats.get(id)?.emote(name); }
+    has(id: string) { return this.cats.has(id); }
+
+    /** with friends: they run to each other first, then do it at the same time. Whoever isn't here (or sleeps) is left out */
+    emote(id: string, name: EmoteName | DuoName, friends: string[] = []) {
+        const first = this.cats.get(id);
+        if (!first || first.asleep) return;
+        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, 8);
+        const all = ids.map(x => this.cats.get(x)!);
+        if (all.length < 2) return first.emote(name in ALONE ? ALONE[name as DuoName] : name as EmoteName);
+
+        this.parties = this.parties.filter(p => !p.cats.some(c => all.includes(c)));
+        for (const c of all) c.reset();
+        // no bumping into each other right after
+        for (const a of ids) for (const b of ids) if (a < b) this.met.set([a, b].sort().join(" "), Date.now());
+        if (name === "chase") return chase("shock", "shock", 5, (a, b) => { a.emote("jump"); b.emote("laugh"); })(all[0], all[1]);
+
+        const duo = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = duo?.gap ?? 40;
+        all.sort((a, b) => a.x - b.x);
+        const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
+        const x = middle(all.map(c => c.x), 16 + gap * (all.length - 1) / 2, innerWidth), y = middle(all.map(c => c.y), 60, innerHeight);
+        const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
+        for (const s of spots) s.c.runTo(s.x, s.y, 150);
+        this.parties.push({
+            cats: all, steps: 150, go: () => {
+                for (const s of spots) s.c.place(s.x, s.y);
+                spots.forEach((s, i) => duo ? s.c.play(i % 2 ? duo.right : duo.left) : s.c.emote(name as EmoteName));
+            }
+        });
+    }
+
+    // whoever is there first waits for the others
+    private gather() {
+        this.parties = this.parties.filter(p => {
+            p.cats = p.cats.filter(c => c.el.isConnected && !c.asleep);
+            if (p.cats.some(c => c.running) && --p.steps > 0) {
+                for (const c of p.cats) if (!c.running) c.waiting = 2;
+                return true;
+            }
+            p.go();
+            return false;
+        });
+    }
 
     sleepMine(asleep: boolean) {
         const mine = this.cats.get("me");
@@ -464,6 +532,7 @@ export class Cats {
     }
 
     private step = () => {
+        this.gather();
         for (const cat of this.cats.values()) cat.step();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
         const list = [...this.cats];

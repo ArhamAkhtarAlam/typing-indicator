@@ -13,6 +13,7 @@
  * - Minimize Discord and your cat falls asleep on your friends' screens.
  * - "!pet @friend" gives their cat hearts, for everyone with the plugin who can see it.
  * - Pick an animal: cat, dog, fox, bunny, bear or mouse. They do things when they touch each other.
+ * - "!emote dance @friend": your animals run to each other and do it together.
  * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
  *   what you write, like "lol" or a heart. Both just read the chat you have open, nothing extra is sent.
  * - Uses the same server and account as TypingVerbs and BlueStatus (they share the secret token).
@@ -25,14 +26,19 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { Cats, COATS, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
+import { Cats, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
 
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
 const logger = new Logger("MultiplayerOneko");
 const DEFAULT_SERVER = "https://arham-pi.taila1cfdc.ts.net/typing-verbs";
 const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 
-const EMOTE = /^\s*!emote(?:\s+(\w+))?\s*$/i;
+// "!emote dance", "!emote dance @friend" or "!emote @friend dance"
+const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
+function readEmote(text: string) {
+    const m = text.match(EMOTE);
+    return m && { name: m[2]?.toLowerCase(), friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
+}
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
     [/😂|🤣|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
@@ -133,7 +139,8 @@ const nameOf = (id: string) => {
     const user = UserStore.getUser(id) as any;
     return RelationshipStore.getNickname(id) || user?.globalName || user?.username || "";
 };
-const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EMOTES, name.toLowerCase());
+const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EMOTES, name);
+const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
 const showMine = () => cats?.setMine(settings.store.myCat, lookOf(settings.store.animal, settings.store.coat));
@@ -211,7 +218,7 @@ const wakeUp = () => refresh();
 
 export default definePlugin({
     name: "MultiplayerOneko",
-    description: "oneko (the cat that chases your mouse), but multiplayer: friends with this plugin who have the same chat open run around on your screen too. Rub your mouse on a cat to pet it. !pet @friend gives their cat hearts. Be a dog, fox, bunny, bear or mouse instead, and !emote dance. Uses the TypingVerbs server",
+    description: "oneko (the cat that chases your mouse), but multiplayer: friends with this plugin who have the same chat open run around on your screen too. Rub your mouse on a cat to pet it. !pet @friend gives their cat hearts. Be a dog, fox, bunny, bear or mouse instead, and !emote dance (or !emote dance @friend, together). Uses the TypingVerbs server",
     authors: [{ name: "Arham", id: 0n }],
     settings,
 
@@ -240,10 +247,15 @@ export default definePlugin({
     },
 
     onBeforeMessageSend(channelId: string, msg: { content: string; }) {
-        const m = msg.content.match(EMOTE);
-        if (!m || isEmote(m[1])) return;
-        sendBotMessage(channelId, { content: `Like this: \`!emote dance\`. There's also ${Object.keys(EMOTES).filter(e => e !== "dance").map(e => `\`${e}\``).join(", ")}.` });
-        return { cancel: true };
+        const m = readEmote(msg.content);
+        if (!m) return;
+        const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
+        const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
+        const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
+        if (!isEmote(m.name) && !isDuo(m.name))
+            return say(`Like this: \`!emote dance\`, or \`!emote dance @friend\` to do it together. There's also ${list(Object.keys(EMOTES).filter(e => e !== "dance"))}. Only with a friend: ${list(DUO_NAMES)}.`);
+        if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
+        if (friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
     },
 
     flux: {
@@ -258,8 +270,11 @@ export default definePlugin({
             if (!author || RelationshipStore.isBlockedOrIgnored(author)) return;
             const me = AuthenticationStore.getId();
             const whose = author === me ? "me" : author;
-            const emote = message.content.match(EMOTE)?.[1]?.toLowerCase();
-            if (isEmote(emote)) return cats?.emote(whose, emote);
+            const emote = readEmote(message.content);
+            if (emote) {
+                if (isEmote(emote.name) || isDuo(emote.name)) cats?.emote(whose, emote.name, emote.friends.map(id => id === me ? "me" : id));
+                return;
+            }
             const m = message.content.match(PET);
             if (!m) {
                 const feeling = settings.store.feelings && !message.content.startsWith("!") && FEELINGS.find(([words]) => words.test(message.content));
