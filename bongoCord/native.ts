@@ -8,7 +8,7 @@
 
 import { execFile } from "child_process";
 import { createHash } from "crypto";
-import type { IpcMainInvokeEvent } from "electron";
+import { type IpcMainInvokeEvent, shell } from "electron";
 import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
@@ -18,6 +18,7 @@ import { MOD } from "./mod";
 const GAME = "3419430";
 const DIR = join(homedir(), ".bongocord");
 const DLL = "BongoCordMod.dll";
+const MOD_VERSION = 5;   // the same as v in mod/BongoCordMod.cs
 
 // ---------- finding Steam ----------
 let steamDir: Promise<string | undefined> | undefined;
@@ -151,6 +152,9 @@ async function gameData() {
 }
 
 async function setMod(on: boolean) {
+    // Discord still running an older plugin than the one that installed the mod: don't go back to the old mod
+    const seen = await readFile(join(DIR, "state.json"), "utf8").then(s => JSON.parse(s).v, () => 0);
+    if (on && seen > MOD_VERSION) throw new Error("Bongo Cat already has a newer mod than this. Fully quit Discord, open it again, then try once more");
     const data = await gameData();
     const names = join(data, "ScriptingAssemblies.json"), boots = join(data, "RuntimeInitializeOnLoads.json"), dll = join(data, "Managed", DLL);
     const a = JSON.parse(await readFile(names, "utf8")), b = JSON.parse(await readFile(boots, "utf8"));
@@ -190,6 +194,54 @@ export async function changeMod(_: IpcMainInvokeEvent, on: boolean): Promise<str
         if (e?.code === "EPERM" || e?.code === "EACCES") return "Discord isn't allowed to change Bongo Cat's files. On a Mac: System Settings > Privacy & Security > App Management";
         return String(e?.message ?? e);
     }
+}
+
+// ---------- close the game, put the mod in, open it again ----------
+const run = (cmd: string, args: string[]) => new Promise<string>(done => execFile(cmd, args, { windowsHide: true, timeout: 10_000 }, (_, out) => done(String(out ?? ""))));
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+async function gameOpen() {
+    if (process.platform === "win32") return (await run("tasklist", ["/FI", "IMAGENAME eq BongoCat.exe", "/NH"])).toLowerCase().includes("bongocat.exe");
+    return !!(await run("pgrep", process.platform === "darwin" ? ["-x", "BongoCat"] : ["-f", "BongoCat\\.exe"])).trim();
+}
+
+// always asks it to close, never forces it: the game saves your taps when it closes
+async function closeGame() {
+    if (!await gameOpen()) return true;
+    const s = await game();
+    if (s && s.v >= 5) await command({ act: "quit" });
+    else if (process.platform === "win32") await run("taskkill", ["/IM", "BongoCat.exe"]);
+    else if (process.platform === "darwin") await run("osascript", ["-l", "JavaScript", "-e",
+        'ObjC.import("AppKit"); ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.Irox-Games.BongoCat")).forEach(a => a.terminate)']);
+    for (let i = 0; i < 30; i++) {
+        await sleep(500);
+        if (!await gameOpen()) return true;
+    }
+    return false;
+}
+
+let fixing = false;
+/** @returns what went wrong, or "" once the game is back with the mod */
+export async function fix(event: IpcMainInvokeEvent): Promise<string> {
+    if (fixing) return "already on it, give it a moment";
+    fixing = true;
+    try {
+        await gameData();   // can't find the game? Then don't close anything
+        if (!await closeGame()) return "Bongo Cat didn't close. Quit it yourself, then try again";
+        const error = await changeMod(event, true);
+        await sleep(2500);   // Steam needs a moment to notice that it closed
+        const opened = Date.now();
+        await shell.openExternal(`steam://rungameid/${GAME}`);
+        if (error) return error;
+        for (let i = 0; i < 60; i++) {
+            await sleep(1000);
+            const s = await game();
+            if (s && s.at > opened && s.v === MOD_VERSION) return "";
+        }
+        return "the mod is in, but Bongo Cat hasn't answered yet. If it's open, wait a bit and try !bongopet me";
+    } catch (e: any) {
+        return String(e?.message ?? e);
+    } finally { fixing = false; }
 }
 
 // ---------- the server ----------

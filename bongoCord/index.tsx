@@ -14,6 +14,7 @@
  *   "me" or yourself works too: pats your own cat, opens your own chest (for the normal price).
  * - "!bongochat" in a chat links it: what you say in Bongo Cat's lobby chat is also posted there, as you. Only your own
  *   messages, never anyone else's. Send it again to stop. "!bongosay hi" says it in Discord and in the lobby.
+ * - "!bongofix" closes Bongo Cat, puts the mod in (again), and opens it through Steam.
  * - What's sent: your user ID, codes only you and one friend can both make (from the chat or lobby), how often you bonked,
  *   your tap count (if you share it) and a code for you in your lobby. The server saves only the tap count.
  *   Anyone who uses the server can look up a tap count by user ID, like the TypingVerbs verbs.
@@ -39,6 +40,7 @@ const TAPS = /^\s*!taps(?:\s+(top))?\s*$/i;
 const ACT = /^\s*!bongo(pet|pat|gift)\b\s*(?:<@!?(\d+)>|me\b)?\s*(.*?)\s*$/i;
 const ACT_ME = /^\s*!bongo(?:pet|pat|gift)\s+me\b/i;
 const SAY = /^\s*!bongosay(?:\s+([\s\S]+?))?\s*$/i;
+const FIX = /^\s*!bongofix\s*$/i;
 const LINK = /^\s*!bongochat\s*$/i;
 const CHESTS: Record<string, "item" | "emote"> = { item: "item", items: "item", hat: "item", cosmetic: "item", normal: "item", emote: "emote", emotes: "emote" };
 
@@ -79,15 +81,16 @@ function ModButton() {
     React.useEffect(() => { Native.modInstalled().then(setState); }, []);
     const change = async (on: boolean) => {
         setState("busy");
-        const error = await Native.changeMod(on);
-        showToast({ text: error ? `BongoCord: ${error}` : on ? "Added to Bongo Cat! Quit the game and open it again" : "Removed from Bongo Cat. Quit the game and open it again", variant: error ? "critical" : "success" });
+        const error = on ? await Native.fix() : await Native.changeMod(false);
+        showToast({ text: error ? `BongoCord: ${error}` : on ? "Bongo Cat is back, with the mod!" : "Removed from Bongo Cat. Quit the game and open it again", variant: error ? "critical" : "success" });
         setState(await Native.modInstalled());
     };
     return (
         <div style={{ color: "var(--text-default)" }}>
             <div style={{ marginBottom: 8 }}>
                 Game mod: live taps from Bongo Cat, and !bongopet / !bongogift in lobbies. It adds one small file to the game and two lines
-                to the game's lists. Game updates can remove it: then click the button again.
+                to the game's lists. Game updates, and the update button in the game, can remove it: then click the button
+                again or send !bongofix. Bongo Cat closes and opens again by itself, which can take a minute.
             </div>
             <div style={{ display: "flex", gap: 8 }}>
                 {state !== "yes" && <Button size="small" disabled={state === "busy"} onClick={() => change(true)}>{state === "old" ? "Update the mod" : "Add to Bongo Cat"}</Button>}
@@ -286,11 +289,11 @@ const badge: ProfileBadge = {
 // ---------- commands ----------
 const PROBLEMS: Record<string, string> = {
     "half-loaded": "Fully quit Discord and open it again first (reloading isn't enough). BongoCord is only half loaded.",
-    "no-game": "Bongo Cat isn't running with the mod. Open BongoCord's settings, click **Add to Bongo Cat**, then restart the game.",
+    "no-game": "Bongo Cat isn't running with the mod. Send `!bongofix` and I'll put it in and restart the game.",
     "no-lobby": "You're not in a Bongo Cat lobby.",
     "not-here": "They're not in your Bongo Cat lobby. Both of you need this plugin, the game mod, and to be in the same lobby.",
     "pats-off": "Pats are turned off in your Bongo Cat settings, so the game won't send any either.",
-    "old-mod": "Your Bongo Cat has an older version of the mod that can't do that yet. Open BongoCord's settings, click **Update the mod**, then restart the game. Nothing was spent.",
+    "old-mod": "Your Bongo Cat has an older version of the mod that can't do that yet. Send `!bongofix` to update it. Nothing was spent.",
     "chest-not-ready": "Their chest isn't ready yet, so there's nothing to gift. Nothing was spent.",
     "too-expensive": "You don't have enough taps for that gift. Nothing was spent.",
     "no-answer": "Bongo Cat didn't answer. Look at the game before you try again, in case it did go through.",
@@ -353,6 +356,12 @@ export default definePlugin({
                 return say("Couldn't reach the server for the leaderboard. Try again in a bit.");
             }
             return;
+        }
+        if (FIX.test(msg.content)) {
+            if (!Native?.fix) return say(PROBLEMS["half-loaded"]);
+            say("Closing Bongo Cat, putting the mod in, and opening it again. This can take a minute...");
+            Native.fix().then(e => say(e ? `Hmm: ${e}.` : "Done! Bongo Cat is back, with the mod 🥁"), e => { logger.warn("!bongofix didn't work:", e); say("That didn't work, sorry."); });
+            return { cancel: true };
         }
         if (LINK.test(msg.content)) {
             const on = settings.store.chatChannel !== channelId;

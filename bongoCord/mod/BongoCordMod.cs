@@ -3,7 +3,7 @@
 //
 // - Writes your tap count and who's in your lobby to ~/.bongocord/state.json, once a second. Nothing goes online from here.
 //   What you say in the lobby chat is in there for 15 seconds too (only your own messages), so the plugin can post it.
-// - Reads ~/.bongocord/cmd.json ("pat" or "gift" one lobby member or yourself, or "say" something) and presses the
+// - Reads ~/.bongocord/cmd.json ("pat" or "gift" one lobby member or yourself, "say" something, or "quit") and presses the
 //   game's own button for it.
 //   So the game's own rules stay: gifts cost you the normal price, and only work when their chest is ready.
 //
@@ -25,7 +25,7 @@ namespace BongoCord
     public class Link : MonoBehaviour
     {
         class Member { public string id; public string name; public List<string> chests; }
-        class State { public int v = 4; public long at; public int taps; public string me; public string lobby; public List<Member> members = new List<Member>(); public List<Line> chat; }
+        class State { public int v = 5; public long at; public int taps; public string me; public string lobby; public List<Member> members = new List<Member>(); public List<Line> chat; }
         class Line { public long n; public string text; }
         class Cmd { public string n; public long at; public string act; public string to; public string chest; public string text; }
 
@@ -229,6 +229,7 @@ namespace BongoCord
         static string Do(Cmd c)
         {
             if (c.chest != null && c.chest != "item" && c.chest != "emote") return "error";
+            if (c.act == "quit") { Application.Quit(); return "ok"; }   // the normal way, so the game saves first
             if (c.to == "me") return c.act == "pat" ? PatMe() : c.act == "gift" ? GiftMe(c.chest) : "error";
             if (!LobbyData.Current.IsValid) return "no-lobby";
             if (c.act == "say") return Say(c.text);

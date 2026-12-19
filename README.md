@@ -242,14 +242,15 @@ $env:PLUGINS="multiOneko"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam
 | `!bongogift @friend item` or `emote` | picks which of their two chests. Without it, it's whichever is ready, item chest first |
 | `!bongopet me`, `!bongogift me` | pats your own cat, or opens your own chest for the normal price. No lobby needed |
 | `!bongochat` | links this Discord chat: what you say in the lobby chat in the game is also posted here, as you. Send it again to stop |
+| `!bongofix` | closes Bongo Cat, puts the mod in and opens it again |
 | `!bongosay hi` | sends "hi" here, and your cat says it in the game |
 
 Your friends' lifetime taps are also on their profiles.
 
-**The game mod** makes the cat bonk for every tap in the game, and makes `!bongopet` and `!bongogift` work. In the plugin's settings, click **Add to Bongo Cat**, then quit the game and open it again. To pet or gift a friend, both of you need the mod and have to be in the same lobby. Without the mod, your cat bonks when you type in Discord, and your tap count updates every few minutes.
+**The game mod** makes the cat bonk for every tap in the game, and makes `!bongopet` and `!bongogift` work. In the plugin's settings, click **Add to Bongo Cat** or send `!bongofix`. Bongo Cat closes and opens again by itself. To pet or gift a friend, both of you need the mod and have to be in the same lobby. Without the mod, your cat bonks when you type in Discord, and your tap count updates every few minutes.
 
 - It adds one file (`BongoCordMod.dll`, [source](bongoCord/mod/BongoCordMod.cs)) and one entry in each of two lists in the game's folder. **Remove from Bongo Cat** undoes it, and so does *Verify integrity of game files* in Steam.
-- A game update can remove the mod. Click the button again.
+- A game update, or the update button inside the game, can remove the mod. Send `!bongofix`.
 - It's not made by the Bongo Cat developers. It can't add taps or items, it only presses buttons the game already has.
 
 **What gets shared:** your user ID, how often your cat bonked (never which keys), scrambled codes that only you and one friend can match, and your lifetime taps. Only the taps are saved on the TypingVerbs server, and anyone who knows your user ID can look them up there. Turn off *shareTaps* to delete them. Lobby chat only goes to the Discord chat you linked with `!bongochat`, and only your own messages. `!taps top` asks the server about your friends in that chat.
