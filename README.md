@@ -217,7 +217,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
 - **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 9 colours. Friends see your pick too.
-- **Touching:** they do something when they bump into each other. Dogs chase cats, cats chase mice, foxes chase bunnies, and bears hug everyone.
+- **Touching:** they do something when they bump into each other. Dogs chase any cat that comes near, cats chase mice, foxes chase bunnies, and bears hug everyone.
 - **Emotes:** `!emote dance` in chat, and everyone with the plugin who has the chat open sees it. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `scratch`, `bonk` and `zoomies`.
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.

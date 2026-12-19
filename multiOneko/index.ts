@@ -73,7 +73,7 @@ const settings = definePluginSettings({
         ],
         onChange: () => refresh(),
     },
-    touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: cats and dogs aren't friends, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
+    touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: dogs chase cats, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
     feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...). !emote works either way", default: true },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },

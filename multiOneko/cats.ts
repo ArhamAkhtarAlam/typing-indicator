@@ -131,6 +131,9 @@ class Cat {
     private bubble?: HTMLCanvasElement;
     private route: { x: number; y: number; }[] = [];   // running somewhere else than the mouse for a moment
     private patience = 0;        // steps left to get there
+    private prey?: Cat;          // chasing this one...
+    private hunt = 0;            // ...for this many more steps
+    private caught?: () => void; // what happens after the chase
     animal = "cat";
 
     constructor(x: number, y: number) {
@@ -190,7 +193,8 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0; }
+    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0 || !!this.prey; }
+    get running() { return this.route.length > 0; }
 
     private say(icon?: Icon) {
         this.bubble?.remove();
@@ -209,6 +213,7 @@ class Cat {
         this.emoting = EMOTES[name];
         this.emoteStep = 0;
         this.route = [];
+        this.prey = undefined;
         this.say(this.emoting.icon);
         if (this.emoting.hearts) this.hearts(this.emoting.hearts);
         if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * innerWidth, this.y + (Math.random() - .5) * 300);
@@ -218,6 +223,13 @@ class Cat {
     runTo(x: number, y: number) {
         this.route.push({ x: Math.min(Math.max(16, x), innerWidth - 16), y: Math.min(Math.max(16, y), innerHeight - 16) });
         this.patience = 25;
+    }
+
+    /** run after another one until it stops running */
+    chase(prey: Cat, after?: () => void) {
+        this.prey = prey;
+        this.hunt = 100;
+        this.caught = after;
     }
 
     private endEmote() {
@@ -240,6 +252,7 @@ class Cat {
         if (this.asleep) {
             if (this.emoting) this.endEmote();
             this.route = [];
+            this.prey = undefined;
             this.doing = "sleeping";
             this.idleTime = 8;
             if (this.doingFrame < 8) this.sprite("tired", 0);
@@ -261,6 +274,15 @@ class Cat {
                 this.body.style.transform = e.hop ? `translateY(${-Math.round(Math.sin(i % 6 / 6 * Math.PI) * e.hop)}px)` : "";
                 return;
             }
+        }
+        if (this.prey) {
+            const { prey } = this, dx = this.x - prey.x, dy = this.y - prey.y, far = Math.hypot(dx, dy);
+            if (--this.hunt < 0 || !prey.running || !prey.el.isConnected) {
+                this.prey = undefined;
+                if (prey.el.isConnected) this.caught?.();
+            } else if (far > 30) this.run(dx, dy, far, SPEED * 1.8);   // a bit slower, so it never quite gets there
+            else this.sprite("alert", 0);
+            return;
         }
         if (this.route.length) {
             const [to] = this.route, dx = this.x - to.x, dy = this.y - to.y, far = Math.hypot(dx, dy);
@@ -297,6 +319,7 @@ class Cat {
     pet(note?: string) {
         if (this.emoting) this.endEmote();
         this.route = [];
+        this.prey = undefined;
         this.held = 14;
         this.hearts(5);
         if (note) this.label(note);
@@ -306,14 +329,20 @@ class Cat {
 // ---------- what they do when they bump into each other ----------
 type Meet = (a: Cat, b: Cat) => void;
 const both = (e: EmoteName): Meet => (a, b) => { a.emote(e); b.emote(e); };
-/** b gets a fright and runs off, a runs after it */
-const chase = (hunter: EmoteName, runner: EmoteName): Meet => (a, b) => {
+/** b gets a fright and runs around, a runs after it */
+const chase = (hunter: EmoteName, runner: EmoteName, turns = 2, after?: Meet): Meet => (a, b) => {
     a.emote(hunter); b.emote(runner);
-    const d = Math.hypot(b.x - a.x, b.y - a.y), side = b.x < innerWidth / 2 ? 1 : -1;   // away from the nearest edge
-    const x = b.x + side * 220, y = b.y + (d ? (b.y - a.y) / d : 0) * 90;
-    b.runTo(x, y); b.runTo(x - side * 60, y + 80);
-    a.runTo(x - side * 45, y); a.runTo(x - side * 100, y + 70);
+    let { x, y } = b;
+    for (let i = 0; i < turns; i++) {
+        // away from the hunter first, then wherever there's room
+        const side = i === 0 && b.x > 250 && b.x < innerWidth - 250 ? (b.x >= a.x ? 1 : -1) : x < innerWidth / 2 ? 1 : -1;
+        x += side * (150 + Math.random() * 130);
+        y += (y < innerHeight / 2 ? 1 : -1) * (Math.random() * 180 - 40);
+        b.runTo(x, y);
+    }
+    a.chase(b, after && (() => after(a, b)));
 };
+const dogAfterCat = chase("shock", "shock", 5, (dog, cat) => { dog.emote("jump"); cat.emote("angry"); });
 const MEET: Record<string, Meet[]> = {   // the names in alphabetical order, a is the first one
     "cat cat": [both("love"), both("spin")],
     "dog dog": [both("jump"), both("spin"), chase("jump", "jump")],
@@ -321,7 +350,7 @@ const MEET: Record<string, Meet[]> = {   // the names in alphabetical order, a i
     "fox fox": [both("dance"), both("spin")],
     "bear bear": [both("dance"), both("love")],
     "mouse mouse": [both("dance"), both("shock")],
-    "cat dog": [(a, b) => { a.emote("angry"); b.emote("jump"); }, (a, b) => chase("jump", "shock")(b, a)],
+    "cat dog": [(a, b) => dogAfterCat(b, a)],
     "cat mouse": [chase("sparkle", "shock")],
     "bunny fox": [(a, b) => chase("sparkle", "shock")(b, a), both("love")],
     "dog fox": [both("jump"), both("dance")],
@@ -453,6 +482,13 @@ export class Cats {
     // once when they touch, not again until they've been apart, and at most every 8 seconds
     private bump(key: string, a: Cat, b: Cat) {
         const far = Math.hypot(a.x - b.x, a.y - b.y), last = this.met.get(key), now = Date.now();
+        // a dog doesn't wait for that: it goes after any cat nearby, at most every 45 seconds
+        if ((a.animal === "dog" && b.animal === "cat") || (a.animal === "cat" && b.animal === "dog")) {
+            if (far > 200 || a.busy || b.busy || now - (last ?? 0) < 45_000) return false;
+            this.met.set(key, now);
+            meet(a, b);
+            return true;
+        }
         if (far > 60 && last === Infinity) this.met.set(key, now);
         if (far > 36 || a.busy || b.busy || last === Infinity || now - (last ?? 0) < 8000) return false;
         this.met.set(key, Infinity);
