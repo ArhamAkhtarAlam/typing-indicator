@@ -5,7 +5,11 @@
  * Vencord's oneko plugin runs. Copyright (c) 2022 adryd, MIT License. Changed here to have more than one cat.
  */
 
+import { ANIMALS } from "./animals";
 import { SPRITE } from "./sprite";
+
+const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
+export const KINDS = Object.keys(SHEETS);
 
 // what the white cat gets painted with (the black one is the white one's colours swapped, so you can see its face)
 export const COATS = {
@@ -21,13 +25,79 @@ export const COATS = {
 } as const;
 export type Coat = keyof typeof COATS;
 
+// the server passes on one short word per cat: "orange" is a cat, "dogorange" a dog. (Older versions show those as a white cat)
+export const lookOf = (animal: string, coat: string) => (animal === "cat" ? "" : animal) + coat;
+function readLook(look: string): [animal: string, coat: string] {
+    const animal = KINDS.find(k => k !== "cat" && look.startsWith(k));
+    return animal ? [animal, look.slice(animal.length)] : ["cat", look];
+}
+
+// ---------- little pixel art pictures ----------
+const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98" };
+const ICONS = {
+    love: [".##...##.", "#rr#.#rr#", "#rprrrrr#", "#rrrrrrr#", ".#rrrrr#.", "..#rrr#..", "...#r#...", "....#...."],
+    laugh: ["..#####..", ".#yyyyy#.", "#y#yyy#y#", "##y#y#y##", "#yyyyyyy#", "#y#####y#", ".#y#r#y#.", "..#####.."],
+    cry: ["..#####..", ".#yyyyy#.", "#yyyyyyy#", "#y##y##y#", "#ybyyyby#", "#yby#yby#", ".#b###b#.", "..#####.."],
+    angry: ["..#...#..", "..#...#..", "###...###", ".........", ".........", "###...###", "..#...#..", "..#...#.."].map(l => l.replace(/#/g, "r")),
+    music: ["...######", "...######", "...#....#", "...#....#", "...#....#", ".###..###", "####.####", ".##...##."],
+    confused: ["..####...", ".##..##..", ".....##..", "....##...", "...##....", "...##....", ".........", "...##...."],
+    shock: ["...##....", "...##....", "...##....", "...##....", "...##....", ".........", "...##....", "...##...."].map(l => l.replace(/#/g, "r")),
+    sparkle: ["...y.....", "...y...y.", ".yyyyyyyy", "...y...y.", "...y.....", ".y.....y.", "yyy...yyy", ".y.....y."],
+    sleepy: ["#####....", "...#.....", "..#......", ".#...###.", "#####..#.", "......#..", ".....###.", "........."].map(l => l.replace(/#/g, "b")),
+    bonk: ["....#....", ".##.#.##.", ".#y#y#y#.", "..#yyy#..", "##yyyyy##", "..#yyy#..", ".#y#y#y#.", ".##.#.##."],
+};
+export type Icon = keyof typeof ICONS;
+
+function picture(rows: readonly string[]) {
+    const el = document.createElement("canvas");
+    el.width = rows[0].length; el.height = rows.length;
+    const g = el.getContext("2d")!;
+    rows.forEach((row, y) => [...row].forEach((c, x) => {
+        if (COLOURS[c]) { g.fillStyle = COLOURS[c]; g.fillRect(x, y, 1, 1); }
+    }));
+    return el;
+}
+
+// the picture in a speech bubble
+const bubble = (icon: Icon) => picture([
+    "..###########..", ".#ooooooooooo#.", "#ooooooooooooo#",
+    ...ICONS[icon].map(r => `#oo${r.replace(/\./g, "o")}oo#`),
+    "#ooooooooooooo#", ".#ooooooooooo#.", "..####ooo####..", "......#o#......", ".......#.......",
+]);
+
+// ---------- emotes ----------
+interface Emote { icon?: Icon; frames: [sprite: string, frame: number][]; hop?: number; steps: number; hearts?: number; }   // a step is 0.1 s
+const AROUND = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
+export const EMOTES = {
+    dance: { icon: "music", frames: [["SE", 0], ["SE", 1], ["SW", 0], ["SW", 1]], hop: 5, steps: 32 },
+    spin: { icon: "sparkle", frames: AROUND.map(d => [d, 0]), steps: 24 },
+    jump: { frames: [["alert", 0]], hop: 12, steps: 24 },
+    love: { icon: "love", frames: [["tired", 0], ["tired", 0], ["tired", 0], ["idle", 0]], steps: 24, hearts: 5 },
+    laugh: { icon: "laugh", frames: [["tired", 0]], hop: 3, steps: 24 },
+    cry: { icon: "cry", frames: [["tired", 0]], steps: 30 },
+    angry: { icon: "angry", frames: [["alert", 0], ["idle", 0]], steps: 24 },
+    confused: { icon: "confused", frames: [["idle", 0]], steps: 24 },
+    shock: { icon: "shock", frames: [["alert", 0]], steps: 14 },
+    sparkle: { icon: "sparkle", frames: [["idle", 0]], hop: 4, steps: 24 },
+    nap: { icon: "sleepy", frames: [...Array(4).fill(["sleeping", 0]), ...Array(4).fill(["sleeping", 1])], steps: 60 },
+    scratch: { frames: [["scratchSelf", 0], ["scratchSelf", 1], ["scratchSelf", 2]], steps: 18 },
+    bonk: { icon: "bonk", frames: [["tired", 0]], hop: 6, steps: 12 },
+    zoomies: { icon: "sparkle", frames: [["alert", 0]], steps: 4 },   // ...and then it runs
+} satisfies Record<string, Emote>;
+export type EmoteName = keyof typeof EMOTES;
+
 const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
+.vc-cat canvas { position: absolute; image-rendering: pixelated; }
+.vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
+.vc-cat-bubble.vc-cat-named { left: 9px; bottom: 48px; }
+.vc-cat-bubble.vc-cat-top { left: 34px; bottom: 8px; }
+@keyframes vc-cat-pop { from { transform: translateY(6px); opacity: 0; } }
 .vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); max-width: 190px; padding: 1px 6px; border-radius: 8px; overflow: hidden;
     background: #000a; color: #fff; font: 500 10px/1.4 var(--font-primary, sans-serif); white-space: nowrap; text-overflow: ellipsis; }
-.vc-cat-heart { position: absolute; left: 10px; top: -4px; font-size: 13px; animation: vc-cat-heart 1.2s ease-out forwards; }
+.vc-cat-heart { left: 12px; top: -4px; animation: vc-cat-heart 1.2s ease-out forwards; }
 @keyframes vc-cat-heart { from { opacity: 1; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), -38px) scale(1.15); } }
 #oneko { display: none !important; }
 `;   // (#oneko is the normal plugin's cat: hidden so you don't have two)
@@ -56,6 +126,12 @@ class Cat {
     private doing: string | null = null;
     private doingFrame = 0;
     private frames = 0;
+    private emoting: Emote | null = null;
+    private emoteStep = 0;
+    private bubble?: HTMLCanvasElement;
+    private route: { x: number; y: number; }[] = [];   // running somewhere else than the mouse for a moment
+    private patience = 0;        // steps left to get there
+    animal = "cat";
 
     constructor(x: number, y: number) {
         this.x = this.tx = x; this.y = this.ty = y;
@@ -67,7 +143,12 @@ class Cat {
         this.move();
     }
 
-    look(coat: string, name: string) {
+    look(look: string, name: string) {
+        const [animal, coat] = readLook(look);
+        if (animal !== this.animal) {
+            this.animal = animal;
+            this.body.style.backgroundImage = this.body.style.maskImage = `url(${SHEETS[animal]})`;
+        }
         const paint = COATS[coat as Coat] ?? COATS.white;
         this.body.style.backgroundColor = paint || COATS.white;
         this.body.style.filter = paint ? "" : "invert(.88)";
@@ -109,10 +190,56 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
+    get busy() { return this.asleep || !!this.emoting || this.route.length > 0 || this.held > 0; }
+
+    private say(icon?: Icon) {
+        this.bubble?.remove();
+        this.bubble = undefined;
+        if (!icon) return;
+        this.bubble = bubble(icon);
+        this.bubble.className = "vc-cat-bubble" + (this.y < 84 ? " vc-cat-top" : this.tag.textContent ? " vc-cat-named" : "");
+        this.el.append(this.bubble);
+    }
+
+    emote(name: EmoteName) {
+        if (this.asleep) return;
+        this.held = 0;
+        this.doing = null;
+        this.doingFrame = 0;
+        this.emoting = EMOTES[name];
+        this.emoteStep = 0;
+        this.route = [];
+        this.say(this.emoting.icon);
+        if (this.emoting.hearts) this.hearts(this.emoting.hearts);
+        if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * innerWidth, this.y + (Math.random() - .5) * 300);
+    }
+
+    /** run somewhere else first, then back to the mouse */
+    runTo(x: number, y: number) {
+        this.route.push({ x: Math.min(Math.max(16, x), innerWidth - 16), y: Math.min(Math.max(16, y), innerHeight - 16) });
+        this.patience = 25;
+    }
+
+    private endEmote() {
+        this.emoting = null;
+        this.body.style.transform = "";
+        this.say();
+    }
+
+    private run(dx: number, dy: number, far: number, speed: number) {
+        const way = (dy / far > 0.5 ? "N" : dy / far < -0.5 ? "S" : "") + (dx / far > 0.5 ? "W" : dx / far < -0.5 ? "E" : "");
+        this.sprite(way, this.frames);
+        this.x = Math.min(Math.max(16, this.x - dx / far * speed), innerWidth - 16);
+        this.y = Math.min(Math.max(16, this.y - dy / far * speed), innerHeight - 16);
+        this.move();
+    }
+
     step() {
         this.frames++;
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         if (this.asleep) {
+            if (this.emoting) this.endEmote();
+            this.route = [];
             this.doing = "sleeping";
             this.idleTime = 8;
             if (this.doingFrame < 8) this.sprite("tired", 0);
@@ -125,6 +252,22 @@ class Cat {
             this.doing = null;
             return this.sprite(this.held % 6 < 3 ? "tired" : "idle", 0);   // happy blinking
         }
+        if (this.emoting) {
+            const e = this.emoting, i = this.emoteStep++;
+            if (i >= e.steps) this.endEmote();
+            else {
+                this.sprite(...e.frames[Math.floor(i / 2) % e.frames.length]);
+                // up and down again, 6 steps per hop
+                this.body.style.transform = e.hop ? `translateY(${-Math.round(Math.sin(i % 6 / 6 * Math.PI) * e.hop)}px)` : "";
+                return;
+            }
+        }
+        if (this.route.length) {
+            const [to] = this.route, dx = this.x - to.x, dy = this.y - to.y, far = Math.hypot(dx, dy);
+            if (far < 20 || --this.patience < 0) { this.route.shift(); this.patience = 25; }
+            else this.run(dx, dy, far, SPEED * 2);
+            return;
+        }
         const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
         if (far < CLOSE) return this.idle();
         this.doing = null;
@@ -135,18 +278,13 @@ class Cat {
             this.idleTime = Math.min(this.idleTime, 7) - 1;
             return;
         }
-        const way = (dy / far > 0.5 ? "N" : dy / far < -0.5 ? "S" : "") + (dx / far > 0.5 ? "W" : dx / far < -0.5 ? "E" : "");
-        this.sprite(way, this.frames);
-        this.x = Math.min(Math.max(16, this.x - dx / far * SPEED), innerWidth - 16);
-        this.y = Math.min(Math.max(16, this.y - dy / far * SPEED), innerHeight - 16);
-        this.move();
+        this.run(dx, dy, far, SPEED);
     }
 
     private heart() {
         if (!this.el.isConnected) return;
-        const el = document.createElement("div");
+        const el = picture(ICONS.love);
         el.className = "vc-cat-heart";
-        el.textContent = pick(["❤️", "💕", "💖"]);
         el.style.setProperty("--dx", `${Math.random() * 36 - 18}px`);
         el.addEventListener("animationend", () => el.remove());
         this.el.append(el);
@@ -157,11 +295,43 @@ class Cat {
     }
 
     pet(note?: string) {
+        if (this.emoting) this.endEmote();
+        this.route = [];
         this.held = 14;
         this.hearts(5);
         if (note) this.label(note);
     }
 }
+
+// ---------- what they do when they bump into each other ----------
+type Meet = (a: Cat, b: Cat) => void;
+const both = (e: EmoteName): Meet => (a, b) => { a.emote(e); b.emote(e); };
+/** b gets a fright and runs off, a runs after it */
+const chase = (hunter: EmoteName, runner: EmoteName): Meet => (a, b) => {
+    a.emote(hunter); b.emote(runner);
+    const d = Math.hypot(b.x - a.x, b.y - a.y), side = b.x < innerWidth / 2 ? 1 : -1;   // away from the nearest edge
+    const x = b.x + side * 220, y = b.y + (d ? (b.y - a.y) / d : 0) * 90;
+    b.runTo(x, y); b.runTo(x - side * 60, y + 80);
+    a.runTo(x - side * 45, y); a.runTo(x - side * 100, y + 70);
+};
+const MEET: Record<string, Meet[]> = {   // the names in alphabetical order, a is the first one
+    "cat cat": [both("love"), both("spin")],
+    "dog dog": [both("jump"), both("spin"), chase("jump", "jump")],
+    "bunny bunny": [both("jump"), both("love")],
+    "fox fox": [both("dance"), both("spin")],
+    "bear bear": [both("dance"), both("love")],
+    "mouse mouse": [both("dance"), both("shock")],
+    "cat dog": [(a, b) => { a.emote("angry"); b.emote("jump"); }, (a, b) => chase("jump", "shock")(b, a)],
+    "cat mouse": [chase("sparkle", "shock")],
+    "bunny fox": [(a, b) => chase("sparkle", "shock")(b, a), both("love")],
+    "dog fox": [both("jump"), both("dance")],
+};
+// everyone else. Bears hug
+const meet = (a: Cat, b: Cat) => {
+    if (a.animal > b.animal) [a, b] = [b, a];
+    const bear = a.animal === "bear" || b.animal === "bear";
+    pick(MEET[`${a.animal} ${b.animal}`] ?? (bear ? [both("love")] : [both("bonk"), both("love"), both("sparkle"), (x, y) => { x.emote("confused"); y.emote("jump"); }]))(a, b);
+};
 
 export interface Friend { id: string; x: number; y: number; coat: string; name: string; asleep: boolean; }   // x, y: 0 to 1
 
@@ -171,6 +341,8 @@ export class Cats {
     private cats = new Map<string, Cat>();
     private timer?: number;
     private cuddled = new Map<string, number>();
+    private met = new Map<string, number>();   // when a pair last bumped into each other. Infinity = they're still touching
+    touching = true;   // do something when two of them touch
     private rub = { id: "", far: 0, at: 0, x: 0, y: 0 };
     onPet?: (id: string) => void;   // you petted this friend's cat
     mouse = { x: 0.5, y: 0.5 };   // 0 to 1, so it lands in the same spot on a bigger or smaller window
@@ -195,6 +367,7 @@ export class Cats {
         this.root = this.style = undefined;
         this.cats.clear();
         this.cuddled.clear();
+        this.met.clear();
     }
 
     private onMouse = (e: MouseEvent) => {
@@ -254,6 +427,8 @@ export class Cats {
 
     pet(id: string, note?: string) { this.cats.get(id)?.pet(note); }
 
+    emote(id: string, name: EmoteName) { this.cats.get(id)?.emote(name); }
+
     sleepMine(asleep: boolean) {
         const mine = this.cats.get("me");
         if (mine) mine.asleep = asleep;
@@ -265,6 +440,8 @@ export class Cats {
         const list = [...this.cats];
         for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
             const [a, ca] = list[i], [b, cb] = list[j];
+            if (this.touching && this.bump([a, b].sort().join(" "), ca, cb)) continue;
+            if (ca.busy || cb.busy) continue;
             if (ca.idleTime < 15 || cb.idleTime < 15 || Math.hypot(ca.x - cb.x, ca.y - cb.y) > 60) continue;
             const key = `${a} ${b}`, now = Date.now();
             if (now - (this.cuddled.get(key) ?? 0) < 20_000) continue;
@@ -272,4 +449,14 @@ export class Cats {
             ca.hearts(1); cb.hearts(1);
         }
     };
+
+    // once when they touch, not again until they've been apart, and at most every 8 seconds
+    private bump(key: string, a: Cat, b: Cat) {
+        const far = Math.hypot(a.x - b.x, a.y - b.y), last = this.met.get(key), now = Date.now();
+        if (far > 60 && last === Infinity) this.met.set(key, now);
+        if (far > 36 || a.busy || b.busy || last === Infinity || now - (last ?? 0) < 8000) return false;
+        this.met.set(key, Infinity);
+        meet(a, b);
+        return true;
+    }
 }

@@ -7,26 +7,42 @@
  * - You see the cat of every friend who has this plugin and the same chat open (or any chat, in the settings).
  * - Only friends: for each friend in the chat, the plugin makes a code from the chat, you and that friend. The server
  *   pairs up people who sent the same code. It doesn't get your friend list or which chat it is as readable text.
- * - What's sent: your user ID, those codes, your mouse position in the Discord window, and your cat's colour. The
+ * - What's sent: your user ID, those codes, your mouse position in the Discord window, and your animal and its colour. The
  *   server only keeps that in memory and forgets it soon after you're gone (10 seconds, or 70 if your cat is asleep).
  * - Rub your mouse on a cat to pet it. Its owner sees the hearts too, and who did it.
  * - Minimize Discord and your cat falls asleep on your friends' screens.
  * - "!pet @friend" gives their cat hearts, for everyone with the plugin who can see it.
+ * - Pick an animal: cat, dog, fox, bunny, bear or mouse. They do things when they touch each other.
+ * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
+ *   what you write, like "lol" or a heart. Both just read the chat you have open, nothing extra is sent.
  * - Uses the same server and account as TypingVerbs and BlueStatus (they share the secret token).
  */
 
+import { sendBotMessage } from "@api/Commands";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { Cats, COATS } from "./cats";
+import { Cats, COATS, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
 
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
 const logger = new Logger("MultiplayerOneko");
 const DEFAULT_SERVER = "https://arham-pi.taila1cfdc.ts.net/typing-verbs";
 const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
+
+const EMOTE = /^\s*!emote(?:\s+(\w+))?\s*$/i;
+// what you write -> what your animal does
+const FEELINGS: [RegExp, EmoteName][] = [
+    [/😂|🤣|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
+    [/😭|😢|🥺|\bcrying\b/i, "cry"],
+    [/😡|😠|🤬|💢|\bgr{2,}\b/i, "angry"],
+    [/❤|💕|💖|💗|🥰|😍|😘|🫶|<3|\bi?ly(?:sm)?\b/iu, "love"],
+    [/🎉|🥳|\b(?:ya+y+|woo+(?:hoo+)?|let'?s go+)\b/i, "jump"],
+    [/😴|💤|\b(?:gn|good ?night)\b/i, "nap"],
+    [/🤔|\?{2,}|\bhuh\b/i, "confused"],
+];
 
 const TOGETHER = 400;      // ms between updates while a friend's cat is here
 const ALONE = 3000;        // ...and while nobody is
@@ -35,9 +51,15 @@ const TROUBLE = 15_000;    // ...and after the server didn't answer
 const MAX_ROOMS = 200;
 
 const settings = definePluginSettings({
+    animal: {
+        type: OptionType.SELECT,
+        description: "Your animal (your friends see it too)",
+        options: KINDS.map((k, i) => ({ label: k[0].toUpperCase() + k.slice(1), value: k, default: i === 0 })),
+        onChange: () => showMine(),
+    },
     coat: {
         type: OptionType.SELECT,
-        description: "Your cat's colour (your friends see it too)",
+        description: "Its colour (your friends see it too)",
         options: Object.keys(COATS).map((c, i) => ({ label: c[0].toUpperCase() + c.slice(1), value: c, default: i === 0 })),
         onChange: () => showMine(),
     },
@@ -51,6 +73,8 @@ const settings = definePluginSettings({
         ],
         onChange: () => refresh(),
     },
+    touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: cats and dogs aren't friends, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
+    feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...). !emote works either way", default: true },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -109,9 +133,10 @@ const nameOf = (id: string) => {
     const user = UserStore.getUser(id) as any;
     return RelationshipStore.getNickname(id) || user?.globalName || user?.username || "";
 };
+const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EMOTES, name.toLowerCase());
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const showMine = () => cats?.setMine(settings.store.myCat, settings.store.coat);
+const showMine = () => cats?.setMine(settings.store.myCat, lookOf(settings.store.animal, settings.store.coat));
 
 async function leave() {
     if (!sent) return;
@@ -121,7 +146,8 @@ async function leave() {
 }
 
 async function update(current: number) {
-    const { multiplayer, serverUrl, coat, names } = settings.store;
+    const { multiplayer, serverUrl, names } = settings.store;
+    const coat = lookOf(settings.store.animal, settings.store.coat);
     const userId = AuthenticationStore.getId();
     if (!cats || !userId || !serverUrl || multiplayer === "off") {
         cats?.setFriends([]);
@@ -185,13 +211,14 @@ const wakeUp = () => refresh();
 
 export default definePlugin({
     name: "MultiplayerOneko",
-    description: "oneko (the cat that chases your mouse), but multiplayer: friends with this plugin who have the same chat open run around on your screen too. Rub your mouse on a cat to pet it. !pet @friend gives their cat hearts. Uses the TypingVerbs server",
+    description: "oneko (the cat that chases your mouse), but multiplayer: friends with this plugin who have the same chat open run around on your screen too. Rub your mouse on a cat to pet it. !pet @friend gives their cat hearts. Be a dog, fox, bunny, bear or mouse instead, and !emote dance. Uses the TypingVerbs server",
     authors: [{ name: "Arham", id: 0n }],
     settings,
 
     start() {
         cats = new Cats();
         cats.start();
+        cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
         showMine();
         document.addEventListener("visibilitychange", refresh);
@@ -212,6 +239,13 @@ export default definePlugin({
         cats = undefined;
     },
 
+    onBeforeMessageSend(channelId: string, msg: { content: string; }) {
+        const m = msg.content.match(EMOTE);
+        if (!m || isEmote(m[1])) return;
+        sendBotMessage(channelId, { content: `Like this: \`!emote dance\`. There's also ${Object.keys(EMOTES).filter(e => e !== "dance").map(e => `\`${e}\``).join(", ")}.` });
+        return { cancel: true };
+    },
+
     flux: {
         CHANNEL_SELECT: refresh,
         RELATIONSHIP_ADD: refresh,
@@ -220,9 +254,18 @@ export default definePlugin({
 
         MESSAGE_CREATE({ message, optimistic }: { message: Message; optimistic: boolean; }) {
             if (optimistic || !message?.content || message.channel_id !== SelectedChannelStore.getChannelId()) return;
-            const m = message.content.match(PET);
-            if (!m || RelationshipStore.isBlockedOrIgnored(message.author?.id)) return;
+            const author = message.author?.id;
+            if (!author || RelationshipStore.isBlockedOrIgnored(author)) return;
             const me = AuthenticationStore.getId();
+            const whose = author === me ? "me" : author;
+            const emote = message.content.match(EMOTE)?.[1]?.toLowerCase();
+            if (isEmote(emote)) return cats?.emote(whose, emote);
+            const m = message.content.match(PET);
+            if (!m) {
+                const feeling = settings.store.feelings && !message.content.startsWith("!") && FEELINGS.find(([words]) => words.test(message.content));
+                if (feeling) cats?.emote(whose, feeling[1]);
+                return;
+            }
             for (const [id] of m[1].matchAll(/\d+/g)) cats?.pet(id === me ? "me" : id);
         },
     },

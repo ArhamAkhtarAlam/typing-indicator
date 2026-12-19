@@ -216,12 +216,18 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 [oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
+- **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 9 colours. Friends see your pick too.
+- **Touching:** they do something when they bump into each other. Dogs chase cats, cats chase mice, foxes chase bunnies, and bears hug everyone.
+- **Emotes:** `!emote dance` in chat, and everyone with the plugin who has the chat open sees it. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `scratch`, `bonk` and `zoomies`.
+- **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
-- **Settings:** your cat's colour, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
+- **Settings:** your animal and its colour, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
+
+The other animals are drawn by [`tools/oneko/draw.py`](tools/oneko/draw.py), starting from oneko's cat. Friends with an older version see them as a white cat.
 
 Cats never block clicks. It hides the normal oneko's cat, so you don't get two.
 
-**What gets shared:** only friends can see your cat, but they can tell you have the same chat open. The plugin sends your user ID, your mouse position inside the Discord window, your cat's colour, and one scrambled code per friend in the chat to the TypingVerbs server, which keeps it in memory for 10 seconds (70 while your cat sleeps) and never saves it. Set *multiplayer* to *Nobody* to send nothing.
+**What gets shared:** only friends can see your cat, but they can tell you have the same chat open. The plugin sends your user ID, your mouse position inside the Discord window, your animal and its colour, and one scrambled code per friend in the chat to the TypingVerbs server, which keeps it in memory for 10 seconds (70 while your cat sleeps) and never saves it. Set *multiplayer* to *Nobody* to send nothing.
 
 Windows, this plugin only:
 
