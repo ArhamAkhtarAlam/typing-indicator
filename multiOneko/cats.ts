@@ -12,18 +12,24 @@ const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = Object.keys(SHEETS);
 
 // what the white cat gets painted with (the black one is the white one's colours swapped, so you can see its face)
+// "l" is light and "d" is dark. At most 7 letters: with the longest animal in front, the server takes up to 12
 export const COATS = {
-    white: "#ffffff",
-    black: "",
-    grey: "#a3abb8",
-    orange: "#ff9f45",
-    cream: "#ffe3b3",
-    pink: "#ff9ecb",
-    blue: "#7cc0ff",
-    green: "#86e08f",
-    purple: "#c19bff",
+    white: "#ffffff", black: "", grey: "#a3abb8", rainbow: "rainbow",
+    red: "#ff5c5c", lred: "#ffa3a3", dred: "#b3202c",
+    orange: "#ff9f45", lorange: "#ffc88f", dorange: "#c25e00",
+    yellow: "#ffd93d", lyellow: "#fff3a3", dyellow: "#c99700",
+    green: "#86e08f", lgreen: "#c3f5c8", dgreen: "#2f9e44",
+    blue: "#7cc0ff", lblue: "#c0e1ff", dblue: "#2f6fd0",
+    purple: "#c19bff", lpurple: "#e2d1ff", dpurple: "#7a3fe0",
+    pink: "#ff9ecb", lpink: "#ffd2e7", dpink: "#d6487e",
+    cream: "#ffe3b3", lcream: "#fff4df", dcream: "#c9a26b",
 } as const;
 export type Coat = keyof typeof COATS;
+export const coatName = (coat: string) => {
+    const base = coat.slice(1), shaded = base in COATS;
+    return shaded ? `${coat[0] === "l" ? "Light" : "Dark"} ${base}` : coat[0].toUpperCase() + coat.slice(1);
+};
+const RAINBOW = "linear-gradient(90deg, #ff7b7b, #ffb55c, #ffe55c, #86e08f, #7cc0ff, #c19bff, #ff7b7b)";
 
 // the server passes on one short word per cat: "orange" is a cat, "dogorange" a dog. (Older versions show those as a white cat)
 export const lookOf = (animal: string, coat: string) => (animal === "cat" ? "" : animal) + coat;
@@ -41,6 +47,8 @@ const ICONS = {
     angry: ["..#...#..", "..#...#..", "###...###", ".........", ".........", "###...###", "..#...#..", "..#...#.."].map(l => l.replace(/#/g, "r")),
     music: ["...######", "...######", "...#....#", "...#....#", "...#....#", ".###..###", "####.####", ".##...##."],
     confused: ["..####...", ".##..##..", ".....##..", "....##...", "...##....", "...##....", ".........", "...##...."],
+    dots: [".........", ".........", ".........", "##.##.##.", "##.##.##.", ".........", ".........", "........."],
+    bulb: ["..#####..", ".#yyyyy#.", "#yyoyyyy#", "#yoyyyyy#", "#yyyyyyy#", ".#yyyyy#.", "..#ggg#..", "...###..."],
     shock: ["...##....", "...##....", "...##....", "...##....", "...##....", ".........", "...##....", "...##...."].map(l => l.replace(/#/g, "r")),
     sparkle: ["...y.....", "...y...y.", ".yyyyyyyy", "...y...y.", "...y.....", ".y.....y.", "yyy...yyy", ".y.....y."],
     sleepy: ["#####....", "...#.....", "..#......", ".#...###.", "#####..#.", "......#..", ".....###.", "........."].map(l => l.replace(/#/g, "b")),
@@ -70,7 +78,7 @@ const bubble = (icon: Icon) => picture([
 ]);
 
 // ---------- emotes ----------
-interface Emote { icon?: Icon; frames: [sprite: string, frame: number][]; hop?: number; steps: number; hearts?: number; }   // a step is 0.1 s
+interface Emote { icon?: Icon; frames: [sprite: string, frame: number][]; hop?: number; steps: number; hearts?: number; next?: string; }   // a step is 0.1 s
 const AROUND = ["S", "SE", "E", "NE", "N", "NW", "W", "SW"];
 export const EMOTES = {
     dance: { icon: "music", frames: [["SE", 0], ["SE", 1], ["SW", 0], ["SW", 1]], hop: 5, steps: 32 },
@@ -84,6 +92,8 @@ export const EMOTES = {
     shock: { icon: "shock", frames: [["alert", 0]], steps: 14 },
     sparkle: { icon: "sparkle", frames: [["idle", 0]], hop: 4, steps: 24 },
     nap: { icon: "sleepy", frames: [...Array(4).fill(["sleeping", 0]), ...Array(4).fill(["sleeping", 1])], steps: 60 },
+    think: { icon: "dots", frames: [["scratchSelf", 2], ["scratchSelf", 2], ["scratchSelf", 2], ["tired", 0]], steps: 32, next: "idea" },   // hmm... aha!
+    idea: { icon: "bulb", frames: [["alert", 0]], hop: 8, steps: 18 },
     scratch: { frames: [["scratchSelf", 0], ["scratchSelf", 1], ["scratchSelf", 2]], steps: 18 },
     bonk: { icon: "bonk", frames: [["tired", 0]], hop: 6, steps: 12 },
     zoomies: { icon: "sparkle", frames: [["alert", 0]], steps: 4 },   // ...and then it runs
@@ -193,6 +203,7 @@ const CSS = `
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
 .vc-cat-bubble.vc-cat-named { left: 9px; bottom: 48px; }
 .vc-cat-bubble.vc-cat-top { left: 34px; bottom: 8px; }
+@keyframes vc-cat-rainbow { to { filter: hue-rotate(360deg); } }
 @keyframes vc-cat-pop { from { transform: translateY(6px); opacity: 0; } }
 .vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); max-width: 190px; padding: 1px 6px; border-radius: 8px; overflow: hidden;
     background: #000a; color: #fff; font: 500 10px/1.4 var(--font-primary, sans-serif); white-space: nowrap; text-overflow: ellipsis; }
@@ -237,6 +248,7 @@ class Cat {
     private hunt = 0;            // ...for this many more steps
     private caught?: () => void; // what happens after the chase
     animal = "cat";
+    private look_ = "";
 
     constructor(x: number, y: number) {
         this.x = this.tx = x; this.y = this.ty = y;
@@ -252,10 +264,16 @@ class Cat {
         const [animal, coat] = readLook(look);
         if (animal !== this.animal) {
             this.animal = animal;
-            this.body.style.backgroundImage = this.body.style.maskImage = `url(${SHEETS[animal]})`;
+            this.body.style.maskImage = `url(${SHEETS[animal]})`;
         }
         const paint = COATS[coat as Coat] ?? COATS.white;
-        this.body.style.backgroundColor = paint || COATS.white;
+        const rainbow = paint === "rainbow", sheet = `url(${SHEETS[animal]})`;
+        if (look !== this.look_) {   // (only when it changes, or the rainbow starts over every time)
+            this.look_ = look;
+            this.body.style.backgroundImage = rainbow ? `${sheet}, ${RAINBOW}` : sheet;
+            this.body.style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
+        }
+        this.body.style.backgroundColor = rainbow ? "" : paint || COATS.white;
         this.body.style.filter = paint ? "" : "invert(.88)";
         this.name = name;
         this.label();
@@ -415,7 +433,10 @@ class Cat {
         if (this.scene) return this.acting();
         if (this.emoting) {
             const e = this.emoting, i = this.emoteStep++;
-            if (i >= e.steps) this.endEmote();
+            if (i >= e.steps) {
+                this.endEmote();
+                if (e.next) return this.emote(e.next as EmoteName);
+            }
             else {
                 this.sprite(...e.frames[Math.floor(i / 2) % e.frames.length]);
                 // up and down again, 6 steps per hop

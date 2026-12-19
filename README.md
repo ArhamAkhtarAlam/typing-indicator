@@ -216,9 +216,9 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 [oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
-- **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 9 colours. Friends see your pick too.
+- **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
 - **Touching:** they do something when they bump into each other. Dogs chase any cat that comes near, cats chase mice, foxes chase bunnies, and bears hug everyone.
-- **Emotes:** write `!emote dance` in chat. It isn't sent as a message: only friends who see your animal see it do that. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `scratch`, `bonk` and `zoomies`.
+- **Emotes:** write `!emote dance` in chat. It isn't sent as a message: only friends who see your animal see it do that. There's also `spin`, `jump`, `love`, `laugh`, `cry`, `angry`, `confused`, `shock`, `sparkle`, `nap`, `think`, `idea`, `scratch`, `bonk` and `zoomies`.
 - **Emotes together:** `!emote dance @friend` makes your animals run to each other and do it at the same time. You can ping more friends.
 - **Emotes for two:** `hug`, `kiss`, `highfive`, `boop`, `pat`, `cuddle`, `waltz`, `leapfrog`, `fight`, `race`, `rps` (rock paper scissors) and `chase`, like `!emote race @friend`. Everyone sees the same winner.
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.

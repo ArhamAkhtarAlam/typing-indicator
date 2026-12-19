@@ -27,7 +27,7 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore } from "@webpack/common";
 
-import { Cats, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
+import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf } from "./cats";
 
 type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
@@ -39,7 +39,8 @@ const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
 function readEmote(text: string) {
     const m = text.match(EMOTE);
-    return m && { name: m[2]?.toLowerCase(), friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
+    const name = m?.[2]?.toLowerCase();
+    return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
 }
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
@@ -49,7 +50,8 @@ const FEELINGS: [RegExp, EmoteName][] = [
     [/❤|💕|💖|💗|🥰|😍|😘|🫶|<3|\bi?ly(?:sm)?\b/iu, "love"],
     [/🎉|🥳|\b(?:ya+y+|woo+(?:hoo+)?|let'?s go+)\b/i, "jump"],
     [/😴|💤|\b(?:gn|good ?night)\b/i, "nap"],
-    [/🤔|\?{2,}|\bhuh\b/i, "confused"],
+    [/🤔|\bhmm+\b/i, "think"],
+    [/\?{2,}|\bhuh\b/i, "confused"],
 ];
 
 const TOGETHER = 400;      // ms between updates while a friend's cat is here
@@ -68,7 +70,7 @@ const settings = definePluginSettings({
     coat: {
         type: OptionType.SELECT,
         description: "Its colour (your friends see it too)",
-        options: Object.keys(COATS).map((c, i) => ({ label: c[0].toUpperCase() + c.slice(1), value: c, default: i === 0 })),
+        options: Object.keys(COATS).map((c, i) => ({ label: coatName(c), value: c, default: i === 0 })),
         onChange: () => showMine(),
     },
     multiplayer: {
