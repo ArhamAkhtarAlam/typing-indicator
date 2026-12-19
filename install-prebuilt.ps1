@@ -7,6 +7,7 @@
 # Env vars:
 #   $env:QUESTS = "1"      also add QuestCompleter (someone else's plugin that does Discord Quests for you).
 #                          Remembered after that; $env:QUESTS = "0" takes it out again
+#   $env:TIMEZONES = "1"   also add Timezones (from Equicord: shows people's local time). Remembered / "0" like QUESTS
 #   $env:UNINSTALL = "1"   take Vencord out of Discord again
 
 $ErrorActionPreference = "Stop"
@@ -37,19 +38,23 @@ foreach ($f in $Flavors) {
 }
 if (-not $Installs) { Die "couldn't find Discord in $env:LOCALAPPDATA. Install it from https://discord.com/download first" }
 
-# ---------- QuestCompleter or not ----------
-# only when asked for ($env:QUESTS = "1"); after that, running this again (or 'Fix Discord') keeps it
-$Quests = $false
-if ($env:QUESTS -eq "1") { $Quests = $true }
-elseif ($env:QUESTS -ne "0") {
-    $old = Join-Path $VencordAt "version.txt"
-    if ((Test-Path $old) -and ((Get-Content -Raw $old) -match "quests")) { $Quests = $true }
+# ---------- QuestCompleter / Timezones or not ----------
+# only when asked for ($env:QUESTS = "1", $env:TIMEZONES = "1"); after that, running this again (or 'Fix Discord') keeps them
+$OldVersion = ""
+$old = Join-Path $VencordAt "version.txt"
+if (Test-Path $old) { $OldVersion = "$(Get-Content -Raw $old)" }
+function Wanted($setting, $word) {
+    if ($setting -eq "1") { return $true }
+    if ($setting -eq "0") { return $false }
+    return ($OldVersion -match $word)
 }
-if ($Quests) { $Release = "$Release-quests" }
+$Extras = @()
+if (Wanted $env:QUESTS "quests") { $Extras += "QuestCompleter"; $Release += "-quests" }
+if (Wanted $env:TIMEZONES "timezones") { $Extras += "Timezones"; $Release += "-timezones" }
 
 # ---------- download the ready-made build ----------
 if ($env:UNINSTALL -ne "1") {
-    if ($Quests) { Say "Downloading Vencord + plugins + QuestCompleter" } else { Say "Downloading Vencord + plugins" }
+    Say ((@("Downloading Vencord", "plugins") + $Extras) -join " + ")
     $New = "$VencordAt.new"
     if (Test-Path $New) { Remove-Item -Recurse -Force $New }
     New-Item -ItemType Directory -Force -Path $New | Out-Null
@@ -180,7 +185,7 @@ Write-Host ""
 if ($env:UNINSTALL -eq "1") { Write-Host "Done, Vencord is removed." -ForegroundColor Green; return }
 Write-Host "Done! :3 Discord is starting with Vencord." -ForegroundColor Green
 $list = "AutoMeow, RandomUwU, TypingVerbs, ValorantDND, SillySpeak, MessageFX, BlueStatus, ProfileSlots, DogClicker"
-if ($Quests) { $list += ", QuestCompleter" }
+foreach ($e in $Extras) { $list += ", $e" }
 Write-Host "Settings -> Vencord -> Plugins, then turn on what you want: $list."
 Write-Host "(RandomUwU's !uwu trap: also turn on 'Let friends type !uwu' in its settings.)"
 Write-Host ""

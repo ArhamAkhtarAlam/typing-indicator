@@ -38,6 +38,14 @@ $env:QUESTS="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-in
 
 After that it stays when you run the installer again or use **Fix Discord**. To take just QuestCompleter out again, run it with `$env:QUESTS="0"`.
 
+Want **Timezones** (from [Equicord](https://github.com/Equicord/Equicord); shows people's local time on their profile and next to their messages)? Also only if you ask for it:
+
+```powershell
+$env:TIMEZONES="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex
+```
+
+It stays the same way, `$env:TIMEZONES="0"` takes it out, and you can have both. It loads timezones people have saved from `timezone.creations.works` (run by one of its makers, not us); to only use the ones you set yourself (right-click someone → **Set Local Timezone**), turn off *Use Database* in its settings.
+
 The normal Windows installer switches to this by itself if git/Node.js are missing or the build gets blocked. The ready-made build is rebuilt by GitHub Actions on every change and once a day (the `prebuilt` release). To take Vencord out again: `$env:UNINSTALL="1"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/typing-indicator/main/install-prebuilt.ps1 | iex`.
 
 Then:

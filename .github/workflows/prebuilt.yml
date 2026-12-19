@@ -41,6 +41,7 @@ jobs:
                   node-version: 24
 
             - name: Add plugins and build
+              id: main
               working-directory: vencord
               run: |
                   mkdir -p src/userplugins
@@ -58,23 +59,43 @@ jobs:
                   # normal build: just our plugins
                   build ../out "TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker"
                   echo "$(git rev-parse --short HEAD) $GITHUB_SHA" > ../out/version.txt
-                  # second build with QuestCompleter (someone else's plugin), only for people who ask for it.
+                  declare -f build > ../build.sh
+
+            # other people's plugins, only for those who ask for them: one build per combination.
+            # If one of these breaks, the step fails but the normal build is still published below
+            - name: Build with QuestCompleter and Timezones
+              working-directory: vencord
+              run: |
+                  source ../build.sh
+                  OURS="TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker"
+                  V="$(git rev-parse --short HEAD) $GITHUB_SHA"
+                  "$GITHUB_WORKSPACE/extras/timezones/add.sh" .
+                  build ../out-timezones "$OURS Timezones"
+                  echo "$V timezones" > ../out-timezones/version.txt
                   # pinned to a commit we checked so a bad update can't sneak in
                   git clone -q https://github.com/itskonv1/QuestCompleter.git src/userplugins/QuestCompleter
                   git -C src/userplugins/QuestCompleter checkout -q bf6e70a
                   # it's made for Equicord: these add the two things plain Vencord doesn't have (QuestStore, QuestTaskType)
                   cp "$GITHUB_WORKSPACE/extras/questCompleter/compat.ts" src/userplugins/QuestCompleter/
                   git -C src/userplugins/QuestCompleter apply "$GITHUB_WORKSPACE/extras/questCompleter/compat.patch"
-                  build ../out-quests "TypingVerbs ValorantDND RandomUwU AutoMeow SillySpeak MessageFX BlueStatus ProfileSlots DogClicker QuestCompleter"
-                  echo "$(git rev-parse --short HEAD) $GITHUB_SHA quests" > ../out-quests/version.txt
+                  build ../out-quests-timezones "$OURS QuestCompleter Timezones"
+                  echo "$V quests timezones" > ../out-quests-timezones/version.txt
+                  rm -r src/userplugins/timezones
+                  build ../out-quests "$OURS QuestCompleter"
+                  echo "$V quests" > ../out-quests/version.txt
 
-            - name: Publish to the "prebuilt" and "prebuilt-quests" releases
+            - name: Publish the releases
+              if: ${{ !cancelled() && steps.main.outcome == 'success' }}
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
-                  gh release view prebuilt >/dev/null 2>&1 || gh release create prebuilt --title "Prebuilt Vencord + plugins" \
-                      --notes "Built automatically. Windows: run install-prebuilt.ps1 (see the README)." --latest=false
-                  gh release upload prebuilt out/* --clobber
-                  gh release view prebuilt-quests >/dev/null 2>&1 || gh release create prebuilt-quests --title "Prebuilt Vencord + plugins + QuestCompleter" \
-                      --notes "Built automatically. Windows: \$env:QUESTS=\"1\" then run install-prebuilt.ps1 (see the README)." --latest=false
-                  gh release upload prebuilt-quests out-quests/* --clobber
+                  publish() {  # publish <release> <folder> <title> <what to set first>
+                      [ -f "$2/version.txt" ] || { echo "::warning::$1 wasn't built, keeping the old one"; return 0; }
+                      gh release view "$1" >/dev/null 2>&1 || gh release create "$1" --title "$3" \
+                          --notes "Built automatically. Windows: $4run install-prebuilt.ps1 (see the README)." --latest=false
+                      gh release upload "$1" "$2"/* --clobber
+                  }
+                  publish prebuilt out "Prebuilt Vencord + plugins" ""
+                  publish prebuilt-quests out-quests "Prebuilt Vencord + plugins + QuestCompleter" '$env:QUESTS="1" then '
+                  publish prebuilt-timezones out-timezones "Prebuilt Vencord + plugins + Timezones" '$env:TIMEZONES="1" then '
+                  publish prebuilt-quests-timezones out-quests-timezones "Prebuilt Vencord + plugins + QuestCompleter + Timezones" '$env:QUESTS="1"; $env:TIMEZONES="1" then '
