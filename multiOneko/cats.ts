@@ -164,6 +164,11 @@ const KEYBOARD = [
     ".##############################.", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwkwwkwwkwwkwwkwwkwwkwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
     "#kwkwwkwwkwwkwwkwwkwwkwwkwwkwwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwwwwwwwwwwwwkwwkwwkwwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", ".##############################.",
 ];
+// it feels around behind its back, pulls the keyboard out, swings it over its head and puts it down: sprite, x, y, degrees, behind the cat
+const PULL: [string, number, number, number, boolean?][] = [
+    ["scratchSelf", 2, -12, 90, true], ["scratchSelf", 6, -12, 85, true], ["scratchSelf", 10, -14, 70, true], ["alert", 12, -19, 45, true],
+    ["alert", 6, -29, 18], ["alert", 0, -28, 0], ["alert", 0, -12, 0], ["tired", 0, 2, 0], ["idle", 0, 0, 0],
+];
 const PAW = [".####.", "#oooo#", "#oooo#", "#oooo#", "#oooo#", "#o##o#", ".####."];
 
 // the picture in a speech bubble
@@ -318,7 +323,7 @@ const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
-.vc-cat-keyboard { position: absolute; inset: 0; }
+.vc-cat-keyboard { position: absolute; inset: 0; transform-origin: 16px 26px; }
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
 .vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
@@ -374,6 +379,7 @@ class Cat {
     private fur = "#ffffff";
     private typingUntil = 0;
     private keyboard?: HTMLDivElement;
+    private out = 0;             // how far it has pulled the keyboard out, see PULL
     private keys = 0;            // how often it hit the keyboard
     private lastKey = 0;
 
@@ -396,7 +402,7 @@ class Cat {
             this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
             const paws = pattern >= 0 && coloursOf(look).paws;
             if (paws) this.fur = `rgb(${paws.join()})`;
-            this.type(false);   // (a new keyboard with the right paws, if it's typing)
+            this.dropKeyboard();   // (it makes a new one with the right paws, if it's typing)
             style.maskImage = sheet;
             style.backgroundImage = rainbow ? `${sheet}, ${RAINBOW}` : sheet;
             style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
@@ -541,11 +547,18 @@ class Cat {
         this.keyboard?.querySelectorAll<HTMLCanvasElement>(".vc-cat-paw").forEach((paw, i) => { paw.style.top = i === down ? "20px" : "17px"; });
     }
 
+    private dropKeyboard() {
+        this.keyboard?.remove();
+        this.keyboard = undefined;
+    }
+
+    /** one step of pulling out the keyboard and typing, or of putting it away again (the same backwards, twice as fast) */
     private type(on: boolean) {
-        if (!on) {
-            this.keyboard?.remove();
-            this.keyboard = undefined;
-            return;
+        this.out = on ? Math.min(this.out + 1, PULL.length) : this.out - 2;
+        if (this.out <= 0) {
+            this.out = 0;
+            this.dropKeyboard();
+            return this.sprite("idle", 0);
         }
         if (!this.keyboard) {
             this.keyboard = document.createElement("div");
@@ -561,7 +574,12 @@ class Cat {
             this.keyboard.append(keys, ...paws);
             this.el.append(this.keyboard);
         }
-        this.sprite("idle", 0);
+        const ready = this.out === PULL.length, [sprite, x, y, turn, behind] = PULL[this.out - 1];
+        this.sprite(sprite, this.out >> 1);
+        this.keyboard.style.transform = ready ? "" : `translate(${x}px, ${y}px) rotate(${turn}deg)`;
+        this.keyboard.style.opacity = this.out === 1 ? "0" : "";   // nothing to see yet
+        this.keyboard.style.zIndex = behind ? "-1" : "";
+        this.keyboard.querySelectorAll<HTMLCanvasElement>(".vc-cat-paw").forEach(paw => { paw.style.display = ready ? "" : "none"; });
         this.paws();
     }
 
@@ -585,7 +603,7 @@ class Cat {
     step() {
         this.frames++;
         const typing = !this.busy && Date.now() < this.typingUntil;
-        if (this.keyboard && !typing) this.type(false);
+        if (this.out && (this.busy || this.asleep)) { this.out = 0; this.dropKeyboard(); }   // no time to put it away
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         if (this.asleep) {
             if (this.emoting || this.scene) this.endEmote();
@@ -637,11 +655,11 @@ class Cat {
             else this.run(dx, dy, far, SPEED * 2);
             return;
         }
-        if (typing) {
+        if (typing || this.out) {
             this.doing = null;
             this.doingFrame = 0;
-            if (!this.mine && Math.random() < .75) this.key();
-            return this.type(true);
+            if (!this.mine && this.out === PULL.length && Math.random() < .75) this.key();
+            return this.type(typing);
         }
         const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
         if (far < CLOSE) return this.idle();
