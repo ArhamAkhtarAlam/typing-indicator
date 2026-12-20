@@ -3,7 +3,7 @@
  * Like cats.ts: no Discord or Vencord code in here.
  */
 
-export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a", u: "#7a52d6" };
+export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a", u: "#7a52d6", t: "#3fb6a8", T: "#237a72", d: "#f0d07c", D: "#c79a45", v: "#4d4060", l: "#b79ae8", L: "#8f70c7" };
 
 export function picture(rows: readonly string[], colours = COLOURS) {
     const el = document.createElement("canvas");
@@ -81,6 +81,19 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
         side: { on: "neck", at: [4, 1], art: ["#########", "#rrrrrrr#", ".#######."] },
         back: { on: "neck", at: [6, 1], art: COLLAR },
     },
+    // these go with the outfits
+    maidcap: same({ on: "hat", at: [9, 7], art: [".....#########.....", "...##ooooooooo##...", "..#ooooooooooooo#..", "..#owooowoowooow#..", "..#vvrrvvvvvrrvv#..", ".#ovvrrrr#rrrrvvo#.", "#oowvvrrvvvrrvvwoo#", "#ooowooowowooowooo#", ".##.##.##.##.##.##."] }),
+    cap: { front: { on: "hat", at: [7, 6], art: [".....#####.....", "...##ttttt##...", "..#tttotottt#..", ".#ttttoootttt#.", ".#tttttottttt#.", "###############", "#TTTTTTTTTTTTT#", ".#############."] }, side: { on: "hat", at: [6, 6], art: ["....#####........", "..##ttttt##......", ".#ttttttttt#.....", ".#tttttttttt#....", ".#tttttttttt#####", ".#TTTTTTTTTTTTTT#", "..##############."] }, back: { on: "hat", at: [7, 6], art: [".....#####.....", "...##ttttt##...", "..#tttttttttt#.", ".#ttttttttttt#.", ".#tttt###tttt#.", ".#TTT#...#TTT#.", ".#####...#####."] } },
+    mask: {
+        front: { on: "hat", at: [1, 8], art: ["##.......##", "#r#.....#r#", "#rr#####rr#", "#ooorrrooo#", "#orrooorro#", "#o##ooo##o#", ".#ooooooo#.", ".#rro#orr#.", "..#ooooo#..", "...#####..."] },
+        side: { on: "hat", at: [8, 7], art: ["##.......##", "#r#.....#r#", "#rr#####rr#", "#ooorrrooo#", "#orrooorro#", "#o##ooo##o#", ".#ooooooo#.", ".#rro#orr#.", "..#ooooo#..", "...#####..."] },
+        back: { on: "hat", at: [8, -1], art: ["#rrrrrrrrrrrrrr#"] },
+    },
+    ornament: { front: { on: "hat", at: [12, 4], art: ["..##.##..", ".#rr#rr#.", ".#rryrr#.", "#rryoyrr#", ".#rryrr#.", ".#rr#rr#.", "..#####..", "..y.y.y..", "..y.y.y..", "....y.y..", "....y...."] }, side: { on: "hat", at: [8, 4], art: ["..##.##..", ".#rr#rr#.", ".#rryrr#.", "#rryoyrr#", ".#rryrr#.", ".#rr#rr#.", "..#####..", "..y.y.y..", "..y.y.y..", "....y.y..", "....y...."] }, back: { on: "hat", at: [-2, 4], art: ["..##.##..", ".#rr#rr#.", ".#rryrr#.", "#rryoyrr#", ".#rryrr#.", ".#rr#rr#.", "..#####..", "..y.y.y..", "..y.y.y..", "....y.y..", "....y...."] } },
+    propeller: same({ on: "hat", at: [7, 6], art: [".......#.......", ".......#.......", ".....#####.....", "...##ryyyb##...", "..#rrryyybbb#..", ".#rrryyyyybbb#.", ".#rrryyyyybbb#.", "###############"] }),
+    blade: same({ on: "hat", at: [5, 8], art: ["###.....###", "#ee##y##ee#", "###.....###"] }),   // turns by itself
+    straw: same({ on: "hat", at: [10, 6], art: [".....###########.....", "....#ddddddddddd#....", "....#dDdDdDdDdDd#....", "....#ddddddddddd#....", "....#rrrrrrrrrrr#....", ".####rrrrrrrrrrr####.", "#ddDddDddDddDddDddDd#", ".#ddddddddddddddddd#.", "..#################.."] }),
+    beret: same({ on: "hat", at: [9, 5], art: ["........##.......", "....#########....", "..##lllllllll##..", ".#lllllllllllll#.", "#loollllllllllLL#", ".#LLLLLLLLLLLLL#.", "..#############.."] }),
     // the bell on it swings by itself
     ball: {
         front: { on: "neck", at: [2, -1], art: [".###.", "#yoy#", "#y#y#", ".###."] },
@@ -114,8 +127,10 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell"];
-export const HAT_OPTIONS = [["none", "Nothing"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"]].map(([value, label]) => ({ value, label }));
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret"];
+/** outfit -> what goes with it */
+export const MATCHING: Record<string, string> = { catgirl: "maidcap", catboy: "cap", foxboy: "mask", foxgirl: "ornament", dogboy: "propeller", doggirl: "straw", bunnyboy: "beret", bunnygirl: "bow", furry: "cowboy" };
+export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {

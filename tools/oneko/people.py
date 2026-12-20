@@ -13,17 +13,18 @@ PEOPLE = {f"{animal}{who}": dict(animal=animal, girl=who == "girl") for animal i
 PEOPLE["furry"] = dict(animal="wolf", fur=True)
 PEOPLE["protogen"] = dict(animal="proto", fur=True, visor=True)
 
-# Everyone's own clothes and eyes: c C top, b B trousers, q Q skirt, t trim, i eyes, x mouth. Not here = from COLOURS
+# Everyone's own clothes and eyes: c C h top (normal, shadow, light), b B trousers, q Q skirt, t T trim, u cuffs and edges,
+# g something extra, y socks, z shoes, i eyes, x mouth. Not here = from COLOURS
 OWN = {
-    "catboy": dict(c="#3fb6a8", C="#2b8d84", b="#3d4050", i="#2fa868", t="#f7f7f2"),                # hoodie
-    "catgirl": dict(c="#463b57", C="#322a40", q="#463b57", Q="#322a40", t="#e8476a", i="#d9569b"),    # maid dress
-    "foxboy": dict(c="#5d50a8", C="#463b85", b="#34304a", t="#f2bf4a", i="#e08a1e"),                 # kimono
-    "foxgirl": dict(c="#f6f1ea", C="#d3cad6", q="#d63a45", Q="#ad2a38", t="#d63a45", i="#cf3440"),    # shrine maiden
-    "dogboy": dict(c="#f2b134", C="#cf8f1d", b="#4f74b3", t="#fff4d6", i="#a5622f"),                 # striped sweater
-    "doggirl": dict(c="#fff0c8", C="#e6cf98", b="#5b86c9", B="#426aa8", t="#ffd23f", i="#3f83e0"),    # overalls
-    "bunnyboy": dict(c="#b79ae8", C="#9678cc", b="#6b5b7a", t="#5a3f96", i="#8a5be0"),               # sweater and bow tie
-    "bunnygirl": dict(c="#ff9cc2", C="#e0719e", q="#ff9cc2", Q="#e0719e", t="#e8476a", i="#e0447c"),  # dress
-    "furry": dict(c="#3f9d63", C="#2d7a4a", b="#3d4050", t="#e8476a", i="#2f86e6"),                  # bandana
+    "catboy": dict(c="#3fb6a8", C="#2b8d84", h="#6fd6c8", b="#4a5578", B="#37405e", u="#237a72", g="#7f8fbd", y="#fefefe", z="#ff8a5c", i="#2fa868", t="#f7f7f2"),    # hoodie
+    "catgirl": dict(c="#4d4060", C="#362d47", h="#6b5b85", q="#4d4060", Q="#362d47", t="#e8476a", T="#a92c4b", g="#cdc3de", u="#fefefe", y="#fefefe", z="#7a4a68", i="#d9569b"),    # maid dress
+    "foxboy": dict(c="#5d50a8", C="#453a85", h="#8175cf", b="#4a4468", B="#332f4c", t="#f2bf4a", T="#c48a26", g="#e2475c", u="#f2bf4a", y="#fefefe", z="#c98a4a", i="#e08a1e"),    # kimono
+    "foxgirl": dict(c="#f6f1ea", C="#cdc1d4", h="#ffffff", q="#d63a45", Q="#a82535", t="#d63a45", T="#8f1c2c", g="#f2bf4a", u="#d63a45", y="#fefefe", z="#b3443f", i="#cf3440"),    # shrine maiden
+    "dogboy": dict(c="#f2b134", C="#c98a1c", h="#ffd06b", b="#4f74b3", B="#3a5890", t="#fff4d6", T="#dcc796", g="#ffd84d", u="#c98a1c", q="#7b4a2b", y="#fefefe", z="#d8483f", i="#a5622f"),    # striped sweater
+    "doggirl": dict(c="#fff0c8", C="#dcc48d", h="#fffbea", b="#5b86c9", B="#4068a6", t="#ffd23f", g="#ff7fa8", u="#a9c6f0", y="#ffb3c9", z="#e2475c", i="#3f83e0"),    # overalls
+    "bunnyboy": dict(c="#b79ae8", C="#9172c9", h="#d3bdf7", b="#6b5b7a", B="#51435e", t="#5a3f96", T="#38246a", g="#f3e9ff", u="#fefefe", q="#7d5fb8", y="#fefefe", z="#8a5a3c", i="#8a5be0"),    # sweater and bow tie
+    "bunnygirl": dict(c="#ff9cc2", C="#e0719e", h="#ffc4db", q="#ff9cc2", Q="#e0719e", t="#e8476a", T="#ac2849", g="#ffd9e8", u="#fefefe", y="#fefefe", z="#d23b62", i="#e0447c"),    # dress
+    "furry": dict(c="#3f9d63", C="#2a7346", h="#68c389", b="#6b6152", B="#4d4539", t="#e8476a", T="#ad2a4a", g="#938770", u="#2a7346", i="#2f86e6"),    # bandana
     "protogen": {},
 }
 COLOURS.update(x="#96403f", i="#2f86e6", t="#e8476a", q="#4b5fa8", Q="#36457f")
@@ -343,19 +344,84 @@ LEGS = {   # trousers
     "wide": ["....#bbbbbb#....", "...#bbbbbbbb#...", "..#bbb#.#bbbb#..", ".#kkk#...#kkk#..", "#www#.....#www#.", "#####.....#####."],
     "pass": ["....#bbbbbb#....", "....#bbbbbb#....", "....##bbbb#.....", "...#ww#kk#......", "...####www#.....", "......#####....."],
 }
-# everyone's own top, inside the outline: from the front and from the side
+# everyone's own top, inside the outline: from the front, the side and the back
 TOPS = {
-    "catboy": (["cCwccwCc", "ccwccwcc", "cccccccc", "cCCCCCCc"], ["ccccCw", "cccccw", "cccccc", "ccCCCC"]),
-    "catgirl": (["cwwttwwc", "ccwttwcc", "ccwwwwcc", "cwwwwwwc"], ["cccwwt", "ccccww", "ccccww", "cccwww"]),
-    "foxboy": (["cwccccwc", "ccwccwcc", "cccwwccc", "tttttttt"], ["ccccwc", "cccccw", "cccccc", "tttttt"]),
-    "foxgirl": (["ctccccrc".replace("r", "t"), "cctcctcc", "cccttccc", "qqqqqqqq"], ["cccctc", "ccccct", "cccccc", "qqqqqq"]),
-    "dogboy": (["tttttttt", "cccccccc", "tttttttt", "cccccccc"], ["tttttt", "cccccc", "tttttt", "cccccc"]),
-    "doggirl": (["cbccccbc", "cbbbbbbc", "cbbttbbc", "bbbbbbbb"], ["ccbccb", "ccbbbb", "ccbbbt", "bbbbbb"]),
-    "bunnyboy": (["cwtwwtwc", "cctttt" + "cc", "cctccTcc".replace("T", "t"), "CCCCCCCC"], ["ccccwt", "ccccct", "cccccc", "CCCCCC"]),
-    "bunnygirl": (["wwwttwww", "cwwttwwc", "cccccccc", "cwcwcwcw"], ["ccwwwt", "cccwwt", "cccccc", "cwcwcw"]),
-    "furry": (["cttttttc", "ccttttcc", "cccttccc", "cCCCCCCc"], ["cctttt", "cccttt", "cccctc", "CCCCCC"]),
+    "catboy": (["uCkkkkCu", "hctcctcC", "hctcctcC", "huuuuuuC"], ["uuCkkk", "hccctc", "hccctc", "huuuuC"], ["cuCCCCuc", "hcuCCucC", "hccuuccC", "uCuCuCuC"]),
+    "catgirl": (["wCttttCw", "wCtTTtCw", "wcwwwwcw", "CgwggwgC"], ["hcCwtt", "hcwwtT", "hcCwww", "ccgwgw"], ["wCccccCw", "cwCccCwc", "wwwCCwww", "cwgwwgwc"]),
+    "foxboy": (["hctkktcC", "hcctwtcC", "hcccttcC", "gggttggg"], ["hccctk", "hccctw", "hccccC", "gggttg"], ["hccccccC", "hccttccC", "hccttccC", "gggttggg"]),
+    "foxgirl": (["hctkktcC", "hcctwtcC", "hcccttcC", "TqggggqT"], ["hccctk", "hccctw", "hccccC", "Tqqqgg"], ["hcctccCC", "hcccccCC", "hcCccCcC", "TqgTTgqT"]),
+    "dogboy": (["wwwkkwww", "hccccccC", "tttttttT", "hccccccC"], ["ttwwwk", "hccccC", "tttttT", "hccccC"], ["tttttttT", "hccccccC", "tttttttT", "hccccccC"]),
+    "doggirl": (["hbckkcbC", "htbbbbtC", "cbBggBbC", "bbuBBubB"], ["hcbckk", "hcbbbt", "hbbBgg", "bbbbuB"], ["hbccccbC", "hcbccbcC", "hccbbccC", "bbuBBubB"]),
+    "bunnyboy": (["wwtTTtww", "hwtwwtwC", "hcgccgcC", "qCqCqCqC"], ["hCwttT", "hccctC", "hcgccC", "qCqCqC"], ["hwwwwwwC", "hcccccCC", "hcgccgcC", "qCqCqCqC"]),
+    "bunnygirl": (["wwtTTtww", "hwttttwC", "hccggccC", "tttTTttt"], ["hcwwtT", "hccwtt", "hcccgC", "ttttTt"], ["wwwwwwww", "hcwccwcC", "hccccccC", "ttTttTtt"]),
+    "furry": (["tttttttt", "cTtwwtTc", "hcCttCcC", "uuuuuuuu"], ["TttttT", "hctwtT", "hccCtC", "uuuuuu"], ["TTttttTT", "hccTTccC", "hccccccC", "uuuuuuuu"]),
 }
-BACKS = {"catgirl": "wwwwwwww", "foxboy": "tttttttt", "foxgirl": "qqqqqqqq", "doggirl": "bbbbbbbb"}   # the last row from behind
+SHORT = ["doggirl", "bunnygirl", "furry"]   # sleeves
+SHOES = {"catboy": "zwz", "catgirl": "zyz", "foxboy": "zyz", "foxgirl": "zyz", "dogboy": "zwz", "doggirl": "zwz", "bunnyboy": "zzB", "bunnygirl": "zyz"}
+def sleeves(kind, rows):
+    """cuffs where the arm comes out, and light from the left"""
+    g = [list(row) for row in rows]
+    def next_to_skin(): return [(x, y) for y, row in enumerate(g) for x, c in enumerate(row) if c == "c" and any(0 <= y + b < len(g) and 0 <= x + a < len(g[y + b]) and g[y + b][x + a] == "k" for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    if kind in SHORT and sum(row.count("c") for row in g) > 4:
+        for x, y in next_to_skin(): g[y][x] = "k"
+    for x, y in next_to_skin(): g[y][x] = "u"
+    for y, row in enumerate(g):
+        for x, c in enumerate(row):
+            if c != "c": continue
+            if kind == "dogboy" and y % 2: row[x] = "t"
+            elif row[x - 1] == "#" and row[x + 1] != "#": row[x] = "h"
+    return ["".join(row) for row in g]
+def low_part(kind, rows, back, side, skirt):
+    """trousers or a skirt, socks and shoes"""
+    out = []
+    for n, row in enumerate(rows):
+        if n > 2:
+            if kind in SHOES: row = row.replace("www", SHOES[kind]).replace("ww", "zz").replace("k", "y" if kind != "bunnygirl" or n > 3 else "k")
+            out.append(row); continue
+        g = list(row); xs = [x for x, c in enumerate(g) if c not in ".#"]
+        if not xs: out.append(row); continue
+        a, b = xs[0], xs[-1]; mid = (a + b) / 2
+        for x in xs:
+            d = abs(x - mid)
+            if not skirt:
+                last = g[x + 1] == "#"
+                if last: g[x] = "B"
+                if n == 0 and kind == "dogboy": g[x] = "g" if d < 1 and not back else "q"    # belt
+                if n == 1 and d < 1: g[x] = "B"
+                if n == 2 and kind in ("catboy", "doggirl"): g[x] = "g" if kind == "catboy" else "u"      # turned up
+                if n == 1 and kind == "furry" and x in (a, a + 1): g[x] = "g"                 # pocket
+                if kind == "foxboy" and n < 2 and (x - a) % 3 == 1: g[x] = "B"                 # pleats
+                if n == 1 and kind == "doggirl" and x == a + 1 and not back: g[x] = "g"           # a patch on the knee
+            elif kind == "catgirl":
+                apron = not back and (x > mid - 1 if side else d < 3)
+                g[x] = "w" if apron and n == 0 else ("g" if x % 2 else "w") if apron else "w" if n and x % 2 else "Q" if x % 3 == 0 else "q"
+            elif kind == "bunnygirl": g[x] = ("w" if x % 2 else "g") if n else "w" if x % 4 == 1 else "Q" if x == b else "q"
+            elif kind == "foxgirl": g[x] = "g" if not back and not n and d < 1 else "Q" if x % 3 == 0 else "q"
+        out.append("".join(g))
+    return out
+def lying(kind, rows, skirt):
+    """asleep: the same clothes, sideways"""
+    g = [list(row) for row in rows]
+    for y, row in enumerate(g):
+        edge = max([x for x, c in enumerate(row) if c in "cC"] or [0])
+        for x, c in enumerate(row):
+            if c in "cC":
+                d = edge - x
+                if kind == "dogboy": row[x] = ("t" if c == "c" else "T") if d % 4 > 1 else c
+                elif kind == "catgirl": row[x] = "w" if d in (3, 4, 5) else "g" if d == 2 else c
+                elif kind in ("foxboy", "foxgirl"): row[x] = ("T" if c == "C" else "t") if d < 2 else c
+                elif kind == "bunnygirl": row[x] = "t" if d == 1 else "g" if (x + y) % 4 == 0 else c
+                elif kind == "doggirl": row[x] = "b" if d < 3 else "t" if d == 3 and y % 2 else c
+                elif kind == "bunnyboy": row[x] = "q" if d == 0 else "g" if (x + 2 * y) % 5 == 0 else c
+                else: row[x] = "u" if d == 0 else c
+                if row[x] == "c" and (g[y - 1][x] == "#" if y else False): row[x] = "h"
+            elif c == "b":
+                if skirt: row[x] = "w" if kind != "foxgirl" and row[x + 1] != "b" else "Q" if (x + y) % 3 == 0 else "q"
+                elif row[x + 1] != "b" and kind in ("catboy", "doggirl"): row[x] = "g" if kind == "catboy" else "u"
+                elif y > len(g) - 4: row[x] = "B"
+            elif c == "k" and kind in SHOES: row[x] = "y"
+            elif c == "w" and kind in SHOES: row[x] = "z"
+    return ["".join(row) for row in g]
 SKIRT = {
     "stand": ["..#CcCCcCCcCC#..", ".#CcCCcCCcCCcC#.", ".##############.", "...#kk#..#kk#...", "..#www#..#www#..", "..#####..#####.."],
     "left": ["..#CcCCcCCcCC#..", ".#CcCCcCCcCCcC#.", ".##############.", "...#kk#..#ww#...", "..#www#..####...", "..#####........."],
@@ -508,20 +574,16 @@ def draw_layers(name, kind, stamp):
     L = {layer: empty() for layer in LAYERS}
     floppy = animal == "dog"
     skin = lambda rows: rows   # (on the furry it turns into fur in stack())
+    arms = lambda rows: skin(rows) if visor else sleeves(kind, rows)
     if visor: skin = lambda rows: [x.replace("k", "m").replace("c", "o").replace("C", "s").replace("b", "o").replace("B", "s") for x in rows]
     skirt = girl and kind != "doggirl"
     legs = {k: [x.replace("c", "q").replace("C", "Q") for x in v] for k, v in SKIRT.items()} if skirt else LEGS
-    if kind in ("catgirl", "bunnygirl"):   # an apron, and a white edge
-        for v in legs.values():
-            if kind == "catgirl" and r["view"] != "back": v[0], v[1] = (("".join("w" if 5 <= i <= 10 and c in "qQ" else c for i, c in enumerate(x))) for x in v[:2])
-            if kind == "bunnygirl": v[1] = v[1].replace("q", "w").replace("Q", "w")
     top = TOPS.get(kind)
     torso, torso_side, torso_back = TORSO, TORSO_SIDE, TORSO_BACK
     if top:
         torso = [TORSO[0], *(f"...#{x}#..." for x in top[0])]
         torso_side = [TORSO_SIDE[0], *(f"....#{x}#...." for x in top[1])]
-        if kind in BACKS: torso_back = [*TORSO_BACK[:4], f"...#{BACKS[kind]}#..."]
-        if kind == "dogboy": torso_back = [TORSO[0], *torso[1:]]
+        torso_back = [TORSO_BACK[0], *(f"...#{x}#..." for x in top[2])]
     heads = FACES.get(kind)
     hangs = lambda view, x, y: [stamp(L["hair0" if behind else "hair1"], shape, x + hx, y + hy, d, flip=d < 0, behind=behind) for shape, hx, hy, d, behind in HANGS.get(kind, {}).get(view, [])]
 
@@ -529,7 +591,8 @@ def draw_layers(name, kind, stamp):
         # lying on its side under its own tail
         hx, hy = 3, 15
         breathe = name == "sleep2"
-        put(L["body"], skin(["....###########.....", "..##ccccccccccc###..", ".#cccccccccccccbbb#.", "#ccccccccccccccbbbb#", "#cccccccCCCCCCbbbkk#", "#ccccccCCCCCCbbbkkw#", "#cccccccccccbbbb#ww#", ".##################."][breathe:]), 11, 21 + breathe)
+        lie = skin if visor else lambda rows: lying(kind, rows, skirt)
+        put(L["body"], lie(["....###########.....", "..##ccccccccccc###..", ".#cccccccccccccbbb#.", "#ccccccccccccccbbbb#", "#cccccccCCCCCCbbbkk#", "#ccccccCCCCCCbbbkkw#", "#cccccccccccbbbb#ww#", ".##################."][breathe:]), 11, 21 + breathe)
         head = art(VISOR if visor else FUR if fur else heads[0])[:14]
         put(L["head"], head, hx, hy)
         eyes(L["eyes"], hx, hy, "shut", visor)
@@ -546,6 +609,7 @@ def draw_layers(name, kind, stamp):
         up = 1 if r.get("legs") == "pass" or name in ("S2", "N2") else 0
         body = torso_side if side else torso_back if back else torso
         low = legs[r["legs"]]
+        if not visor: low = low_part(kind, low, back, side, skirt)
         if r.get("flip"): low = [x[::-1] for x in low]
         by = HY + 13
         put(L["body"], skin(low), HX, by + 5 - 0)
@@ -554,8 +618,8 @@ def draw_layers(name, kind, stamp):
         # arms
         left, right = r["arms"]
         def arm(which, x, sign):
-            if which == "down": put(L["body"], skin(ARM), x, by + 1)
-            elif which == "half": put(L["body"], skin(["####....", "#kcc#...", "##ccc#..", "..####.."] if sign < 0 else ["....####", "...#cck#", "..#ccc##", "..####.."]), x - (3 if sign < 0 else 2), by)
+            if which == "down": put(L["body"], arms(ARM), x, by + 1)
+            elif which == "half": put(L["body"], arms(["####....", "#kcc#...", "##ccc#..", "..####.."] if sign < 0 else ["....####", "...#cck#", "..#ccc##", "..####.."]), x - (3 if sign < 0 else 2), by)
         hx, hy = HX + dx, HY + dy
         arm(left, HX + 1, -1)
         if not side: arm(right, HX + 11, 1)
@@ -581,11 +645,11 @@ def draw_layers(name, kind, stamp):
         hangs(view, hx, hy)
         # arms that are in front of everything
         if side:
-            if right == "back": put(L["arms"], skin(["####", "#cc#", "#cc##", "#kk#", "####"]), HX + 4, by + 1)
-            elif right == "swing": put(L["arms"], skin(["#####.", "#ccck#", "#ccck#", "#####."]), HX + 7, by + 1)
-            elif right in ("front", "reach"): put(L["arms"], skin(FORWARD), HX + 8, by + (1 if right == "front" else -1))
-        if left == "up": put(L["arms"], skin(UP + ["#cc#"]), hx - 1, hy + 8)
-        if right == "up": put(L["arms"], skin(UP + ["#cc#"]), hx + 13, hy + 8)
+            if right == "back": put(L["arms"], arms(["####", "#cc#", "#cc##", "#kk#", "####"]), HX + 4, by + 1)
+            elif right == "swing": put(L["arms"], arms(["#####.", "#ccck#", "#ccck#", "#####."]), HX + 7, by + 1)
+            elif right in ("front", "reach"): put(L["arms"], arms(FORWARD), HX + 8, by + (1 if right == "front" else -1))
+        if left == "up": put(L["arms"], arms(UP + ["#cc#"]), hx - 1, hy + 8)
+        if right == "up": put(L["arms"], arms(UP + ["#cc#"]), hx + 13, hy + 8)
         x, y, d = r["tail"]
         tail_at = stamp(L["over" if back else "under"], TAILS[animal], x, y, d, flip=d < 0, behind=not back)
         if side: ears = [(hx + 5, hy + 2.5, -22), (hx + 9.5, hy + 2, 4)]

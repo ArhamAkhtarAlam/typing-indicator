@@ -7,8 +7,9 @@
 
 import { ANIMALS, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
 import type { Show } from "./games";
+import { Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
-import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = [...Object.keys(SHEETS).filter(k => !PEOPLE.includes(k)), ...PEOPLE];
@@ -75,6 +76,7 @@ const COAT_NAMES = Object.keys(COATS);
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
 export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own") {
+    if (hat === "match") hat = isPerson(animal) && MATCHING[outfit !== "own" && DRESSED.includes(animal) ? outfit : animal] || "none";
     const p = PATTERN_NAMES.indexOf(pattern as any), h = HATS.indexOf(hat);
     if (p < 0 && h < 0 && !isPerson(animal)) return (animal === "cat" ? "" : animal) + coat;
     const o = outfit === animal || !DRESSED.includes(animal) ? -1 : DRESSED.indexOf(outfit), s = hair === animal || !STYLED.includes(animal) ? -1 : STYLED.indexOf(hair);
@@ -609,6 +611,9 @@ class Cat {
     private back = document.createElement("div");   // what it wears behind it
     private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
     private napFrame = 0;
+    private jobs: Job[] = [];                    // what it does in its outfit when it's bored...
+    private job?: { what: Job; i: number; luck: number; el: HTMLDivElement; props: Map<string, HTMLCanvasElement>; hands: HTMLCanvasElement[]; at: number; };   // ...and now
+    private told = false;                        // on purpose: it doesn't stop when the mouse moves
     toss?: (x: number, y: number, toX: number, toY: number, big?: boolean) => void;
 
     constructor(x: number, y: number) {
@@ -626,11 +631,13 @@ class Cat {
     look(look: string, name: string) {
         if (look !== this.look_) {   // (only when it changes, or the rainbow starts over every time)
             this.look_ = look;
-            const { animal, coat, pattern, hat, skin } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
+            const { animal, coat, pattern, hat, skin, outfit } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
             const colour = COATS[coat as Coat] ?? COATS.white, rainbow = colour === "rainbow";
             this.animal = species(animal);
             this.person = isPerson(animal);
             this.hat = hat;
+            this.jobs = JOBS[outfit ?? animal] ?? [];
+            this.dropJob();
             this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
             const paws = pattern >= 0 && !this.person && coloursOf(look).paws;
             if (/(boy|girl)$/.test(animal)) this.fur = SKINS[skin][0];
@@ -708,8 +715,9 @@ class Cat {
     /** puts what it's wearing in the right place for the picture it has now */
     dress() {
         if (this.snacks && Date.now() >= this.digest) { this.snacks--; this.digest = Date.now() + 60_000; this.lift(0); }
+        if (this.job && this.job.at !== this.frames) this.dropJob();   // something else came up
         const h: Head = (this.person ? PEOPLE_HEADS : HEADS)[this.cell];
-        const on = new Set([!this.robbed && this.hat, this.hat === "bell" && !this.robbed && "ball", this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
+        const on = new Set([!this.robbed && this.hat, this.hat === "bell" && !this.robbed && "ball", this.hat === "propeller" && !this.robbed && "blade", this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
         for (const [key, el] of this.pieces) if (!on.has(key)) el.style.display = "none";
         for (const key of on) {
             const [view, name, stolen] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && (name === "mouth" && h.mouth || h[piece.on]);
@@ -725,7 +733,7 @@ class Cat {
             el.style.top = `${spot[1] - piece.at[1] - (stolen && piece.on === "hat" && !this.robbed && this.hat && WEAR[this.hat].front?.on === "hat" ? 7 : 0)}px`;
             el.style.left = `${h.mirrored ? 32 - left - piece.art[0].length : left}px`;
             const swing = name === "ball" && (this.cell !== this.wasCell || this.swings > 0) ? (this.frames % 4 < 2 ? 1 : -1) : 0;
-            el.style.transform = `${swing ? `translateX(${swing}px)` : ""}${h.mirrored ? " scaleX(-1)" : ""}`;
+            el.style.transform = `${swing ? `translateX(${swing}px)` : ""}${name === "blade" ? `scaleX(${this.swings > 0 ? [1, .6, .2, .6][this.frames % 4] : [1, .8, .5, .2, .5, .8][(this.frames >> 1) % 6]})` : ""}${h.mirrored ? " scaleX(-1)" : ""}`;
         }
     }
 
@@ -761,7 +769,7 @@ class Cat {
 
     leaveBox() {
         const { box } = this;
-        this.homing = false;
+        this.homing = this.told = false;
         if (!box) return;
         this.box = undefined;
         box.front.remove(); box.behind.remove();
@@ -804,8 +812,70 @@ class Cat {
         if (icon !== this.icon) this.say(icon);
     }
 
+    get hasJob() { return this.jobs.length > 0; }
+
+    /** on purpose, with "!emote outfit" */
+    work(luck: number) {
+        if (!this.jobs.length || this.asleep) return;
+        this.reset();
+        this.startJob(luck);
+        this.told = true;
+    }
+
+    private startJob(luck: number) {
+        this.dropJob();
+        const what = this.jobs[luck % this.jobs.length], el = document.createElement("div");
+        el.className = "vc-cat-wear";
+        const props = new Map(Object.entries(what.props).map(([name, make]) => [name, make()] as const));
+        for (const prop of props.values()) prop.style.display = "none";
+        const hands = [0, 1].map(() => picture([".##.", "#aa#", "#aa#", ".##."], { "#": "#000", a: this.fur }));
+        el.append(...props.values(), ...hands);
+        this.el.append(el);
+        this.doing = "job";
+        this.job = { what, i: 0, luck: Math.floor(luck / this.jobs.length), el, props, hands, at: this.frames };
+    }
+
+    private dropJob() {
+        if (!this.job) return;
+        this.job.el.remove();
+        this.job = undefined;
+        this.told = false;
+        if (this.doing === "job") { this.doing = null; this.doingFrame = 0; }
+        if (!this.emoting && !this.scene) { this.say(); this.lift(0); }
+    }
+
+    private working() {
+        const job = this.job!, i = job.i++;
+        if (i >= job.what.steps) { this.dropJob(); return this.sprite("idle", 0); }
+        const f = job.what.pose(i, job.luck), up = Math.round(f.hop ?? 0);
+        job.at = this.frames;
+        this.sprite(...f.sprite ?? ["idle", 0] as [string, number]);
+        this.lift(up);
+        job.el.style.transform = up ? `translateY(${-up}px)` : "";
+        if (f.icon !== this.icon) this.say(f.icon);
+        if (f.hearts) this.hearts(f.hearts);
+        for (const [name, el] of job.props) {
+            const at = f.props?.[name];
+            el.style.display = at ? "" : "none";
+            if (!at) continue;
+            el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) rotate(${Math.round(at[2] ?? 0)}deg) scale(${at[4] ?? 1})`;
+            el.style.opacity = `${at[3] ?? 1}`;
+        }
+        job.hands.forEach((el, n) => {
+            const at = f.hands?.[n];
+            el.style.display = at ? "" : "none";
+            if (at) el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`;
+        });
+    }
+
     private idle() {
         this.idleTime++;
+        if (this.doing === "job" && this.job) return this.working();
+        // more often than the rest, or you'd never see it
+        if (this.jobs.length && this.idleTime > 10 && !this.doing && Math.random() < 1 / 160) {
+            this.startJob(Math.floor(Math.random() * 1e6));
+            return this.working();
+        }
         // every ~20 seconds
         if (this.idleTime > 10 && !this.doing && Math.random() < 1 / 200) {
             const can = ["sleeping", "scratchSelf"];
@@ -823,7 +893,7 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || this.dodging || !!this.box || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
+    get busy() { return this.asleep || this.told || this.dodging || !!this.box || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     /** what there is to steal */
     get hatNow() { return this.robbed ? undefined : this.hat; }
     get snackCount() { return this.snacks; }
@@ -1083,7 +1153,7 @@ class Cat {
         this.wasCell = this.cell;
         if (this.box && !this.dodging) return this.inBox();
         // done with whatever it left the box for: back to it
-        if (this.boxLeft && !this.needed && !(this.dodging || this.held > 0 || this.scene || this.emoting || this.waiting > 0 || this.prey || this.route.length || this.lure) || this.boxLeft && this.asleep) {
+        if (this.boxLeft && !this.needed && !(this.dodging || this.told || this.held > 0 || this.scene || this.emoting || this.waiting > 0 || this.prey || this.route.length || this.lure) || this.boxLeft && this.asleep) {
             if (this.asleep || this.homing || Math.hypot(this.x - this.boxAt.x, this.y - this.boxAt.y) < 20) { this.climbIn(); return this.inBox(); }
             this.runTo(this.boxAt.x, this.boxAt.y, 60);
             this.homing = true;
@@ -1148,6 +1218,7 @@ class Cat {
             else this.run(dx, dy, far, SPEED * 2);
             return;
         }
+        if (this.told && this.job && !this.lure) return this.working();
         if (this.lure) {
             if (this.out) { this.out = 0; this.dropKeyboard(); }
             this.doing = null;
@@ -1606,6 +1677,16 @@ export class Cats {
             return k >= 48 ? undefined : { sprite: ["alert", 0], ...to, hop: k < 24 ? 0 : bounce(k, 6), icon: k < 24 ? undefined : "love", hearts: k === 25 ? 1 : 0 };
         });
     }
+
+    /** what goes with its outfit: sweeping, reading... */
+    work(id: string, seed: string) {
+        const cat = this.cats.get(id);
+        if (!cat) return;
+        cat.since = Date.now();
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        cat.work([...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7));
+    }
+    hasJob(id: string) { return !!this.cats.get(id)?.hasJob; }
 
     hatOf(id: string) { return this.cats.get(id)?.hatNow; }
 
