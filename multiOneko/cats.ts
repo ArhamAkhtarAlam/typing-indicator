@@ -731,8 +731,9 @@ class Cat {
 
     get boxed() { return !!this.box; }
 
-    /** sits in a cardboard box and peeks out, for 5 minutes or until something else happens */
-    getInBox() {
+    /** sits in a cardboard box and peeks out, until the time is up or something else happens */
+    getInBox(ms = 300_000) {
+        if (this.box) { this.box.until = Date.now() + ms; return; }   // only another time
         this.reset();
         this.doing = null;
         this.doingFrame = this.idleTime = 0;
@@ -742,7 +743,7 @@ class Cat {
         this.move();
         this.el.prepend(behind);
         this.wear.after(front);
-        this.box = { i: 0, until: Date.now() + 300_000, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
+        this.box = { i: 0, until: Date.now() + ms, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
     }
 
     leaveBox() {
@@ -772,6 +773,9 @@ class Cat {
             icon = k < 3 ? undefined : k < 16 ? "shock" : k < 24 ? "confused" : "love";
             if (k === 24) this.hearts(2);
             box.next = i + 20;
+        } else if (this.asleep) {   // Discord is minimized: it naps in there
+            box.want = -3; box.next = i + 10;
+            icon = "sleepy";
         } else if (i >= box.next) {
             box.want = box.want > 14 ? pick([peek, peek, -3]) : pick([18, 18, peek]);
             box.next = i + (box.want > 14 ? 20 : 25) + Math.floor(Math.random() * 35);
@@ -779,7 +783,7 @@ class Cat {
         box.depth += Math.sign(box.want - box.depth) * Math.min(3, Math.abs(box.want - box.depth));
         const rattle = box.knocked > 30 ? (box.knocked >> 1) % 2 * 2 - 1 : 0;
         box.front.style.transform = box.behind.style.transform = `translate(${rattle}px, ${-fall}px)`;
-        this.sprite(this.held > 0 ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
+        this.sprite(this.held > 0 || icon === "sleepy" ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
         this.lift(i < 6 ? bounce(i, 10, 6) : -box.depth);
         // nothing sticks out at the bottom
         for (const el of [this.body, this.wear, this.back]) el.style.clipPath = i < 6 ? "" : `inset(-40px -20px ${Math.max(0, box.depth + 2)}px -20px)`;
@@ -1063,8 +1067,8 @@ class Cat {
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         this.swings = this.cell !== this.wasCell ? 6 : this.swings - 1;
         this.wasCell = this.cell;
+        if (this.box) return this.inBox();
         if (this.asleep) {
-            this.leaveBox();
             if (this.emoting || this.scene) this.endEmote();
             this.route = [];
             this.prey = undefined;
@@ -1086,7 +1090,6 @@ class Cat {
             if (far > 8) this.run(dx, dy, far, Math.min(far, 34)); else this.sprite(Date.now() < this.scorched ? "tired" : "alert", 0);
             return;
         }
-        if (this.box) return this.inBox();
         if (this.held > 0) {
             this.held--;
             this.doing = null;
@@ -1552,12 +1555,15 @@ export class Cats {
     }
 
     /** in a cardboard box, or out of it again */
-    toggleBox(id: string, out?: boolean) {
+    toggleBox(id: string, out?: boolean, ms?: number) {
         const cat = this.cats.get(id);
-        if (!cat || cat.asleep) return;
+        if (!cat || cat.asleep && !cat.boxed) return;
         cat.since = Date.now();
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        if (cat.boxed || out) { if (cat.boxed) cat.emote("jump"); } else cat.getInBox();
+        if (!out && (ms || !cat.boxed)) return cat.getInBox(ms);
+        if (!cat.boxed) return;
+        cat.leaveBox();
+        cat.emote("jump");
     }
     boxOf(id: string) { return !!this.cats.get(id)?.boxed; }
 

@@ -43,10 +43,16 @@ const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 
 // "!emote dance", "!emote dance @friend" or "!emote @friend dance"
 const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
+// "!emote box 20m": friends get the seconds in the seed. Only those are 16 long
+const BOX = /^(\s*!emote\s+box)\s+(\d{1,5})\s*(s|m|h)?[a-z]*\s*$/i;
+const boxSeed = (seconds: number) => seconds.toString(36).padStart(6, "0") + newSeed().padEnd(10, "0").slice(0, 10);
+const boxTime = (seed: string) => /^0[0-9a-z]{15}$/.test(seed) ? Math.min(parseInt(seed.slice(0, 6), 36), 86_400) * 1000 || undefined : undefined;
 function readEmote(text: string) {
+    const box = text.match(BOX);
+    if (box) return { name: "box", friends: [], seconds: Math.min(Math.max(10, +box[2] * { s: 1, m: 60, h: 3600 }[(box[3] ?? "m").toLowerCase() as "s" | "m" | "h"]), 86_400) };
     const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").replace(/^(\s*!emote\s+)box\s+off\s*$/i, "$1unbox").match(EMOTE);
     const name = m?.[2]?.toLowerCase();
-    return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
+    return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]), seconds: 0 };
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
@@ -257,7 +263,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
-    else if (name === "box" || name === "unbox") cats?.toggleBox(whose, name === "unbox");
+    else if (name === "box" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "unflower") cats?.takeFlower(whose);
@@ -524,7 +530,7 @@ export default definePlugin({
                 `**With two friends:** ${list(TRIOS)}`,
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
                 "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
-                "**Box:** `box` (yours sits in a cardboard box and peeks out, `box off` gets it out), `knock @friend` (on their box)",
+                "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out), `knock @friend` (on their box)",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
             ].join("\n"));
@@ -572,7 +578,7 @@ export default definePlugin({
             if (fresh.length) say(`Sent as a normal message, so ${fresh.map(nameOf).join(", ")} can see it too. It stays hidden once they update the plugins and fully restart Discord.`);
             return;
         }
-        const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && cats?.boxOf("me") ? "unbox" : m.name!, seed = newSeed();
+        const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds ? boxSeed(m.seconds) : newSeed();
         perform("me", name, friends, seed);
         if (settings.store.multiplayer !== "off") {
             emoting = emoting.filter(e => e.name !== "rage").slice(-4);
@@ -621,7 +627,7 @@ export default definePlugin({
             const emote = readEmote(message.content);
             if (emote) {
                 const friends = emote.friends.filter(id => id !== author).map(id => id === me ? "me" : id);
-                return perform(whose, emote.name === "feed" && !friends.length ? "snack" : emote.name, friends, message.id);
+                return perform(whose, emote.name === "feed" && !friends.length ? "snack" : emote.name, friends, emote.seconds ? boxSeed(emote.seconds) : message.id);
             }
             const m = message.content.match(PET);
             if (!m) {
