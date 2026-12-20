@@ -231,7 +231,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
 - **Rain:** `!emote rain @friend` and you get caught in the rain together, until your animal comes back with an umbrella to share. `!emote rain` alone gives you your own grumpy cloud. (Idea by a friend!)
 - **Games you really play:** `!emote tug @friend` (tug of war, mash the button to pull) and `!emote rps @friend` (rock paper scissors, first to win 2). In `!emote dodge` your animal runs after your mouse and you dodge lasers, alone for a record or with `@friend` to see who lasts longer. Your friend has to click *Yes*. Ping more friends and whoever says yes first plays. Everyone else gets asked if they want to watch, or picks always or never in the settings.
-- **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!hide off` brings them back.
+- **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
 - **Shrink and growth rays:** `!emote shrink @friend` or `!emote grow @friend` makes them tiny or huge for 20 seconds. Without a friend it hits you.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
 - **Litter box:** five snacks in a short time, and... yeah.

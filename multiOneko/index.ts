@@ -51,7 +51,8 @@ function readEmote(text: string) {
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
 const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow"].includes(name!);
-// "!hide", "!hide 30s", "!hide 5m", "!hide off"
+// "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
+const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
 const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
@@ -223,6 +224,7 @@ const toldAbout = new Set<string>();
 let gaming: SentEmote[] = [];    // the same for games, these go first
 let games: Games | undefined;
 let hideTimer: number | undefined;
+let hiding = false;
 let emoting: SentEmote[] = [];   // yours, one per update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
@@ -268,6 +270,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
 /** hides everything on your screen for this many ms. 0 = show it again */
 function hide(ms: number) {
     clearTimeout(hideTimer);
+    hiding = ms > 0;
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
@@ -428,6 +431,7 @@ export default definePlugin({
         window.removeEventListener("blur", wakeUp);
         petted.clear();
         clearTimeout(hideTimer);
+        hiding = false;
         games?.stop();
         games = undefined;
         emoting = gaming = [];
@@ -440,13 +444,17 @@ export default definePlugin({
     onBeforeMessageSend(channelId: string, msg: { content: string; }) {
         const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
         const away = msg.content.match(HIDE);
+        if (away?.[3] || UNHIDE.test(msg.content)) {
+            const were = hiding;
+            hide(0);
+            return say(were ? "They're back!" : "They weren't hidden.");
+        }
         if (away) {
-            if (away[3]) { hide(0); return say("They're back!"); }
             const unit = (away[2] ?? "m").toLowerCase() as "s" | "m" | "h", n = Math.max(1, +(away[1] ?? 1));
             const ms = Math.min(n * { s: 1000, m: 60_000, h: 3_600_000 }[unit], 86_400_000);
             hide(ms);
             const left = ms === 86_400_000 ? "24 hours" : `${n} ${{ s: "second", m: "minute", h: "hour" }[unit]}${n === 1 ? "" : "s"}`;
-            return say(`All animals are hidden for ${left}, only on your screen. \`!hide off\` brings them back sooner.`);
+            return say(`All animals are hidden for ${left}, only on your screen. \`!unhide\` brings them back sooner.`);
         }
         const m = readEmote(msg.content);
         if (!m) return;
@@ -460,7 +468,7 @@ export default definePlugin({
                 `**With two friends:** ${list(TRIOS)}`,
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
-                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute.",
+                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
             ].join("\n"));
         if (m.name && Object.hasOwn(GAMES, m.name)) {
             if (games?.busy) return say("Finish the other game first!");
