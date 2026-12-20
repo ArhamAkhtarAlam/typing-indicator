@@ -607,7 +607,7 @@ class Cat {
     private wasCell = "";        // the bell swings for a moment after it moved
     private swings = 0;
     private back = document.createElement("div");   // what it wears behind it
-    private box?: { i: number; until: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
+    private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
     private napFrame = 0;
     toss?: (x: number, y: number, toX: number, toY: number, big?: boolean) => void;
 
@@ -730,24 +730,38 @@ class Cat {
     }
 
     get boxed() { return !!this.box; }
+    private boxUntil = 0;                        // it has a box until then, also while it's out of it for an emote
+    private boxAt = { x: 0, y: 0 };
+    private homing = false;                      // on its way back to it
+    needed = false;                              // others are waiting for it, so not back in the box yet
+    get boxLeft() { return Math.max(0, this.boxUntil - Date.now()); }
+    noBox() { this.boxUntil = 0; }
 
     /** sits in a cardboard box and peeks out, until the time is up or something else happens */
     getInBox(ms = 300_000) {
-        if (this.box) { this.box.until = Date.now() + ms; return; }   // only another time
+        const had = this.boxLeft > 0;
+        this.boxUntil = Date.now() + ms;
+        if (had) return;   // only another time
+        this.boxAt = { x: Math.min(Math.max(30, this.x), wide() - 30), y: Math.min(Math.max(30, this.y), high() - 24) };
+        if (!this.scene && !this.needed) this.climbIn();   // or step() does it later
+    }
+
+    private climbIn() {
         this.reset();
         this.doing = null;
         this.doingFrame = this.idleTime = 0;
         const front = boxFront(), behind = boxBack();
         front.className = "vc-cat-box"; behind.className = "vc-cat-box vc-cat-box-back";
-        this.x = Math.min(Math.max(30, this.x), wide() - 30); this.y = Math.min(Math.max(30, this.y), high() - 24);
+        if (Math.hypot(this.x - this.boxAt.x, this.y - this.boxAt.y) < 30) { this.x = this.boxAt.x; this.y = this.boxAt.y; }
         this.move();
         this.el.prepend(behind);
         this.wear.after(front);
-        this.box = { i: 0, until: Date.now() + ms, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
+        this.box = { i: 0, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
     }
 
     leaveBox() {
         const { box } = this;
+        this.homing = false;
         if (!box) return;
         this.box = undefined;
         box.front.remove(); box.behind.remove();
@@ -761,7 +775,7 @@ class Cat {
 
     private inBox() {
         const box = this.box!, i = box.i++;
-        if (Date.now() > box.until) { this.leaveBox(); return this.emote("jump"); }
+        if (!this.boxLeft) { this.boxUntil = 0; this.leaveBox(); return this.emote("jump"); }
         if (this.out) { this.out = 0; this.dropKeyboard(); }
         let icon: Icon | undefined;
         const fall = Math.max(0, 6 - i) * 14, peek = 2;   // only the eyes
@@ -1067,7 +1081,13 @@ class Cat {
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
         this.swings = this.cell !== this.wasCell ? 6 : this.swings - 1;
         this.wasCell = this.cell;
-        if (this.box) return this.inBox();
+        if (this.box && !this.dodging) return this.inBox();
+        // done with whatever it left the box for: back to it
+        if (this.boxLeft && !this.needed && !(this.dodging || this.held > 0 || this.scene || this.emoting || this.waiting > 0 || this.prey || this.route.length || this.lure) || this.boxLeft && this.asleep) {
+            if (this.asleep || this.homing || Math.hypot(this.x - this.boxAt.x, this.y - this.boxAt.y) < 20) { this.climbIn(); return this.inBox(); }
+            this.runTo(this.boxAt.x, this.boxAt.y, 60);
+            this.homing = true;
+        }
         if (this.asleep) {
             if (this.emoting || this.scene) this.endEmote();
             this.route = [];
@@ -1082,7 +1102,7 @@ class Cat {
             return;
         }
         if (this.dodging) {
-            if (this.emoting || this.scene || this.route.length) this.reset();
+            if (this.box || this.emoting || this.scene || this.route.length) this.reset();
             if (this.out) { this.out = 0; this.dropKeyboard(); }
             this.doing = null;
             const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
@@ -1433,7 +1453,7 @@ export class Cats {
         const x = this.corner.endsWith("left") ? 8 : wide() - BED[0] - 8, y = this.corner.startsWith("top") ? 40 : high() - BED[1] - 8;
         for (const b of this.beds) b.style.transform = `translate(${x}px, ${y}px)`;
         for (const c of list) {
-            const sleepy = this.corner && !c.boxed && (c.asleep || now - c.since > BEDTIME);
+            const sleepy = this.corner && !c.boxLeft && (c.asleep || now - c.since > BEDTIME);
             if (!sleepy) { c.bedAt = undefined; c.slot = -1; continue; }
             if (c.slot < 0) for (c.slot = 0; list.some(o => o !== c && o.slot === c.slot);) c.slot++;
             c.bedAt = { x: x + BED[0] / 2 + [0, -24, 24, -12, 12][c.slot % 5], y: y + (c.slot % 5 > 2 ? 4 : 8) };
@@ -1557,15 +1577,18 @@ export class Cats {
     /** in a cardboard box, or out of it again */
     toggleBox(id: string, out?: boolean, ms?: number) {
         const cat = this.cats.get(id);
-        if (!cat || cat.asleep && !cat.boxed) return;
+        if (!cat) return;
+        if (!out && (ms || !cat.boxLeft)) return cat.getInBox(ms);
         cat.since = Date.now();
-        this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        if (!out && (ms || !cat.boxed)) return cat.getInBox(ms);
+        cat.noBox();
         if (!cat.boxed) return;
         cat.leaveBox();
         cat.emote("jump");
     }
-    boxOf(id: string) { return !!this.cats.get(id)?.boxed; }
+    /** how much longer it has one */
+    boxOf(id: string) { return this.cats.get(id)?.boxLeft ?? 0; }
+    /** and it isn't out for an emote */
+    inBox(id: string) { return !!this.cats.get(id)?.boxed; }
 
     /** goes over to their box and knocks */
     knock(id: string, at: string, note?: string) {
@@ -2114,7 +2137,9 @@ export class Cats {
         this.police();
         this.actGames();
         this.dodgeLasers();
-        for (const cat of this.cats.values()) { cat.step(); cat.dress(); }
+        // on the way to an emote together, or a hat to get back: not back in the box yet
+        const needed = new Set([...this.parties.flatMap(p => p.cats), ...[...this.robberies].flatMap(([from, { thief }]) => [from, thief])]);
+        for (const cat of this.cats.values()) { cat.needed = needed.has(cat); cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
         this.moveToys();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)

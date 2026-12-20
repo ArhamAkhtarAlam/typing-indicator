@@ -45,7 +45,7 @@ const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
 // "!emote box 20m": friends get the seconds in the seed. Only those are 16 long
 const BOX = /^(\s*!emote\s+box)\s+(\d{1,5})\s*(s|m|h)?[a-z]*\s*$/i;
-const boxSeed = (seconds: number) => seconds.toString(36).padStart(6, "0") + newSeed().padEnd(10, "0").slice(0, 10);
+const boxSeed = (seconds: number) => Math.ceil(seconds).toString(36).padStart(6, "0") + newSeed().padEnd(10, "0").slice(0, 10);
 const boxTime = (seed: string) => /^0[0-9a-z]{15}$/.test(seed) ? Math.min(parseInt(seed.slice(0, 6), 36), 86_400) * 1000 || undefined : undefined;
 function readEmote(text: string) {
     const box = text.match(BOX);
@@ -263,7 +263,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
-    else if (name === "box" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed));
+    else if (name === "box" || name === "boxed" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "unflower") cats?.takeFlower(whose);
@@ -318,6 +318,19 @@ function hide(ms: number) {
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
+// whoever comes later has to hear about your box too. New friends right away, and everyone now and then, in case someone reloaded
+let seenBy = new Set<string>(), toldBox = 0;
+function tellAboutBox(ids: string[]) {
+    const fresh = ids.some(id => !seenBy.has(id)), left = cats?.boxOf("me") ?? 0, now = Date.now();
+    seenBy = new Set(ids);
+    if (!ids.length || !quiet || emoting.length) { if (fresh) toldBox = 0; return; }   // next time
+    if (!fresh && now - toldBox < 20_000) return;
+    // the first time without one: you may have reloaded while you were in it
+    if (left) emoting.push({ name: "boxed", with: [], seed: boxSeed(left / 1000) });
+    else if (!toldBox) emoting.push({ name: "unbox", with: [], seed: newSeed() });
+    toldBox = now;
+}
+
 const newSeed = () => Math.random().toString(36).slice(2, 12) || "0";
 
 async function leave() {
@@ -364,6 +377,7 @@ async function update(current: number) {
                 quiet = !!res.emotes;
                 deaf.clear();
                 for (const c of here) if (!c.hears) deaf.add(c.id);
+                tellAboutBox(here.map(c => c.id));
                 for (const e of res.emotes ?? []) if (isPal(e.id)) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
@@ -479,6 +493,8 @@ export default definePlugin({
         petted.clear();
         clearTimeout(hideTimer);
         hiding = false;
+        seenBy.clear();
+        toldBox = 0;
         letters.forEach(l => clearTimeout(l.timer));
         letters.clear();
         games?.stop();
@@ -558,6 +574,7 @@ export default definePlugin({
             if (!friends.length) return say("On whose box? Like this: `!emote knock @friend`");
             if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
             if (!cats.boxOf(friends[0])) return say("They aren't in a box right now. They can get in one with `!emote box`.");
+            if (!cats.inBox(friends[0])) return say("Their animal is out of its box for a moment. Try again when it's back.");
         }
         if (m.name === "steal") {
             if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
