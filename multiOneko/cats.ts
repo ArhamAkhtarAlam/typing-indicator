@@ -16,11 +16,11 @@ export const KINDS = [...Object.keys(SHEETS).filter(k => !PEOPLE.includes(k)), .
 /** catboys, catgirls... and the furry and the protogen. They're drawn in more colours, so they always have to be painted */
 export const isPerson = (kind: string) => PEOPLE.includes(kind);
 /** the ones that can wear other clothes. Their pictures are made of parts */
-const DRESSED = Object.keys(PARTS.outfit), STYLED = DRESSED.filter(k => k !== "furry");
-const OUTFIT_NAMES: Record<string, string> = { catboy: "Teal hoodie", catgirl: "Maid dress and headband", foxboy: "Purple kimono", foxgirl: "Shrine outfit", dogboy: "Striped sweater", doggirl: "Overalls", bunnyboy: "Lilac sweater and bow tie", bunnygirl: "Pink dress", furry: "Green top and bandana" };
+const OUTFITS = Object.keys(PARTS.outfit), DRESSED = Object.keys(PARTS.hair), STYLED = DRESSED.filter(k => k !== "furry");
+const OUTFIT_NAMES: Record<string, string> = { catboy: "Teal hoodie", catgirl: "Maid dress and headband", foxboy: "Purple kimono", foxgirl: "Shrine outfit", dogboy: "Striped sweater", doggirl: "Overalls", bunnyboy: "Lilac sweater and bow tie", bunnygirl: "Pink dress", furry: "Green top and bandana", wizard: "Wizard robe", knight: "Knight's armour", sailor: "Sailor uniform", frog: "Frog onesie", pyjamas: "Pyjamas", pirate: "Pirate", chef: "Chef", santa: "Santa" };
 const HAIR_NAMES: Record<string, string> = { catboy: "Messy and spiky", catgirl: "Twintails", foxboy: "Swept to the side, ponytail", foxgirl: "Long, straight bangs", dogboy: "Fluffy", doggirl: "Bob with a hairpin", bunnyboy: "Parted in the middle", bunnygirl: "Braids" };
 const options = (names: string[], labels: Record<string, string>) => [{ label: "Their own", value: "own" }, ...names.map(value => ({ label: labels[value], value }))];
-export const OUTFIT_OPTIONS = options(DRESSED, OUTFIT_NAMES), HAIR_OPTIONS = options(STYLED, HAIR_NAMES);
+export const OUTFIT_OPTIONS = options(OUTFITS, OUTFIT_NAMES), HAIR_OPTIONS = options(STYLED, HAIR_NAMES);
 /** a catboy is a cat when it comes to dogs, snacks and so on */
 const species = (kind: string) => kind === "furry" ? "dog" : kind.replace(/(boy|girl)$/, "");
 // [normal, shaded]. The first one is what's in the sheet
@@ -73,21 +73,24 @@ const solid = (coat: string) => rgb(coat === "black" ? FUR_BLACK : COATS[coat as
 // "x", then letters for the animal, colour, pattern (z = none), pattern colour and, if it wears something, that (z = nothing), and for the ones on two legs their skin and, if they swapped those, outfit and hair (z = their own). (Older versions show words they don't know as a white cat.)
 // So only ever add new ones at the end of those lists
 const COAT_NAMES = Object.keys(COATS);
+// (one letter isn't enough for all hats: the ones after the first 25 are "nothing", and which one it is hides in the pattern's colour, where older versions ignore it)
+const ONE_LETTER = 25, HIDE = 40;
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
 export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own") {
     if (hat === "match") hat = isPerson(animal) && MATCHING[outfit !== "own" && DRESSED.includes(animal) ? outfit : animal] || "none";
-    const p = PATTERN_NAMES.indexOf(pattern as any), h = HATS.indexOf(hat);
+    const p = PATTERN_NAMES.indexOf(pattern as any), worn = HATS.indexOf(hat), far = Math.max(0, worn - ONE_LETTER + 1), h = far ? ONE_LETTER : worn;
     if (p < 0 && h < 0 && !isPerson(animal)) return (animal === "cat" ? "" : animal) + coat;
-    const o = outfit === animal || !DRESSED.includes(animal) ? -1 : DRESSED.indexOf(outfit), s = hair === animal || !STYLED.includes(animal) ? -1 : STYLED.indexOf(hair);
+    const o = outfit === animal || !DRESSED.includes(animal) ? -1 : OUTFITS.indexOf(outfit), s = hair === animal || !STYLED.includes(animal) ? -1 : STYLED.indexOf(hair);
     const swapped = o < 0 && s < 0 ? "" : [o, s].map(i => i < 0 ? "z" : letters(i)[1]).join("");
-    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] + swapped : h < 0 ? "" : letters(h)[1]);
+    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1 + far * HIDE) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] + swapped : h < 0 ? "" : letters(h)[1]);
 }
 function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; outfit?: string; hair?: string; } {
     if (/^x[a-z]{6,10}$/.test(look)) {
         const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
+        const also = number(look.slice(5, 7)), far = Math.floor(also / HIDE);
         if (animal && coat && (PATTERN_NAMES[pattern] || pattern === 25))
-            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[number(look.slice(5, 7)) - 1], hat: HATS[look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: DRESSED[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97] };
+            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[also % HIDE - 1], hat: HATS[far ? ONE_LETTER - 1 + far : look[7] === "z" ? -1 : look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: OUTFITS[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97] };
     }
     const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
     return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1, skin: 0 };

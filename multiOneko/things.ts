@@ -3,7 +3,7 @@
  * Like cats.ts: no Discord or Vencord code in here.
  */
 
-export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a", u: "#7a52d6", t: "#3fb6a8", T: "#237a72", d: "#f0d07c", D: "#c79a45", v: "#4d4060", l: "#b79ae8", L: "#8f70c7" };
+export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a", u: "#7a52d6", t: "#3fb6a8", T: "#237a72", d: "#f0d07c", D: "#c79a45", v: "#4d4060", l: "#b79ae8", L: "#8f70c7", a: "#b9c3d6", A: "#8c98b0", N: "#35508f", E: "#4e9a33", G: "#6cc04a" };
 
 export function picture(rows: readonly string[], colours = COLOURS) {
     const el = document.createElement("canvas");
@@ -82,6 +82,18 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
         back: { on: "neck", at: [6, 1], art: COLLAR },
     },
     // these go with the outfits
+    helmet: same({ on: "hat", at: [8, 8], art: ["........##.......", ".......#rr#......", "......#rrrr#.....", ".....##rrr##.....", "...##aa#r#aa##...", "..#aoaa#y#aaaA#..", ".#aoaaa#y#aaaaA#.", ".#aaaaa#y#aaaaA#.", "#################", "#AAAAAAAyAAAAAAA#", "#################"] }),
+    sailorcap: same({ on: "hat", at: [8, 5], art: ["....#########....", "..##ooooooooo##..", ".#ooooooooooooo#.", "#ooooooooooooooo#", ".###############.", "..#NNNNNyNNNNN#..", "..#############.."] }),
+    froghood: (() => {
+        const front: Piece = { on: "hat", at: [8, 7], art: ["..####.....####..", ".#oooo#...#oooo#.", ".#o##o#####o##o#.", ".#oooo#GGG#oooo#.", "..####GGGGG####..", ".#GGGGGGGGGGGGG#.", ".#Gp#GGGGGGG#pG#.", "#GGGG#######GGGG#", "#EGGGGGGGGGGGGGE#", ".###############."] };
+        return { front, side: front, back: { ...front, art: ["..####.....####..", ".#GGGG#...#GGGG#.", ".#GGGG#####GGGG#.", ".#GGGGGGGGGGGGG#.", ".#GGGGGGGGGGGGG#.", ".#GGGGGGGGGGGGG#.", ".#GGGGGGGGGGGGG#.", "#GGGGGGGGGGGGGGG#", "#EGGGGGGGGGGGGGE#", ".###############."] } };
+    })(),
+    nightcap: same({ on: "hat", at: [6, 8], art: [".....#####.....", "...##bybbb##...", "..#bbbbbbbyb##.", "..#bybbbbb##oo#", ".#bbbbybbb#ooo#", ".#bbbbbbbbb###.", "#############..", "#ooooooooooo#..", "#ooooooooooo#..", "#############.."] }),
+    tricorn: (() => {
+        const front: Piece = { on: "hat", at: [9, 7], art: ["........###........", ".....###kkk###.....", "...##kkkkkkkkk##...", "..#kkkkoooookkkk#..", ".#kkkkko#o#okkkkk#.", "#kkkkkkkoookkkkkkk#", "#yyykkkkkkkkkkkyyy#", ".###yyyyyyyyyyy###.", "....###########...."] };
+        return { front, side: front, back: { ...front, art: front.art.map(row => row.replace(/o#o#o|o+/, c => "k".repeat(c.length))) } };
+    })(),
+    chefhat: same({ on: "hat", at: [7, 9], art: ["...####.####...", "..#oooo#oooo#..", ".#ooooooooooo#.", "#ooowoooowoooo#", "#ooowoooowoooo#", ".#oowoooowooo#.", "..#owoooowoo#..", "..#ooooooooo#..", "..#wwwwwwwww#..", "..###########.."] }),
     maidcap: same({ on: "hat", at: [9, 7], art: [".....#########.....", "...##ooooooooo##...", "..#ooooooooooooo#..", "..#owooowoowooow#..", "..#vvrrvvvvvrrvv#..", ".#ovvrrrr#rrrrvvo#.", "#oowvvrrvvvrrvvwoo#", "#ooowooowowooowooo#", ".##.##.##.##.##.##."] }),
     cap: { front: { on: "hat", at: [7, 6], art: [".....#####.....", "...##ttttt##...", "..#tttotottt#..", ".#ttttoootttt#.", ".#tttttottttt#.", "###############", "#TTTTTTTTTTTTT#", ".#############."] }, side: { on: "hat", at: [6, 6], art: ["....#####........", "..##ttttt##......", ".#ttttttttt#.....", ".#tttttttttt#....", ".#tttttttttt#####", ".#TTTTTTTTTTTTTT#", "..##############."] }, back: { on: "hat", at: [7, 6], art: [".....#####.....", "...##ttttt##...", "..#tttttttttt#.", ".#ttttttttttt#.", ".#tttt###tttt#.", ".#TTT#...#TTT#.", ".#####...#####."] } },
     mask: {
@@ -127,10 +139,10 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret"];
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret", "helmet", "sailorcap", "froghood", "nightcap", "tricorn", "chefhat"];
 /** outfit -> what goes with it */
-export const MATCHING: Record<string, string> = { catgirl: "maidcap", catboy: "cap", foxboy: "mask", foxgirl: "ornament", dogboy: "propeller", doggirl: "straw", bunnyboy: "beret", bunnygirl: "bow", furry: "cowboy" };
-export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"]].map(([value, label]) => ({ value, label }));
+export const MATCHING: Record<string, string> = { catgirl: "maidcap", catboy: "cap", foxboy: "mask", foxgirl: "ornament", dogboy: "propeller", doggirl: "straw", bunnyboy: "beret", bunnygirl: "bow", furry: "cowboy", wizard: "wizard", knight: "helmet", sailor: "sailorcap", frog: "froghood", pyjamas: "nightcap", pirate: "tricorn", chef: "chefhat", santa: "santa" };
+export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"], ["helmet", "Knight's helmet"], ["sailorcap", "Sailor hat"], ["froghood", "Frog hood"], ["nightcap", "Nightcap"], ["tricorn", "Pirate hat"], ["chefhat", "Chef's hat"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {

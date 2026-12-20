@@ -192,7 +192,7 @@ def part(kind, layers):
     """Those layers under each other, and next to each the fur patterns for it"""
     out = [[COLOURS["."]] * 512 for _ in range(128 * len(layers))]
     for name, at in AT.items():
-        _, _, tail, spot, L, ears, all_tail = people.draw_layers(name, kind, stamp)
+        _, _, tail, spot, L, ears, all_tail = people.draw_layers(name, kind if kind in people.PEOPLE else "catboy", stamp, kind)
         for n, layer in enumerate(layers):
             own = layer in ("under", "over")
             g, found = L[layer], people.marks(name, L[layer], ears if own else set(), tail, spot, all_tail if own else {None}, "oskd" if layer in ("body", "arms") else "os")
@@ -224,7 +224,7 @@ if __name__ == "__main__":
     lines += ["};", "", "// the ones on two legs, in parts: layers under each other, with their fur patterns on the right. In which order they go on top of each other is in LAYERS", "export const PARTS: Record<string, Record<string, string>> = {"]
     for p, layers in people.PARTS.items():
         lines.append(f"    {p}: {{")
-        for k in people.DRESSED:
+        for k in people.OUTFITS if p == "outfit" else people.DRESSED:
             if p == "animal" and any(people.PEOPLE[k]["animal"] == people.PEOPLE[o]["animal"] for o in people.DRESSED[:people.DRESSED.index(k)]): continue
             tmp = HERE / ".tmp.png"
             px.write(tmp, part(k, layers))

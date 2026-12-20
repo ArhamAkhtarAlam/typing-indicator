@@ -171,17 +171,127 @@ const charge: Job = {
     },
 };
 
-export const JOBS: Record<string, Job[]> = { catgirl: [sweep, tea], catboy: [game], foxboy: [fan], foxgirl: [bless], dogboy: [juggle], doggirl: [garden], bunnyboy: [read], bunnygirl: [bubbles], furry: [camp], protogen: [charge] };
+const arc = (i: number, from: number, to: number, a: [number, number], b: [number, number], high: number): Spot => {
+    const t = Math.min(1, Math.max(0, (i - from) / (to - from)));
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * high * t * (1 - t)];
+};
+// the outfits that aren't anyone's own
+const FROG = art([".##..##.", "#oG##oG#", "#G#GG#G#", "#GGGGGG#", "#G####G#", ".#GGGG#.", "########"]);
+const BAT = art(["#.........#", "##.#...#.##", "#L###L###L#", "#LLLrLrLLL#", ".#LLLLLLL#.", "..#.###.#.."]);
+const BUNNY = art([".##.##.", ".#o#o#.", ".#p#p#.", ".#ooo#.", "#o#o#o#", "#oopoo#", ".#####."]);
+const CLOUD = art(["..###.##...", ".#ooo#oo##.", "#ooowooooo#", "#owooooowo#", ".#ooowooo#.", "..###.###.."]);
+const WAND = art(["..y..", ".yoy.", "yyoyy", ".yyy.", ".#n#.", ".#n#.", ".#n#.", ".#n#.", ".###."]);
+const spell: Job = {
+    steps: 96, props: { wand: WAND, star: STAR, star2: STAR, star3: STAR, cloud: CLOUD, frog: FROG, bat: BAT, bunny: BUNNY },
+    pose(i, luck) {
+        const what = (["frog", "bunny", "bat"] as const)[luck % 3], t = i - 48, ring = (n: number): Spot => [30 + Math.cos(i / 4 + n) * (14 - i / 5), 18 + Math.sin(i / 4 + n) * (10 - i / 7), 0, i % 4 < 3 ? 1 : 0];
+        return {
+            sprite: i < 48 ? RIGHT_UP : ["idle", 0], hop: i < 48 ? hop(i, 8, 2) : t > 16 && what !== "frog" ? hop(i) : 0, icon: i > 8 && i < 40 ? "dots" : t < 8 ? undefined : what === "frog" ? "confused" : "sparkle",
+            props: { wand: i < 48 ? [19, 0, 10 + wave(i, 10, 25)] : [20, 13, 20], ...(i < 48 ? { star: ring(0), star2: ring(2.1), star3: ring(4.2) } : {}), [what]: t > 3 ? [what === "bat" ? 26 + wave(i, 18, 3) : 28, what === "bat" ? 6 + wave(i, 7, 2) : 21 - hop(i, 8, 4)] : undefined, cloud: t >= 0 && t < 10 ? [26, 18, 0, 1 - t / 12, 1 + t / 16] : undefined },
+            hands: i < 48 ? [] : [[20, 20]],
+        };
+    },
+};
+const SWORD = art(["..#..", ".#o#.", ".#oA#", ".#oA#", ".#oA#", ".#oA#", ".#oA#", ".#oA#", "#####", "#yyy#", ".#n#.", ".#n#.", "..#.."].map(r => r.slice(0, 5)));
+const DUMMY = art(["...####...", "..#dddd#..", "..#d#d##..", "..#dddd#..", "####dd####", "#ddrrrrdd#", "####rr####", "..#drrd#..", "..#dddd#..", "...#nn#...", "...#nn#...", "..######.."]);
+const spar: Job = {
+    steps: 92, props: { dummy: DUMMY, sword: SWORD, star: STAR, star2: STAR },
+    pose(i) {
+        const t = i % 12, hit = i < 64 && t >= 5 && t < 8, down = i >= 60;
+        return {
+            sprite: i < 64 ? ["idle", 0] : RIGHT_UP, icon: i < 60 ? i > 12 && i < 40 ? "angry" : undefined : "sparkle", hop: i >= 66 ? hop(i) : hit ? 2 : 0,
+            props: { dummy: down ? [34, 20 + Math.min(4, (i - 60) / 2), Math.min(90, (i - 60) * 11)] : [32, 16, hit ? 14 : wave(i, 6, t > 7 ? 5 : 0)], sword: i < 64 ? [21 + (hit ? 4 : 0), 9, t < 5 ? -20 + t * 4 : hit ? 70 : 10] : [19, -5], star: hit ? [32, 12] : undefined, star2: i >= 66 && i % 6 < 3 ? [2, 8] : undefined },
+            hands: i < 64 ? [[21 + (hit ? 2 : 0), 19]] : [],
+        };
+    },
+};
+const PLANE = art(["##.........", "#o###......", ".#ooo###...", "..#wwwoo##.", ".#oooooo##.", "#o######...", "##........."]);
+const paper: Job = {
+    steps: 104, props: { sheet: art(["########", "#oooooo#", "#owwwwo#", "#oooooo#", "#owwwoo#", "#oooooo#", "########"]), half: art(["######", "#oooo#", "#owww#", "#oooo#", "######"]), plane: PLANE },
+    pose(i) {
+        const t = (i - 44) / 40, a = t * Math.PI * 2, flying = t >= 0 && t < 1;   // a big round, and back on its own head
+        return {
+            sprite: [i < 36 ? i % 12 < 2 ? "tired" : "idle" : i < 44 ? "idle" : t >= 1 && i < 92 ? "tired" : "idle", 0], icon: i < 36 ? "dots" : flying ? "music" : i < 94 ? "shock" : "laugh", hop: flying && t < .5 ? hop(i) : 0,
+            props: { sheet: i < 18 ? [12, 19] : undefined, half: i >= 18 && i < 36 ? [13, 20] : undefined, plane: i < 36 ? undefined : i < 44 ? [17, 16, -15] : flying ? [10 + Math.sin(a) * 34, -2 - Math.sin(a / 2) * 18 + 18 * (1 - t) * (t < .15 ? 1 : 0), t < .5 ? -25 : 205 - t * 25] : [10, 1 + Math.min(2, (i - 84) / 3)] },
+            hands: i < 44 ? [[10, 22], [i < 36 ? 19 : 18, 22]] : [],
+        };
+    },
+};
+const FLY = art(["w.w", "ow.", ".##", ".##"]);
+const TONGUE = art(["#".repeat(16), "#" + "r".repeat(14) + "#", "#".repeat(16)]);
+const snack: Job = {
+    steps: 88, props: { tongue: TONGUE, fly: FLY, star: STAR },
+    pose(i, luck) {
+        const miss = luck % 3 === 0, buzz: Spot = [31 + wave(i, 13, 5), 9 + wave(i, 8, 4)], zap = i >= 46 && i < 54;
+        return {
+            sprite: [zap || i > 54 && i < 66 && !miss ? "tired" : "idle", 0], icon: i > 16 && i < 44 ? "dots" : i < 56 ? undefined : miss ? i < 72 ? "confused" : "angry" : "love", hop: !miss && i > 62 && i < 80 ? hop(i) : 0, hearts: !miss && i === 64 ? 1 : 0,
+            props: { tongue: zap ? [17, 15, -12, 1, 1] : undefined, fly: i < 46 ? buzz : miss ? i < 54 ? [31, 2] : [13 + wave(i, 16, 13), -3 + wave(i, 8, 3)] : i < 50 ? [32, 12] : i < 54 ? [26, 14] : undefined, star: zap && i < 49 ? [32, 11] : undefined },
+        };
+    },
+};
+const TEDDY = art([".##...##.", "#nn###nn#", "#nnnnnnn#", ".#n#n#n#.", ".#ndddn#.", "..#####..", ".#nnrnn#.", "#n#nnn#n#", ".##nnn##.", "..##.##.."]);
+const snooze: Job = {
+    steps: 104, props: { teddy: TEDDY, bubble: bubble(1) },
+    pose(i) {
+        const off = i > 18 && i < 78, pop = i >= 78;
+        return {
+            sprite: [i < 8 || pop ? "idle" : i < 86 ? "tired" : "idle", 0], icon: i < 18 && i > 6 ? "sleepy" : pop && i < 92 ? "shock" : pop ? "love" : undefined, hop: pop && i < 84 ? 5 : off && i % 24 > 20 ? -1 : 0,
+            props: { teddy: [11.5, 18 + (off ? Math.round(wave(i, 20, .6)) : 0)], bubble: off ? [17, 12, 0, 1, .5 + .45 * Math.abs(Math.sin(i / 20 * Math.PI))] : undefined }, hands: [[9, 23], [20, 23]],
+        };
+    },
+};
+const CHEST = ["..#############..", ".#nnnnnnnnnnnnn#.", "#nnnnnnnnnnnnnnn#", "#yyyyyyyyyyyyyyy#", "#################", "#nnnnnn#y#nnnnnn#", "#nnnnnn###nnnnnn#", "#nnnnnnnnnnnnnnn#", "#################"];
+const CHEST_OPEN = ["..#############..", ".#kkkkkkkkkkkkk#.", "#yyyyyyyyyyyyyyy#", "#################", "#yoyyyfyyyoyyyfy#", "#################", "#nnnnnn#y#nnnnnn#", "#nnnnnn###nnnnnn#", "#nnnnnnnnnnnnnnn#", "#################"];
+const COIN = art([".##.", "#oy#", "#yf#", ".##."]);
+const loot: Job = {
+    steps: 108, props: { glass: art(["....######", "####nn#bb#", "#yynnn#bb#", "####nn#bb#", "....######"]), chest: art(CHEST), open: art(CHEST_OPEN), coin: COIN, coin2: COIN, boot: art(["####..", "#nn#..", "#nn#..", "#nn###", "#nnnn#", "######"]), star: STAR },
+    pose(i, luck) {
+        const gold = luck % 3 > 0, t = i - 64, shake = i > 50 && t < 0 ? i % 2 : 0;
+        return {
+            sprite: i < 36 ? ["idle", 0] : [t > 0 && t < 6 ? "tired" : "idle", 0], icon: i > 6 && i < 34 ? "dots" : i >= 36 && i < 48 ? "shock" : t > 6 ? gold ? "sparkle" : "cry" : undefined, hop: gold && t > 6 && t < 34 ? hop(i) : 0,
+            props: {
+                glass: i < 36 ? [18, 11, wave(i, 24, 8)] : undefined, chest: i >= 36 && t < 0 ? [29 + shake, 19 + Math.max(0, 41 - i) * 2, 0, Math.min(1, (i - 35) / 5)] : undefined, open: t >= 0 ? [29, 18] : undefined,
+                ...(t < 0 ? {} : gold ? { coin: arc(t % 14, 0, 14, [35, 18], [27, 26], 16), coin2: arc((t + 7) % 14, 0, 14, [38, 18], [47, 26], 20), star: i % 6 < 3 ? [33, 8] as Spot : undefined } : { boot: [34, 12 - Math.min(6, t)] as Spot }),
+            },
+            hands: i < 36 ? [[20, 14]] : [],
+        };
+    },
+};
+const PAN = art(["#############....", "#kkkkkkkkkkk#####", ".#gggggggggknnnn#", "..##########.####"].map(r => [...r].reverse().join("")));
+const CAKE = art([".########.", "#dddyyddd#", "#DDDDDDDD#", ".########."]);
+const flip: Job = {
+    steps: 104, props: { pan: PAN, cake: CAKE, star: STAR },
+    pose(i, luck) {
+        const oops = luck % 3 === 0, n = Math.floor(i / 22), t = i % 22, up = i < 66 && t > 8, high = 8 + n * 6, f = Math.min(1, (t - 8) / 13), end = i - 66;
+        const pan: Spot = [21, 18 + (up && t < 11 ? -2 : 0), i < 66 && t > 5 && t <= 8 ? 8 : 0];
+        return {
+            sprite: [end > 0 && oops && end < 14 ? "tired" : "idle", 0], icon: end < 0 ? up && n === 2 ? "shock" : i > 6 ? "music" : undefined : oops ? end < 14 ? "confused" : "laugh" : "love", hop: !oops && end > 4 && end < 24 ? hop(i) : 0, hearts: !oops && end === 6 ? 2 : 0,
+            props: { pan, cake: end >= 0 ? oops ? [11, 1] : [27, 15] : up ? [27 + (oops && n === 2 ? -16 * f : 0), 15 - 4 * high * f * (1 - f) - (oops && n === 2 ? 14 * f : 0), 360 * f] : [27, 15 + (pan![1] - 18)], star: !oops && end > 4 && i % 6 < 3 ? [42, 6] : undefined },
+            hands: [[20, 19 + (up && t < 11 ? -2 : 0)]],
+        };
+    },
+};
+const GIFT = art(["..##...##..", ".#yy#.#yy#.", "..##yyy##..", "###########", "#rrrryrrrr#", "###########", ".#rrryrrr#.", ".#rrryrrr#.", ".#rrryrrr#.", ".#########."]);
+const GIFT_OPEN = art(["###########", "#kkkkkkkkk#", "###########", ".#rrryrrr#.", ".#rrryrrr#.", ".#rrryrrr#.", ".#########."]);
+const COAL = art(["..###..", ".#kkk##", "#kgkkk#", "#kkkvk#", ".#####."]);
+const unwrap: Job = {
+    steps: 100, props: { gift: GIFT, box: GIFT_OPEN, teddy: TEDDY, coal: COAL, star: STAR, star2: STAR },
+    pose(i, luck) {
+        const coal = luck % 4 === 0, t = i - 46, shake = i > 12 && t < 0 && i % 16 < 9 ? i % 2 * 2 - 1 : 0;
+        return {
+            sprite: [i % 30 < 3 || coal && t > 12 ? "tired" : "idle", 0], icon: i > 10 && i < 44 ? "dots" : t < 4 ? undefined : coal ? t < 14 ? "shock" : "cry" : "love", hop: !coal && t > 6 && t < 30 ? hop(i) : 0, hearts: !coal && t === 8 ? 2 : 0,
+            props: { [coal ? "coal" : "teddy"]: t < 0 ? undefined : [coal ? 13 : 12, 20 - Math.min(coal ? 3 : 4, t)], gift: t < 0 ? [10.5 + shake, 18, shake * 5] : undefined, box: t >= 0 ? [10.5, 22] : undefined, star: t > 4 && !coal && i % 6 < 3 ? [2, 8] : undefined, star2: t > 4 && !coal && i % 6 > 2 ? [27, 6] : undefined }, hands: [[8, 24], [21, 24]],
+        };
+    },
+};
+
+export const JOBS: Record<string, Job[]> = { catgirl: [sweep, tea], catboy: [game], foxboy: [fan], foxgirl: [bless], dogboy: [juggle], doggirl: [garden], bunnyboy: [read], bunnygirl: [bubbles], furry: [camp], protogen: [charge], wizard: [spell], knight: [spar], sailor: [paper], frog: [snack], pyjamas: [snooze], pirate: [loot], chef: [flip], santa: [unwrap] };
 
 // ---------- together ----------
 /** two of them: they each do their own thing first, and then the host shares it. The host is always on the left, the guest GAP further */
 export interface Combo { steps: number; props: Job["props"]; guestProps?: Job["props"]; host(i: number, luck: number): Frame; guest(i: number, luck: number, keepsReading: boolean): Frame; }
 export const GAP = 46, ALONE_STEPS = 32;
 const G = GAP, MID = 16 + GAP / 2;
-const arc = (i: number, from: number, to: number, a: [number, number], b: [number, number], high: number): Spot => {
-    const t = Math.min(1, Math.max(0, (i - from) / (to - from)));
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * high * t * (1 - t)];
-};
 const CUP = art([".####.", ".#oo##", ".#oo.#", ".#oo##", "..##.."]);
 const serve: Combo = {
     steps: 84,
@@ -328,5 +438,82 @@ const jolt: Combo = {
     },
     guest: i => ({ sprite: i > 36 && i < 52 ? ["alert", 0] : [i > 52 && i < 62 ? "tired" : "idle", 0], hop: i > 36 && i < 52 ? i % 2 * 3 : i > 72 && i < 88 ? hop(i + 2) : 0, icon: i > 10 && i < 34 ? "dots" : i > 52 && i < 68 ? "dizzy" : i > 70 ? "laugh" : undefined, soot: i > 44 && i < 70 && i % 4 < 3 }),
 };
-const COMBOS: Record<string, Combo> = { catgirl: serve, catboy: versus, foxboy: breeze, foxgirl: blessing, dogboy: passing, doggirl: gift, bunnyboy: story, bunnygirl: popping, furry: roast, protogen: jolt };
+// (the outfits that aren't anyone's own)
+const nods = (i: number): [string, number] => [i % 36 < 3 ? "tired" : "idle", 0];
+const float: Combo = {
+    steps: 104, props: { Wand: WAND, StarA: STAR, StarB: STAR, StarC: STAR },
+    host(i, luck) {
+        const on = i > 10 && i < 70, round = (n: number): Spot => on ? [G + 13 + Math.cos(i / 5 + n) * 19, 14 + Math.sin(i / 5 + n) * 7 - lifted(i), 0, (i + Math.round(n)) % 4 < 3 ? 1 : 0] : undefined;
+        return { sprite: i < 72 ? RIGHT_UP : ["idle", 0], hop: i < 72 ? hop(i, 10, 1.5) : 0, icon: i > 78 ? luck % 2 ? "laugh" : "sparkle" : undefined, hands: i < 72 ? [] : [[20, 20]], props: { Wand: i < 72 ? [19, 0, 25 + wave(i, 12, 18)] : [20, 13, 20], StarA: round(0), StarB: round(2.1), StarC: round(4.2) } };
+    },
+    guest: (i, luck) => ({ sprite: i > 14 && i < 72 ? ["alert", 0] : [luck % 2 && i >= 72 && i < 90 ? "tired" : "idle", 0], hop: lifted(i), icon: i > 12 && i < 34 ? "shock" : i > 40 && i < 68 ? "love" : i > 74 ? luck % 2 ? "dizzy" : "sparkle" : undefined, hearts: i === 90 ? 2 : 0 }),
+};
+const lifted = (i: number) => i < 12 || i > 76 ? 0 : i < 26 ? (i - 12) * 1.3 : i < 70 ? 18 + wave(i, 18, 2) : Math.max(0, 18 - (i - 70) ** 2 * .6);
+const knighting: Combo = {
+    steps: 96, props: { Sword: SWORD, Long: art(["...##".padEnd(32, "."), "####y" + "#".repeat(26) + ".", "#nnny" + "o".repeat(25) + "##", "####y" + "A".repeat(25) + "#.", "...##" + "#".repeat(25) + ".."]), StarA: STAR, StarB: STAR },
+    host(i) {
+        const dub = i > 14 && i < 62, left = i < 38;   // one shoulder, then the other
+        return {
+            sprite: i >= 66 ? RIGHT_UP : ["idle", 0], icon: i > 4 && i < 14 ? "dots" : i > 66 ? "sparkle" : undefined, hop: i > 70 ? hop(i) : 0, hands: i < 66 ? [[22, 17]] : [],
+            props: { Sword: i >= 66 ? [19, -5] : dub ? undefined : [22, 6, 8], Long: dub ? [20 + (left ? 0 : 5), 16 - Math.abs(wave(i - 14, 48, 5)), -Math.abs(wave(i - 14, 48, 12))] : undefined, StarA: dub && (i > 22 && i < 28 || i > 46 && i < 52) ? [G + (left ? 3 : 17), 14] : undefined, StarB: i > 66 && i % 6 < 3 ? [G + 12, -4] : undefined },
+        };
+    },
+    guest: i => ({ sprite: i > 10 && i < 64 ? ["tired", 0] : i > 66 ? i % 12 < 6 ? LEFT_UP : RIGHT_UP : ["idle", 0], hop: i > 10 && i < 64 ? -2 : i > 66 ? hop(i, 6, 7) : 0, icon: i > 66 ? "sparkle" : undefined, hearts: i === 70 ? 2 : 0 }),
+};
+const airmail: Combo = {
+    steps: 108, props: { Plane: PLANE, Back: art(["##.........", "#o###......", ".#ooo###...", "..#wwwoo##.", ".#oooooo##.", "#o######...", "##........."].map(r => [...r].reverse().join(""))) },
+    host(i) {
+        const there = i < 40, back = i >= 56 && i < 80;
+        return {
+            sprite: i > 8 && i < 16 ? RIGHT_UP : ["idle", 0], icon: i > 80 ? "love" : undefined, hop: i > 82 && i < 98 ? hop(i) : 0, hearts: i === 84 ? 2 : 0, hands: i < 10 ? [[18, 22]] : i >= 80 ? [[9, 22], [20, 22]] : [],
+            props: { Plane: there ? i < 10 ? [17, 16, -15] : arc(i, 10, 40, [18, 8], [G + 8, 17], 22)!.concat(-25 + (i - 10) * 1.8) as unknown as Spot : undefined, Back: back ? arc(i, 56, 80, [G + 4, 8], [10, 17], 22)!.concat(25 - (i - 56) * 2) as unknown as Spot : i >= 80 ? [10, 18] : undefined },
+        };
+    },
+    guestProps: { Letter: art(["#########", "#ooooooo#", "#orrorro#", "#orrrrro#", "#oorrroo#", "#ooorooo#", "#########"]) },
+    guest: i => ({ sprite: i >= 54 && i < 62 ? LEFT_UP : nods(i), icon: i > 14 && i < 38 ? "shock" : i > 42 && i < 54 ? "love" : i > 84 ? "laugh" : undefined, props: { Letter: i >= 40 && i < 54 ? [11, 19] : undefined }, hands: i >= 40 && i < 54 ? [[9, 22], [20, 22]] : [] }),
+};
+const boop: Combo = {
+    steps: 92, props: { Tongue: art(["#".repeat(G - 10), "#" + "r".repeat(G - 12) + "#", "#".repeat(G - 10)]) }, guestProps: { Fly: FLY, StarA: STAR },
+    host: i => ({ sprite: [i >= 44 && i < 52 ? "tired" : "idle", 0], icon: i > 22 && i < 42 ? "dots" : i > 56 ? i < 70 ? "love" : "laugh" : undefined, hop: i > 70 && i < 88 ? hop(i) : 0, props: { Tongue: i >= 44 && i < 51 ? [17, 15] : undefined } }),
+    guest: i => ({ sprite: i >= 45 && i < 60 ? ["alert", 0] : nods(i), hop: i >= 45 && i < 51 ? 4 : i > 72 && i < 88 ? hop(i + 2) : 0, icon: i > 26 && i < 42 ? "confused" : i >= 45 && i < 60 ? "shock" : i > 68 ? "laugh" : undefined, props: { Fly: i < 24 ? [-12 + wave(i, 13, 6) + i, 6 + wave(i, 7, 4)] : i < 46 ? [14, 13] : undefined, StarA: i >= 45 && i < 49 ? [13, 12] : undefined } }),
+};
+const tuckIn: Combo = {
+    steps: 120, props: { Teddy: TEDDY, Note: art(["..###", "..#.#", "..#.#", "###.#", "#####"], { "#": "#fff" }) }, guestProps: { Mine: TEDDY },
+    host: i => ({ sprite: i < 76 ? nods(i) : i < 84 ? ["tired", 0] : ["sleeping", Math.floor(i / 4)], icon: i > 26 && i < 72 ? "music" : i >= 76 && i < 84 ? "sleepy" : undefined, hands: i < 8 ? [[9, 23], [20, 23]] : [], props: { Teddy: i < 8 ? [11.5, 18] : i < 22 ? arc(i, 8, 22, [13, 18], [G + 10, 18], 8) : undefined, Note: i > 30 && i < 72 ? drift(i, 20, 26, 10, 12, -14) : undefined } }),
+    guest: i => ({ sprite: i < 34 ? nods(i) : i < 52 ? ["tired", 0] : ["sleeping", Math.floor(i / 4)], icon: i > 22 && i < 34 ? "love" : i > 38 && i < 50 ? "sleepy" : undefined, hearts: i === 24 ? 2 : 0, hands: i >= 22 && i < 52 ? [[9, 23], [20, 23]] : [], props: { Mine: i < 22 ? undefined : i < 52 ? [11.5, 18] : [21, 17] } }),
+};
+const share: Combo = {
+    steps: 108, props: { Chest: art(CHEST), Open: art(CHEST_OPEN), CoinA: COIN, CoinB: COIN, CoinC: COIN, CoinD: COIN, Crab: art(["#.#.....#.#", "#r#.#.#.#r#", ".##.#.#.##.", "..#######..", ".#rrrrrrr#.", "#.#######.#"]) },
+    host(i, luck) {
+        const t = i - 34, gold = luck % 3 > 0, fly = (n: number, to: number): Spot => t < 0 || !gold ? undefined : arc((t + n * 5) % 20, 0, 20, [MID - 2, 17], [to, 25], 18 + n * 2);
+        return {
+            sprite: t > 0 && gold && i < 90 ? i % 12 < 6 ? LEFT_UP : RIGHT_UP : nods(i), icon: i < 14 ? "shock" : t > 4 ? gold ? "sparkle" : "shock" : undefined, hop: t > 4 ? hop(i, 6, gold ? 5 : 8) : 0,
+            props: { Chest: t < 0 ? [MID - 8.5 + (i > 18 ? i % 2 : 0), 19 + Math.max(0, 8 - i) * 2, 0, Math.min(1, i / 6)] : undefined, Open: t >= 0 ? [MID - 8.5, 18] : undefined, CoinA: fly(0, 22), CoinB: fly(1, G + 6), CoinC: fly(2, 12), CoinD: fly(3, G + 16), Crab: t >= 0 && !gold ? [MID - 5.5 + wave(i, 10, 3), 11 - Math.min(2, t)] : undefined },
+        };
+    },
+    guest: (i, luck) => ({ sprite: i > 38 && luck % 3 && i < 90 ? i % 12 < 6 ? RIGHT_UP : LEFT_UP : nods(i + 9), icon: i > 12 && i < 32 ? "dots" : i > 38 ? luck % 3 ? "love" : "shock" : undefined, hop: i > 38 ? hop(i + 3, 6, luck % 3 ? 5 : 8) : 0, hearts: luck % 3 && i === 50 ? 2 : 0 }),
+};
+const brunch: Combo = {
+    steps: 108, props: { Pan: PAN, Cake: CAKE }, guestProps: { Plate: art(["############", "#oooooooooo#", ".##########."]), Got: CAKE },
+    host(i, luck) {
+        const up = i > 10 && i < 24, t = (i - 10) / 14;
+        return { sprite: nods(i), icon: i < 24 ? "music" : i > 44 ? luck % 3 ? "love" : "laugh" : undefined, hop: i > 46 && i < 62 ? hop(i) : 0, hands: [[20, 19]], props: { Pan: [21, 18 + (up && i < 13 || i > 28 && i < 32 ? -2 : 0)], Cake: i < 30 ? [27, up ? 15 - 48 * t * (1 - t) : 15, up ? 360 * t : 0] : i < 44 ? arc(i, 30, 44, [27, 15], luck % 3 ? [G + 11, 18] : [G + 11, 1], 20)!.concat((i - 30) * 26) as unknown as Spot : undefined } };
+    },
+    guest(i, luck) {
+        const head = luck % 3 === 0, t = i - 44;
+        return { sprite: t < 0 ? nods(i) : head ? [t < 18 ? "tired" : "idle", 0] : [i % 10 < 5 ? "tired" : "idle", 0], icon: t < -4 ? i > 12 ? "shock" : undefined : t > 2 ? head ? t < 20 ? "confused" : "laugh" : "love" : undefined, hearts: !head && t === 10 ? 2 : 0, props: { Plate: [10, 22], Got: t < 0 ? undefined : head ? [11, 1] : t < 44 ? [11, 18, 0, 1, t < 16 ? 1 : t < 30 ? .8 : .6] : undefined }, hands: [[8, 22], [21, 22]] };
+    },
+};
+const merry: Combo = {
+    steps: 104, props: { Gift: GIFT }, guestProps: { Mine: GIFT, Box: GIFT_OPEN, Teddy: TEDDY, Coal: COAL, StarA: STAR, StarB: STAR },
+    host: (i, luck) => ({ sprite: i > 8 && i < 18 ? RIGHT_UP : nods(i), icon: i > 60 ? luck % 4 ? "love" : "laugh" : undefined, hop: i > 62 && i < 80 ? hop(i) : 0, hands: i < 8 ? [[8, 24], [21, 24]] : [], props: { Gift: i < 8 ? [10.5, 18] : i < 24 ? arc(i, 8, 24, [10.5, 18], [G + 10.5, 18], 12) : undefined } }),
+    guest(i, luck) {
+        const coal = luck % 4 === 0, t = i - 54, shake = i > 30 && t < 0 ? i % 2 * 2 - 1 : 0;
+        return {
+            sprite: coal && t > 10 ? ["tired", 0] : nods(i), icon: i > 6 && i < 24 ? "shock" : t > 4 ? coal ? t < 24 ? "cry" : "laugh" : "love" : undefined, hop: !coal && t > 6 && t < 32 ? hop(i) : 0, hearts: !coal && t === 8 ? 3 : 0, hands: i >= 24 ? [[8, 24], [21, 24]] : [],
+            props: { [coal ? "Coal" : "Teddy"]: t < 0 ? undefined : [coal ? 13 : 12, 20 - Math.min(coal ? 3 : 4, t)], Mine: i >= 24 && t < 0 ? [10.5 + shake, 18, shake * 5] : undefined, Box: t >= 0 ? [10.5, 22] : undefined, StarA: !coal && t > 4 && i % 6 < 3 ? [1, 7] : undefined, StarB: !coal && t > 4 && i % 6 > 2 ? [27, 5] : undefined },
+        };
+    },
+};
+const COMBOS: Record<string, Combo> = { catgirl: serve, catboy: versus, foxboy: breeze, foxgirl: blessing, dogboy: passing, doggirl: gift, bunnyboy: story, bunnygirl: popping, furry: roast, protogen: jolt, wizard: float, knight: knighting, sailor: airmail, frog: boop, pyjamas: tuckIn, pirate: share, chef: brunch, santa: merry };
 export const comboOf = (host: string, guest?: string) => host === "catgirl" && guest === "catgirl" ? clean : COMBOS[host];
