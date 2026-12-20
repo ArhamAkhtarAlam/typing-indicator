@@ -6,9 +6,9 @@ Takes every frame of the cat (cat.png, from oneko.js, MIT, adryd), takes off its
 draws the animal's own ears, tail and nose there. Writes ../../multiOneko/animals.ts, and preview.png with --preview <file>.
 Pixels: "." clear, "o" white (gets the coat colour), "s" a darker shade of it, "#" black.
 """
-import base64, math, sys
+import base64, json, math, sys
 from pathlib import Path
-import px
+import people, px
 from patterns import PATTERNS, marks
 
 HERE = Path(__file__).parent
@@ -116,6 +116,7 @@ def stamp(grid, shape, x, y, degrees, flip=False, behind=False):
 
 def frame(name, animal):
     """Returns (its pixels, which ones are ears, which are the tail). None for the cat: patterns.py knows"""
+    if animal in people.PEOPLE: return people.draw(name, animal, stamp)[:3]
     f = F[name]
     cx, cy = AT[name]
     g = [SHEET[cy * 32 + y][cx * 32:cx * 32 + 32] for y in range(32)]
@@ -176,16 +177,19 @@ def marks_sheet(animal):
         g, ears, tail = frame(name, animal)
         root = F[name].get("tail", (16, 16, 0))[:2]
         if name.startswith("sleep"): root = (13, 28)
-        for (x, y), codes in marks(name, g, ears, tail, root).items():
+        found = people.marks(name, g, ears, tail, people.draw(name, animal, stamp)[3]) if animal in people.PEOPLE else marks(name, g, ears, tail, root)
+        for (x, y), codes in found.items():
             c = (sum(v << 2 * i for i, v in enumerate(codes[:4])), sum(v << 2 * i for i, v in enumerate(codes[4:])), 0, 255)
             out[at[1] * 32 + y][at[0] * 32 + x] = c
             if name in MIRROR: out[MIRROR[name][1] * 32 + y][MIRROR[name][0] * 32 + 31 - x] = c
     return out
 
-COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255)}
+COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255),
+           **{c: (*bytes.fromhex(v[1:]), 255) for c, v in people.COLOURS.items()}}
+EVERYONE = [*ANIMALS, *people.PEOPLE]
 
 if __name__ == "__main__":
-    sheets = {a: sheet(a) for a in ANIMALS}
+    sheets = {a: sheet(a) for a in EVERYONE}
     lines = ["// Drawn by tools/oneko/draw.py from oneko.js's cat (MIT, Copyright (c) 2022 adryd). Don't edit by hand", "export const ANIMALS = {"]
     for a, s in sheets.items():
         tmp = HERE / ".tmp.png"
@@ -194,12 +198,16 @@ if __name__ == "__main__":
         tmp.unlink()
     lines += ["} as const;", "", "// where the fur patterns go (patterns.py): 2 bits per pattern, the first four in red, the others in green",
               f"export const PATTERN_NAMES = {str(PATTERNS).replace(chr(39), chr(34))} as const;", "export const MARKS: Record<string, string> = {"]
-    for a in ["cat", *ANIMALS]:
+    for a in ["cat", *EVERYONE]:
         tmp = HERE / ".tmp.png"
         px.write(tmp, marks_sheet(a))
         lines.append(f'    {a}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
         tmp.unlink()
-    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + ["};", ""]))
+    heads = {}
+    for name, (x, y) in AT.items():
+        heads[f"{x},{y}"] = spot = {k: v for k, v in people.draw(name, "catboy", stamp)[3].items() if v}
+        if name in MIRROR: heads["%d,%d" % MIRROR[name]] = {**spot, "mirrored": True}
+    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + ["};", "", "// the ones on two legs, and where their heads are (like HEADS in things.ts)", f"export const PEOPLE: readonly string[] = {json.dumps([*people.PEOPLE])};", f"export const PEOPLE_HEADS: Record<string, any> = {json.dumps(heads)};", ""]))
     if "--preview" in sys.argv:
         only = sys.argv[sys.argv.index("--preview") + 2:] or list(sheets)
         k, rows = 6 if len(only) == 1 else 3, []

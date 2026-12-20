@@ -17,7 +17,7 @@ export function picture(rows: readonly string[], colours = COLOURS) {
 
 // ---------- where the head is ----------
 type View = "front" | "side" | "back";
-export interface Head { view: View; hat: [number, number]; eyes?: [number, number]; neck?: [number, number]; mirrored?: boolean; }
+export interface Head { view: View; hat: [number, number]; eyes?: [number, number]; neck?: [number, number]; mouth?: [number, number]; mirrored?: boolean; }
 const head = (view: View, hat: [number, number], eyes?: [number, number], neck?: [number, number]): Head => ({ view, hat, eyes, neck });
 const SIT = head("front", [16, 8], [16, 10], [16, 18]), DOWN = head("front", [16, 13], [16, 20], [16, 25]);
 // by place in the sheet. These look to the right, and the ones that look to the left are the same mirrored
@@ -127,6 +127,12 @@ export const aura = (n: number) => picture(Array.from({ length: 52 }, (_, y) => 
     const tip = 8 * Math.abs(Math.sin(x * .55 + n * 1.7));
     return y < tip || d > 1 ? "." : d > .84 || y < tip + 3 ? "f" : d > .66 ? "y" : "w";
 }).join("")), { f: "#ffb52e", y: "#ffe14d", w: "#fff6b8" });
+export const rayGun = (grow: boolean, left: boolean) => picture(["...##.......", ".##kk######.", "#ggggggggx##", "#gxxxxgggx##", "#ggggggggx##", ".##kk######.", "..#kk#......", "..#kk#......", "..####......"].map(row => left ? [...row].reverse().join("") : row), { ...COLOURS, x: grow ? "#ff7a3d" : "#a66bff" });
+/** a ring from the ray gun */
+export const zap = (grow: boolean, size: number) => picture(Array.from({ length: size * 2 }, (_, y) => Array.from({ length: size * 2 }, (_, x) => {
+    const d = Math.hypot(x + .5 - size, y + .5 - size);
+    return d > size || d < size - 2.6 ? "." : d > size - 1.3 ? "x" : "o";
+}).join("")), { o: "#fff", x: grow ? "#ff7a3d" : "#a66bff" });
 export const bomb = () => picture(["......yr..", ".....n.y..", "....n.....", "..####....", ".#kkkk#...", "#kwkkkk#..", "#kwkkkk#..", "#kkkkkk#..", ".#kkkk#...", "..####...."]);
 export const pillow = () => picture([".##.......##.", "#oo#######oo#", "#ooooooooooo#", ".#opoopoopo#.", ".#ooooooooo#.", ".#opoopoopo#.", "#ooooooooooo#", "#oo#######oo#", ".##.......##."]);
 export const feather = () => picture(["...gg", "..gog", ".goog", ".gog.", "g...."]);

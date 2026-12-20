@@ -12,7 +12,7 @@
  * - Rub your mouse on a cat to pet it. Its owner sees the hearts too, and who did it.
  * - Minimize Discord and your cat falls asleep on your friends' screens.
  * - "!pet @friend" gives their cat hearts, for everyone with the plugin who can see it.
- * - Pick an animal: cat, dog, fox, bunny, bear or mouse. They do things when they touch each other.
+ * - Pick an animal: cat, dog, fox, bunny, bear or mouse, or a catboy, catgirl and so on, a furry or a protogen. They do things when they touch each other.
  * - "!emote dance @friend": your animals run to each other and do it together.
  * - "!emote dance" (and more) makes your animal do that, for everyone with the plugin who can see it. It also reacts to
  *   what you write, like "lol" or a heart (that just reads the chat you have open). The !emote itself isn't sent as a
@@ -31,7 +31,7 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, TRIOS } from "./cats";
+import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
 import { HAT_OPTIONS } from "./things";
 
 type SentEmote = import("./native").SentEmote;
@@ -49,7 +49,7 @@ function readEmote(text: string) {
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower"].includes(name!);
+const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow"].includes(name!);
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
     [/😂|🤣|😭|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
@@ -77,7 +77,7 @@ const settings = definePluginSettings({
     },
     coat: {
         type: OptionType.SELECT,
-        description: "Its colour (your friends see it too)",
+        description: "Its colour. On catboys and so on that's their hair, ears and tail (your friends see it too)",
         options: Object.keys(COATS).map((c, i) => ({ label: coatName(c), value: c, default: i === 0 })),
         onChange: () => showMine(),
     },
@@ -98,6 +98,20 @@ const settings = definePluginSettings({
         description: "What it wears (your friends see it too)",
         options: HAT_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
         onChange: () => showMine(),
+    },
+    skin: {
+        type: OptionType.SELECT,
+        description: "Skin colour, for the ones with a face like yours: catboy, catgirl, foxboy and so on",
+        options: SKIN_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
+        onChange: () => showMine(),
+    },
+    size: {
+        type: OptionType.SLIDER,
+        description: "How big all the animals are on your screen (1 = normal, friends have their own setting)",
+        markers: [.5, .75, 1, 1.25, 1.5, 2],
+        default: 1,
+        stickToMarkers: false,
+        onChange: (size: number) => cats?.setSize(size),
     },
     multiplayer: {
         type: OptionType.SELECT,
@@ -185,7 +199,7 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears);
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin);
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
 function showVoices() {
@@ -202,6 +216,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
+    else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
     else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
@@ -336,6 +351,7 @@ export default definePlugin({
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "caught", with: [thief], seed: newSeed() });
         };
         cats.myId = AuthenticationStore.getId() ?? "";
+        cats.setSize(settings.store.size);
         cats.setBed(settings.store.bed);
         showMine();
         showVoices();
@@ -373,7 +389,7 @@ export default definePlugin({
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
                 `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
-                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got)",
+                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds)",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts.",
             ].join("\n"));
         if (isDuo(m.name) && TRIOS.includes(m.name)) {
@@ -388,6 +404,7 @@ export default definePlugin({
             if (!cats.hatOf(friends[0])) return say("They aren't wearing anything you could steal 😔");
         }
         if (m.name === "feed" && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to eat it.");
+        if ((m.name === "shrink" || m.name === "grow") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to zap.");
         if (!(isPlay(m.name) && m.name !== "feed") && friends.length && !friends.some(id => cats?.has(id))) say("Their animal isn't on your screen right now, so yours does it alone.");
         // an older server can't pass it on: then it's a normal message, like before
         if (!quiet && settings.store.multiplayer !== "off") return;

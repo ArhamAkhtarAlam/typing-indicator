@@ -216,7 +216,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 [oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
-- **Pick your animal:** cat, dog, fox, bunny, bear or mouse, in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
+- **Pick your animal:** cat, dog, fox, bunny, bear or mouse. Or a catboy, catgirl, foxboy, foxgirl, dogboy, doggirl, bunnyboy, bunnygirl, furry or protogen (there's a setting for skin colour too). They come in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
 - **Fur patterns:** tabby, tuxedo, siamese, calico, tortoiseshell, cow patches, leopard and white socks, in the colours real cats have or your own. They work on every animal.
 - **Typing:** while you type, your animal gets out a tiny keyboard and types too. Friends in the same chat see it. Type really fast or IN ALL CAPS and it smashes the keyboard.
 - **Wear something:** a Santa hat, bow, scarf, sunglasses or crown. In a voice chat they put on headphones, and their mouth moves when you talk.
@@ -229,6 +229,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Laser pointer:** `!emote laser` makes your mouse a red dot for 10 seconds, and all animals go after it.
 - **Cute:** `!emote nuzzle @friend`, `!emote flower @friend` (they wear it for two minutes, or until they type `!emote flower off`), `!emote purr` and `!emote butterfly`.
 - **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
+- **Shrink and growth rays:** `!emote shrink @friend` or `!emote grow @friend` makes them tiny or huge for 20 seconds. Without a friend it hits you.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
 - **Litter box:** five snacks in a short time, and... yeah.
 - **Bed:** animals nap there when their owner does nothing for 45 seconds or minimizes Discord. Pick another corner, or no bed, in the settings.
@@ -239,9 +240,9 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Emotes for three:** `!emote pyramid @friend @friend` (they carry you) and `!emote conga @friend @friend` (works with more friends too).
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
-- **Settings:** your animal and its colour, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
+- **Settings:** your animal and its colour, how big everyone is on your screen, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
 
-The other animals are drawn by [`tools/oneko/draw.py`](tools/oneko/draw.py), starting from oneko's cat. Friends with an older version see them as a white cat.
+The other animals are drawn by [`tools/oneko/draw.py`](tools/oneko/draw.py), starting from oneko's cat, and the ones on two legs by [`people.py`](tools/oneko/people.py). Friends with an older version see them as a white cat.
 
 Cats never block clicks. It hides the normal oneko's cat, so you don't get two.
 

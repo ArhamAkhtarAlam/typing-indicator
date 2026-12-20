@@ -5,12 +5,19 @@
  * Vencord's oneko plugin runs. Copyright (c) 2022 adryd, MIT License. Changed here to have more than one cat.
  */
 
-import { ANIMALS, MARKS, PATTERN_NAMES } from "./animals";
+import { ANIMALS, MARKS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
 import { SPRITE } from "./sprite";
-import { aura, beam, BED, bed, bomb, butterfly, drop, explosion, feather, flower, HATS, HEADS, litterBox, orb, picture, pillow, poop, SNACKS, snowball, snowPile, splat, WEAR, yarn, yuck } from "./things";
+import { aura, beam, BED, bed, bomb, butterfly, drop, explosion, feather, flower, HATS, Head, HEADS, litterBox, orb, picture, pillow, poop, rayGun, SNACKS, snowball, snowPile, splat, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = Object.keys(SHEETS);
+/** catboys, catgirls... and the furry and the protogen. They're drawn in more colours, so they always have to be painted */
+export const isPerson = (kind: string) => PEOPLE.includes(kind);
+/** a catboy is a cat when it comes to dogs, snacks and so on */
+const species = (kind: string) => kind === "furry" ? "dog" : kind.replace(/(boy|girl)$/, "");
+// [normal, shaded]. The first one is what's in the sheet
+export const SKINS = [["#ffdcc2", "#e9b593"], ["#f1c27d", "#d19f5c"], ["#c68642", "#a1682d"], ["#8d5524", "#6d3f18"], ["#5c3a21", "#432814"]];
+export const SKIN_OPTIONS = ["Light", "Light tan", "Tan", "Brown", "Dark brown"].map((label, value) => ({ label, value: `${value}` }));
 
 // what the white cat gets painted with (the black one is the white one's colours swapped, so you can see its face)
 // "l" is light and "d" is dark. At most 7 letters: with the longest animal in front, the server takes up to 12
@@ -55,24 +62,24 @@ const bright = (c: RGB) => c[0] * .3 + c[1] * .59 + c[2] * .11;
 const solid = (coat: string) => rgb(coat === "black" ? FUR_BLACK : COATS[coat as Coat]);
 
 // the server passes on one short word per cat (12 letters): "orange" is a cat, "dogorange" a dog, and with a pattern it's
-// "x", then letters for the animal, colour, pattern (z = none), pattern colour and, if it wears something, that. (Older versions show words they don't know as a white cat.)
+// "x", then letters for the animal, colour, pattern (z = none), pattern colour and, if it wears something, that (z = nothing), and for the ones on two legs their skin. (Older versions show words they don't know as a white cat.)
 // So only ever add new ones at the end of those lists
 const COAT_NAMES = Object.keys(COATS);
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
-export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none") {
+export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0) {
     const p = PATTERN_NAMES.indexOf(pattern as any), h = HATS.indexOf(hat);
-    if (p < 0 && h < 0) return (animal === "cat" ? "" : animal) + coat;
-    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1) + (h < 0 ? "" : letters(h)[1]);
+    if (p < 0 && h < 0 && !isPerson(animal)) return (animal === "cat" ? "" : animal) + coat;
+    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] : h < 0 ? "" : letters(h)[1]);
 }
-function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; } {
-    if (/^x[a-z]{6,7}$/.test(look)) {
+function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; } {
+    if (/^x[a-z]{6,8}$/.test(look)) {
         const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
         if (animal && coat && (PATTERN_NAMES[pattern] || pattern === 25))
-            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[number(look.slice(5, 7)) - 1], hat: HATS[look.charCodeAt(7) - 97] };
+            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[number(look.slice(5, 7)) - 1], hat: HATS[look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0 };
     }
     const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
-    return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1 };
+    return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1, skin: 0 };
 }
 
 const RAINBOW_COLOURS = ["#ff7b7b", "#ffb55c", "#ffe55c", "#86e08f", "#7cc0ff", "#c19bff"];
@@ -89,7 +96,9 @@ async function pixels(url: string) {
 
 function coloursOf(look: string) {
     const { coat, pattern, second } = readLook(look), name = PATTERN_NAMES[pattern];
-    const base = coat === "rainbow" ? WHITE : solid(coat), colours = PATTERNS[name].colours(base);
+    const base = coat === "rainbow" ? WHITE : solid(coat);
+    if (!name) return { base, colours: [base, base, base], paws: undefined };
+    const colours = PATTERNS[name].colours(base);
     if (second && second !== "rainbow") colours[name === "tuxedo" || name === "socks" ? 2 : 0] = solid(second);
     // white on white (or the like) wouldn't show
     colours.forEach((c, i) => { if (i !== 1 && Math.hypot(c[0] - base[0], c[1] - base[1], c[2] - base[2]) < 40) colours[i] = bright(base) > 128 ? rgb(DARK) : WHITE; });
@@ -100,14 +109,17 @@ function coloursOf(look: string) {
 const painted = new Map<string, Promise<string>>();
 /** the whole sheet with the pattern on it */
 function paint(look: string): Promise<string> {
-    const { animal, coat, pattern } = readLook(look);
+    const { animal, coat, pattern, skin } = readLook(look);
     const make = async () => {
         const sheet = await pixels(SHEETS[animal]), marks = (await pixels(MARKS[animal])).data.data, d = sheet.data.data, w = sheet.el.width;
         const { base, colours } = coloursOf(look);
         const fur = new Map<number, RGB>();
+        // pure white and grey are the coat and black is a line. Anything else (clothes, eyes...) stays like it is
+        const grey = (i: number) => d[i] === d[i + 1] && d[i] === d[i + 2], isFur = (i: number) => grey(i) && (d[i] === 255 || d[i] === 180);
+        const tones = SKINS[0].map((hex, i) => [rgb(hex).join(), rgb(SKINS[skin][i])] as const);
         for (let i = 0; i < d.length; i += 4) {
-            if (d[i + 3] < 128 || d[i] === 0) continue;
-            const n = i / 4, code = marks[i + (pattern < 4 ? 0 : 1)] >> 2 * (pattern % 4) & 3;
+            if (d[i + 3] < 128 || !isFur(i)) continue;
+            const n = i / 4, code = pattern < 0 ? 0 : marks[i + (pattern < 4 ? 0 : 1)] >> 2 * (pattern % 4) & 3;
             const plain = coat === "rainbow" ? rgb(RAINBOW_COLOURS[Math.floor(n % w % 32 / 32 * 6)]) : base;
             const c = code && !(coat === "rainbow" && code === 2) ? colours[code - 1] : plain;
             fur.set(n, d[i] < 255 ? mix(c, [0, 0, 0], .28) : c);   // grey in the sheet = a darker shade
@@ -116,6 +128,7 @@ function paint(look: string): Promise<string> {
             if (d[i + 3] < 128) continue;
             const n = i / 4;
             let c = fur.get(n);
+            if (!c && !(grey(i) && d[i] === 0)) c = tones.find(([from]) => from === `${d[i]},${d[i + 1]},${d[i + 2]}`)?.[1] ?? [d[i], d[i + 1], d[i + 2]];
             if (!c) {
                 // black lines, but light ones where the fur is black, so you can still see the face
                 const around = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].map(o => fur.get(n + o)).filter(x => !!x).map(bright);
@@ -129,6 +142,10 @@ function paint(look: string): Promise<string> {
     if (!painted.has(look)) painted.set(look, make());
     return painted.get(look)!;
 }
+
+// how big everything is on this screen. The whole thing is zoomed, so in here the screen is bigger or smaller instead
+let scale = 1;
+const wide = () => innerWidth / scale, high = () => innerHeight / scale;
 
 // ---------- little pixel art pictures ----------
 const ICONS = {
@@ -414,7 +431,7 @@ function cloud() {
 
 const CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
-.vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transition: opacity .4s; }
+.vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transform-origin: 16px 28px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
 .vc-cat-body, .vc-cat-wear { transform-origin: 16px 28px; }
 .vc-cat-wear { position: absolute; inset: 0; }
@@ -437,7 +454,7 @@ const CSS = `
 .vc-cat-bubble.vc-cat-top { left: 34px; bottom: 8px; }
 @keyframes vc-cat-rainbow { to { filter: hue-rotate(360deg); } }
 @keyframes vc-cat-pop { from { transform: translateY(6px); opacity: 0; } }
-.vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); max-width: 190px; padding: 1px 6px; border-radius: 8px; overflow: hidden;
+.vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); transform-origin: 50% 100%; zoom: var(--vc-cat-name, 1); max-width: 190px; padding: 1px 6px; border-radius: 8px; overflow: hidden;
     background: #000a; color: #fff; font: 500 10px/1.4 var(--font-primary, sans-serif); white-space: nowrap; text-overflow: ellipsis; }
 .vc-cat-heart { left: 12px; top: -4px; animation: vc-cat-heart 1.2s ease-out forwards; }
 @keyframes vc-cat-heart { from { opacity: 1; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), -38px) scale(1.15); } }
@@ -481,6 +498,10 @@ class Cat {
     private hunt = 0;            // ...for this many more steps
     private caught?: () => void; // what happens after the chase
     animal = "cat";
+    private person = false;
+    size = 1;                    // from a shrink or growth ray...
+    private sizeTo = 1;
+    private sizeUntil = 0;       // ...until then
     mine = false;
     private look_ = "";
     private fur = "#ffffff";
@@ -529,12 +550,14 @@ class Cat {
     look(look: string, name: string) {
         if (look !== this.look_) {   // (only when it changes, or the rainbow starts over every time)
             this.look_ = look;
-            const { animal, coat, pattern, hat } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
+            const { animal, coat, pattern, hat, skin } = readLook(look), style = this.body.style, sheet = `url(${SHEETS[animal]})`;
             const colour = COATS[coat as Coat] ?? COATS.white, rainbow = colour === "rainbow";
-            this.animal = animal;
+            this.animal = species(animal);
+            this.person = isPerson(animal);
             this.hat = hat;
             this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
-            const paws = pattern >= 0 && coloursOf(look).paws;
+            const paws = pattern >= 0 && !this.person && coloursOf(look).paws;
+            if (/(boy|girl)$/.test(animal)) this.fur = SKINS[skin][0];
             if (paws) this.fur = `rgb(${paws.join()})`;
             this.dropKeyboard();   // (it makes a new one with the right paws, if it's typing)
             style.maskImage = sheet;
@@ -542,7 +565,7 @@ class Cat {
             style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
             style.backgroundColor = rainbow ? "" : colour || COATS.white;
             style.filter = colour ? "" : "invert(.88)";
-            if (pattern >= 0) paint(look).then(url => {
+            if (pattern >= 0 || this.person) paint(look).then(url => {
                 if (this.look_ !== look) return;
                 style.backgroundImage = `url(${url})`;
                 style.backgroundColor = style.filter = "";
@@ -560,7 +583,23 @@ class Cat {
         this.tag.style.display = text && (note || this.noteUntil || !this.napping) ? "" : "none";   // (names would cover each other in the bed)
     }
 
-    private move() { this.el.style.transform = `translate(${Math.round(this.x - 16)}px, ${Math.round(this.y - 16)}px)`; }
+    private move() { this.el.style.transform = `translate(${Math.round(this.x - 16)}px, ${Math.round(this.y - 16)}px)${this.size === 1 ? "" : ` scale(${this.size.toFixed(2)})`}`; }
+
+    /** tiny or huge, for 20 seconds */
+    zapped(grow: boolean) {
+        this.sizeTo = grow ? 2.4 : .45;
+        this.sizeUntil = Date.now() + 20_000;
+    }
+
+    private resize() {
+        if (this.sizeUntil && Date.now() >= this.sizeUntil) { this.sizeUntil = 0; this.sizeTo = 1; }
+        if (this.size === this.sizeTo) return;
+        // wobbles there
+        const left = this.sizeTo - this.size;
+        this.size = Math.abs(left) < .04 ? this.sizeTo : this.size + left * (this.frames % 3 === 2 ? -.25 : .45);
+        this.tag.style.transform = this.size === 1 ? "" : `translateX(-50%) scale(${(1 / this.size).toFixed(2)})`;   // the name stays readable
+        this.move();
+    }
 
     private sprite(name: string, frame: number) {
         const [x, y] = SPRITES[name][frame % SPRITES[name].length];
@@ -592,11 +631,11 @@ class Cat {
     /** puts what it's wearing in the right place for the picture it has now */
     dress() {
         if (this.snacks && Date.now() >= this.digest) { this.snacks--; this.digest = Date.now() + 60_000; this.lift(0); }
-        const h = HEADS[this.cell];
+        const h: Head = (this.person ? PEOPLE_HEADS : HEADS)[this.cell];
         const on = new Set([!this.robbed && this.hat, this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
         for (const [key, el] of this.pieces) if (!on.has(key)) el.style.display = "none";
         for (const key of on) {
-            const [view, name, stolen] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && h[piece.on];
+            const [view, name, stolen] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && (name === "mouth" && h.mouth || h[piece.on]);
             let el = this.pieces.get(key as string);
             if (!piece || !spot) { if (el) el.style.display = "none"; continue; }
             if (!el) {
@@ -619,8 +658,8 @@ class Cat {
             const can = ["sleeping", "scratchSelf"];
             if (this.x < 32) can.push("scratchWallW");
             if (this.y < 32) can.push("scratchWallN");
-            if (this.x > innerWidth - 32) can.push("scratchWallE");
-            if (this.y > innerHeight - 32) can.push("scratchWallS");
+            if (this.x > wide() - 32) can.push("scratchWallE");
+            if (this.y > high() - 32) can.push("scratchWallS");
             this.doing = pick(can);
         }
         if (!this.doing) return this.sprite("idle", 0);
@@ -653,7 +692,7 @@ class Cat {
     emote(name: EmoteName) {
         if (this.asleep) return;
         this.play(EMOTES[name]);
-        if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * innerWidth, this.y + (Math.random() - .5) * 300);
+        if (name === "zoomies") for (let i = 0; i < 6; i++) this.runTo(Math.random() * wide(), this.y + (Math.random() - .5) * 300);
     }
 
     /** drop whatever it's doing */
@@ -675,8 +714,8 @@ class Cat {
         const { scene } = this, i = this.emoteStep++, p = scene!.pose(i);
         if (!p) return this.endEmote();
         this.sprite(...p.sprite);
-        this.x = Math.min(Math.max(16, scene!.x + p.x), innerWidth - 16);
-        this.y = Math.min(Math.max(16, scene!.y + (p.y ?? 0)), innerHeight - 16);
+        this.x = Math.min(Math.max(16, scene!.x + p.x), wide() - 16);
+        this.y = Math.min(Math.max(16, scene!.y + (p.y ?? 0)), high() - 16);
         this.move();
         this.lift(p.hop ?? 0);
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
@@ -738,7 +777,7 @@ class Cat {
 
     /** run somewhere else first, then back to the mouse */
     runTo(x: number, y: number, patience = 25) {
-        this.route.push({ x: Math.min(Math.max(16, x), innerWidth - 16), y: Math.min(Math.max(16, y), innerHeight - 16), patience });
+        this.route.push({ x: Math.min(Math.max(16, x), wide() - 16), y: Math.min(Math.max(16, y), high() - 16), patience });
     }
 
     /** run after another one until it stops running */
@@ -855,10 +894,11 @@ class Cat {
 
     private run(dx: number, dy: number, far: number, speed: number) {
         if (this.width > 1) speed *= .75;   // too many snacks
+        speed /= Math.min(1, scale);        // (smaller ones would be slower on your screen)
         const way = (dy / far > 0.5 ? "N" : dy / far < -0.5 ? "S" : "") + (dx / far > 0.5 ? "W" : dx / far < -0.5 ? "E" : "");
         this.sprite(way, this.frames);
-        this.x = Math.min(Math.max(16, this.x - dx / far * speed), innerWidth - 16);
-        this.y = Math.min(Math.max(16, this.y - dy / far * speed), innerHeight - 16);
+        this.x = Math.min(Math.max(16, this.x - dx / far * speed), wide() - 16);
+        this.y = Math.min(Math.max(16, this.y - dy / far * speed), high() - 16);
         this.move();
     }
 
@@ -877,6 +917,7 @@ class Cat {
 
     step() {
         this.frames++;
+        this.resize();
         if (!this.bedAt && this.napFrame) { this.napFrame = 0; this.label(); }
         const typing = !this.busy && Date.now() < this.typingUntil;
         if (this.out && (this.busy || this.asleep)) { this.out = 0; this.dropKeyboard(); }   // no time to put it away
@@ -996,9 +1037,9 @@ const chase = (hunter: EmoteName, runner: EmoteName, turns = 2, after?: Meet): M
     let { x, y } = b;
     for (let i = 0; i < turns; i++) {
         // away from the hunter first, then wherever there's room
-        const side = i === 0 && b.x > 250 && b.x < innerWidth - 250 ? (b.x >= a.x ? 1 : -1) : x < innerWidth / 2 ? 1 : -1;
+        const side = i === 0 && b.x > 250 && b.x < wide() - 250 ? (b.x >= a.x ? 1 : -1) : x < wide() / 2 ? 1 : -1;
         x += side * (150 + Math.random() * 130);
-        y += (y < innerHeight / 2 ? 1 : -1) * (Math.random() * 180 - 40);
+        y += (y < high() / 2 ? 1 : -1) * (Math.random() * 180 - 40);
         b.runTo(x, y);
     }
     a.chase(b, after && (() => after(a, b)));
@@ -1078,6 +1119,23 @@ export class Cats {
         this.laser = undefined;
     }
 
+    /** how big everything is on this screen, 1 = normal */
+    setSize(size: number) {
+        size = Math.min(3, Math.max(.3, +size || 1));
+        for (const c of this.cats.values()) {
+            c.reset();
+            c.tx *= scale / size; c.ty *= scale / size;
+            c.place(c.x * scale / size, c.y * scale / size);
+        }
+        this.parties = [];
+        for (const t of this.toys.splice(0)) t.el.remove();
+        scale = size;
+        if (!this.root) return;
+        this.root.style.zoom = `${size}`;
+        this.root.style.setProperty("--vc-cat-name", `${1 / size}`);   // names stay the same size
+        this.bedtime();
+    }
+
     /** "bottom-right" (or another corner), or "" for no bed */
     setBed(corner: string) {
         this.corner = corner;
@@ -1094,7 +1152,7 @@ export class Cats {
     // whoever's owner does nothing for a while (or minimized Discord) goes to bed
     private bedtime() {
         const now = Date.now(), list = [...this.cats.values()];
-        const x = this.corner.endsWith("left") ? 8 : innerWidth - BED[0] - 8, y = this.corner.startsWith("top") ? 40 : innerHeight - BED[1] - 8;
+        const x = this.corner.endsWith("left") ? 8 : wide() - BED[0] - 8, y = this.corner.startsWith("top") ? 40 : high() - BED[1] - 8;
         for (const b of this.beds) b.style.transform = `translate(${x}px, ${y}px)`;
         for (const c of list) {
             const sleepy = this.corner && (c.asleep || now - c.since > BEDTIME);
@@ -1141,7 +1199,7 @@ export class Cats {
         const going = new Set(this.parties.flatMap(p => p.cats));
         const far = (c: Cat, p: { x: number; y: number; }) => Math.hypot(c.x - p.x, c.y - p.y);
         // two places to throw it, and it's the one that's further away
-        const ball = [1, 2].map(n => ({ x: (.12 + .76 * luck(`x${n}`)) * innerWidth, y: (.2 + .6 * luck(`y${n}`)) * innerHeight })).sort((a, b) => far(thrower, b) - far(thrower, a))[0];
+        const ball = [1, 2].map(n => ({ x: (.12 + .76 * luck(`x${n}`)) * wide(), y: (.2 + .6 * luck(`y${n}`)) * high() })).sort((a, b) => far(thrower, b) - far(thrower, a))[0];
         const score = new Map([...this.cats].map(([i, c]) => [c, luck(i === "me" ? this.myId : i)]));
         let players = [...this.cats.values()].filter(c => c !== thrower && !c.asleep && !going.has(c)).sort((a, b) => score.get(b)! - score.get(a)!);
         const alone = !players.length;
@@ -1213,7 +1271,7 @@ export class Cats {
         thief.since = Date.now();
         const a = { x: thief.x, y: thief.y }, b = { x: from.x, y: from.y }, side = a.x < b.x ? -20 : 20, luck = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
         const there = 4 + Math.ceil(Math.hypot(a.x - b.x - side, a.y - b.y) / 18);
-        const away = { x: innerWidth * (b.x > innerWidth / 2 ? .1 : .7) + luck % 20 / 100 * innerWidth, y: innerHeight * (.2 + luck % 60 / 100) };
+        const away = { x: wide() * (b.x > wide() / 2 ? .1 : .7) + luck % 20 / 100 * wide(), y: high() * (.2 + luck % 60 / 100) };
         const gone = there + 5 + Math.ceil(Math.hypot(away.x - b.x, away.y - b.y) / 20), way = (p: { x: number; y: number; }, q: { x: number; y: number; }) => direction(q.x - p.x, q.y - p.y);
         const on = (p: { x: number; y: number; }, q: { x: number; y: number; }, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }), next = { x: b.x + side, y: b.y };
         this.met.set([thiefId, fromId].sort().join(" "), Date.now() + 20_000);
@@ -1296,7 +1354,7 @@ export class Cats {
         const cat = this.cats.get(id);
         if (!cat || cat.asleep) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        const x = Math.min(Math.max(50, cat.x), innerWidth - 50), y = Math.min(Math.max(40, cat.y), innerHeight - 30), side = x > innerWidth - 90 ? -1 : 1;
+        const x = Math.min(Math.max(50, cat.x), wide() - 50), y = Math.min(Math.max(40, cat.y), high() - 30), side = x > wide() - 90 ? -1 : 1;
         const there = { x: x + side * 27, y: y + 12 }, off = { x: -60, y: 0 }, here = () => cat.playing && cat.el.isConnected;
         cat.act(x, y, i => {
             if (i < 32) return { sprite: [AROUND[(i < 20 ? i : i >> 1) % 8], i], x: 0, icon: i < 8 ? undefined : "dizzy" };
@@ -1308,6 +1366,40 @@ export class Cats {
         this.play(litterBox(), i => i >= 135 || i < 70 && !here() ? undefined : i < 46 ? off : there);
         this.play(yuck(), i => i >= 135 || i < 70 && !here() ? undefined : i < 68 ? off : { x: there.x, y: there.y - 5 });
         for (let n = 0; n < 5; n++) this.play(drop(), i => i >= 66 + n * 3 || !here() ? undefined : i < 61 + n * 3 ? off : { x: x + side * (19 + (i - 61 - n * 3) * 2), y: y + (i - 61 - n * 3) * 3 });
+    }
+
+    /** a shrink or growth ray, at friends or at itself */
+    shootRay(id: string, at: string[], grow: boolean) {
+        const cat = this.cats.get(id), hit = [...new Set(at)].map(x => this.cats.get(x)).filter((c): c is Cat => !!c && c !== cat);
+        if (!cat || cat.asleep) return;
+        cat.since = Date.now();
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        const x = Math.min(Math.max(40, cat.x), wide() - 40), y = Math.min(Math.max(50, cat.y), high() - 30), me = !hit.length;
+        const way = me ? (x > wide() / 2 ? -1 : 1) : hit[0].x < x ? -1 : 1, here = () => cat.playing && cat.el.isConnected, off = { x: -80, y: 0 };
+        const muzzle = { x: x + way * 24 * cat.size, y: y - 1 };
+        cat.act(x, y, i => {
+            if (i < 10) return { sprite: ["idle", 0], x: 0, icon: i > 2 ? "sparkle" : undefined };
+            if (i < 34) return { sprite: [way > 0 ? "scratchWallE" : "scratchWallW", 0], x: i > 15 && i < 30 ? -way * (i % 3) : 0 };
+            return i >= 50 ? undefined : { sprite: [me ? "alert" : i % 8 < 4 ? "tired" : "idle", 0], x: 0, hop: bounce(i, 5), icon: me ? "shock" : undefined };
+        });
+        const gun = rayGun(grow, way < 0);
+        this.play(gun, i => i >= 36 || !here() ? undefined : i < 8 ? off : { x: x + way * 18 * cat.size + (i > 15 && i < 30 ? -way * (i % 3) : 0), y });
+        for (const target of me ? [cat] : hit) {
+            for (let n = 0; n < 5; n++) this.play(zap(grow, 4 + n), i => {
+                const p = (i - 15 - n * 2) / 9;
+                if (p >= 1 || !here() || !target.el.isConnected) return;
+                if (p < 0) return off;
+                // at itself: it comes back around
+                if (me) return { x: muzzle.x + (x - muzzle.x) * p + way * Math.sin(p * Math.PI) * 34, y: muzzle.y - Math.sin(p * Math.PI) * 34 };
+                return { x: muzzle.x + (target.x - muzzle.x) * p, y: muzzle.y + (target.y - muzzle.y) * p };
+            });
+            let done = false;
+            this.play(zap(grow, 1), i => {
+                if (i < 25 && here()) return off;
+                if (i >= 25 && !done && target.el.isConnected) { done = true; target.zapped(grow); if (target !== cat && target.free) target.emote("shock"); }
+                return undefined;
+            });
+        }
     }
 
     /** golden hair and flames */
@@ -1327,7 +1419,7 @@ export class Cats {
         const cat = this.cats.get(id);
         if (!cat || cat.asleep) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        const x = Math.min(Math.max(95, cat.x), innerWidth - 95), y = Math.min(Math.max(70, cat.y), innerHeight - 70), off = { x: -60, y: 0 }, here = () => cat.playing && cat.el.isConnected;
+        const x = Math.min(Math.max(95, cat.x), wide() - 95), y = Math.min(Math.max(70, cat.y), high() - 70), off = { x: -60, y: 0 }, here = () => cat.playing && cat.el.isConnected;
         const spot = (n: number, i: number) => {
             const a = n / 6 * Math.PI * 2 + (i < 46 ? 0 : (i - 46) * .16), jump = i < 46 ? Math.abs(Math.sin(i / 3 + n)) * 8 : 0;
             return { x: x + Math.cos(a) * 66, y: y + Math.sin(a) * 42 - jump };
@@ -1350,7 +1442,7 @@ export class Cats {
         const cat = this.cats.get(id);
         if (!cat || cat.asleep) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        const x = Math.min(Math.max(70, cat.x), innerWidth - 70), y = Math.min(Math.max(70, cat.y), innerHeight - 30);
+        const x = Math.min(Math.max(70, cat.x), wide() - 70), y = Math.min(Math.max(70, cat.y), high() - 30);
         const at = (i: number) => {
             const nose = { x: 0, y: -2 }, fly = { x: Math.sin(i / 7) * 48, y: -30 + Math.sin(i / 3) * 10 };
             if (i < 12) return { x: -120 + (fly.x + 120) * i / 12, y: -80 + (fly.y + 80) * i / 12 };
@@ -1395,7 +1487,7 @@ export class Cats {
     /** too many snacks... */
     private toilet(cat: Cat) {
         if (cat.busy || !cat.el.isConnected) return;
-        const x = Math.min(Math.max(40, cat.x), innerWidth - 40), y = Math.min(Math.max(40, cat.y), innerHeight - 30), box = litterBox();
+        const x = Math.min(Math.max(40, cat.x), wide() - 40), y = Math.min(Math.max(40, cat.y), high() - 30), box = litterBox();
         this.play(box, i => i >= 110 ? undefined : { x, y: y + 12 });
         this.play(poop(), i => i >= 110 ? undefined : { x: i < 44 ? -50 : x + (i % 8 < 4 ? 0 : 1), y: y + 6 });
         cat.act(x, y, i => {
@@ -1411,7 +1503,7 @@ export class Cats {
         for (const id of new Set(ids)) {
             const cat = this.cats.get(id);
             if (!cat || cat.asleep) continue;
-            const { x, y } = cat, side = x > innerWidth - 50 ? -1 : 1, el = picture(SNACKS[cat.animal] ?? SNACKS.cat);
+            const { x, y } = cat, side = x > wide() - 50 ? -1 : 1, el = picture(SNACKS[cat.animal] ?? SNACKS.cat);
             this.parties = this.parties.filter(p => !p.cats.includes(cat));
             cat.act(x, y, i => {
                 if (i === 34) cat.eat();
@@ -1455,10 +1547,11 @@ export class Cats {
     get here() { return [...this.cats.keys()]; }
 
     private onMouse = (e: MouseEvent) => {
-        this.mouse = { x: Math.min(1, Math.max(0, e.clientX / innerWidth)), y: Math.min(1, Math.max(0, e.clientY / innerHeight)) };
+        const mx = e.clientX / scale, my = e.clientY / scale;
+        this.mouse = { x: Math.min(1, Math.max(0, mx / wide())), y: Math.min(1, Math.max(0, my / high())) };
         const mine = this.cats.get("me");
-        if (mine) { mine.tx = e.clientX; mine.ty = e.clientY; mine.since = Date.now(); if (this.laser?.owner === mine) this.laser.el.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`; }
-        this.petting(e.clientX, e.clientY);
+        if (mine) { mine.tx = mx; mine.ty = my; mine.since = Date.now(); if (this.laser?.owner === mine) this.laser.el.style.transform = `translate(${mx}px, ${my}px)`; }
+        this.petting(mx, my);
         this.spinning(e.clientX, e.clientY);
     };
 
@@ -1467,7 +1560,7 @@ export class Cats {
         const r = this.rub, now = Date.now();
         const moved = Math.hypot(x - r.x, y - r.y);
         r.x = x; r.y = y;
-        const under = [...this.cats].filter(([, c]) => Math.hypot(c.x - x, c.y - y) < 24).sort(([a], [b]) => +(a === "me") - +(b === "me"))[0];
+        const under = [...this.cats].filter(([, c]) => Math.hypot(c.x - x, c.y - y) < 24 * Math.max(1, c.size)).sort(([a], [b]) => +(a === "me") - +(b === "me"))[0];
         if (!under) { r.id = ""; return; }
         const [id, cat] = under;
         if (id !== r.id || now - r.at > 600) { r.id = id; r.far = 0; } else r.far += Math.min(moved, 40);
@@ -1506,8 +1599,8 @@ export class Cats {
             setTimeout(() => cat.el.remove(), 400);
         }
         for (const f of friends) {
-            const tx = f.x * innerWidth, ty = f.y * innerHeight;
-            const cat = this.cats.get(f.id) ?? this.add(f.id, f.x < 0.5 ? 16 : innerWidth - 16, Math.min(Math.max(16, ty), innerHeight - 16));
+            const tx = f.x * wide(), ty = f.y * high();
+            const cat = this.cats.get(f.id) ?? this.add(f.id, f.x < 0.5 ? 16 : wide() - 16, Math.min(Math.max(16, ty), high() - 16));
             if (Math.hypot(cat.tx - tx, cat.ty - ty) > 1) cat.since = Date.now();
             cat.tx = tx; cat.ty = ty;
             cat.asleep = f.asleep;
@@ -1543,9 +1636,9 @@ export class Cats {
         all.sort((a, b) => a.x - b.x);
         const order = ids.map(x => this.cats.get(x)!);
         if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
-        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : 0, roomY = name === "conga" ? 85 : 60, high = name === "stack" ? 21 * all.length + 10 : 0;
+        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : 0, roomY = name === "conga" ? 85 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
-        const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), innerWidth), y = Math.max(Math.min(high, innerHeight - 30), middle(all.map(c => c.y), roomY, innerHeight));
+        const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), wide()), y = Math.max(Math.min(tall, high() - 30), middle(all.map(c => c.y), roomY, high()));
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
         for (const s of spots) s.c.runTo(s.x, s.y, 150);
         this.parties.push({
@@ -1554,7 +1647,7 @@ export class Cats {
                 if (!duo) return spots.forEach(s => s.c.emote(name as EmoteName));
                 // from the message's ID, so everyone sees the same winner
                 const luck = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
-                const track = Math.min(260, Math.min(x, innerWidth - x) - 20), dir = x < innerWidth / 2 ? 1 : -1;
+                const track = Math.min(260, Math.min(x, wide() - x) - 20), dir = x < wide() / 2 ? 1 : -1;
                 spots.forEach((s, i) => {
                     const place = i - (spots.length - 1) / 2, mine = s.c === first;
                     const role: Role = { side: place < 0 ? -1 : 1, place, first: mine, count: spots.length, index: order.indexOf(s.c), win: mine === (luck % 2 === 0), luck: Math.floor(luck / 2), dir, track: Math.max(60, track) };
