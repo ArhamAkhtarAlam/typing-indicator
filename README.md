@@ -219,7 +219,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Pick your animal:** cat, dog, fox, bunny, bear or mouse. Or a catboy, catgirl, foxboy, foxgirl, dogboy, doggirl, bunnyboy, bunnygirl, furry or protogen (each with their own clothes, hair and eyes, but you can swap the outfit and hairstyle and pick a skin colour in the settings). They come in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
 - **Fur patterns:** tabby, tuxedo, siamese, calico, tortoiseshell, cow patches, leopard and white socks, in the colours real cats have or your own. They work on every animal.
 - **Typing:** while you type, your animal gets out a tiny keyboard and types too. Friends in the same chat see it. Type really fast or IN ALL CAPS and it smashes the keyboard.
-- **Wear something:** a Santa hat, bow, scarf, sunglasses, crown, fedora, top hat, beanie, cowboy hat, wizard hat, party hat or halo. In a voice chat they put on headphones, and their mouth moves when you talk.
+- **Wear something:** a Santa hat, bow, scarf, sunglasses, crown, fedora, top hat, beanie, cowboy hat, wizard hat, party hat, halo, flower crown, angel wings or a collar with a bell (it swings, but makes no sound). In a voice chat they put on headphones, and their mouth moves when you talk.
 - **Everything in one place:** just `!emote` shows you all of them.
 - **Yarn:** `!emote throw` throws a ball of yarn and everyone's animals race to it. A dog brings it back to you.
 - **Snacks:** `!emote feed @friend` (or just `!emote feed` for your own). Everyone gets what their animal likes, and more than two makes them chonky for a while.
@@ -231,6 +231,10 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
 - **Rain:** `!emote rain @friend` and you get caught in the rain together, until your animal comes back with an umbrella to share. `!emote rain` alone gives you your own grumpy cloud. (Idea by a friend!)
 - **Games you really play:** `!emote tug @friend` (tug of war, mash the button to pull) and `!emote rps @friend` (rock paper scissors, first to win 2). In `!emote dodge` your animal runs after your mouse and you dodge lasers, alone for a record or with `@friend` to see who lasts longer. Your friend has to click *Yes*. Ping more friends and whoever says yes first plays. Everyone else gets asked if they want to watch, or picks always or never in the settings.
+- **Letters:** `!emote letter @friend you're silly`. Your animal brings them an envelope, and only they can open it (and write back). Up to 300 characters.
+- **Cardboard box:** with `!emote box` your animal sits in a box and peeks out, for 5 minutes or until `!emote box off`. Friends can `!emote knock @friend`.
+- **Picnic:** `!emote picnic @friend`. There's always one sandwich left, and someone always steals it.
+- **Blanket:** when two or more animals nap in the bed, they shuffle together under one blanket.
 - **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
 - **Shrink and growth rays:** `!emote shrink @friend` or `!emote grow @friend` makes them tiny or huge for 20 seconds. Without a friend it hits you.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.

@@ -41,7 +41,7 @@ for (const [cell, h, mirrored] of RIGHT) {
 
 // ---------- what they wear ----------
 // on: what it's attached to. at: which pixel of the picture goes there
-export interface Piece { on: "hat" | "eyes" | "neck"; at: [number, number]; art: string[]; }
+export interface Piece { on: "hat" | "eyes" | "neck"; at: [number, number]; art: string[]; behind?: boolean; }
 const SANTA: Piece = { on: "hat", at: [6, 8], art: [
     ".....#####.....", "...##rrrrr##...", "..#rrrrrrrrr##.", "..#rrrrrrr##oo#", ".#rrrrrrrr#ooo#", ".#rrrrrrrrr###.", "#############..", "#ooooooooooo#..", "#ooooooooooo#..", "#############..",
 ] };
@@ -53,6 +53,8 @@ const COWBOY: Piece = { on: "hat", at: [12, 7], art: [".........###.###.........
 const WIZARD: Piece = { on: "hat", at: [10, 14], art: ["........##...........", "........#uu#.........", "........#uuu#........", ".......#uuuu#........", ".......#uuyuu#.......", ".......#uuuuu#.......", "......#uuuuuuu#......", "......#uyuuuuu#......", ".....#uuuuuuuuu#.....", ".....#uuuuuyuuu#.....", ".....#uuuuuuuuu#.....", "....#yyyyyyyyyyy#....", "#####yyyyyyyyyyy#####", "#uuuuuuuuuuuuuuuuuuu#", ".###################."] };
 const PARTY: Piece = { on: "hat", at: [5, 12], art: ["...y.y.y...", "....yyy....", "....#y#....", "....#p#....", "...#ppb#...", "...#pbp#...", "..#bppp#...", "..#ppppb#..", "..#pppbp#..", ".#ppbpppb#.", ".#pbpppbp#.", "#bpppbppp#.", "###########"] };
 const HALO: Piece = { on: "hat", at: [6, 12], art: ["...#######...", ".##yyyyyyy##.", "#yy#######yy#", ".##yyyyyyy##.", "...#######..."] };
+const FLOWERS: Piece = { on: "hat", at: [9, 4], art: ["...##...###...##...", "..#pp#.#ooo#.#pp#..", ".#pyyp##oyo##pyyp#.", "#e#pp#e#ooo#e#pp#e#", ".##ee##e###e##ee##.", "...##.......##....."] };
+const COLLAR = ["#############", "#rrrrrrrrrrr#", ".###########."];
 const BOW: Piece = { on: "hat", at: [6, 5], art: ["###.......###", "#pp##...##pp#", "#pppp###pppp#", "#ppp##p##ppp#", "#pppp###pppp#", "#pp##...##pp#", "###.......###"] };
 const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########."];
 const same = (p: Piece): Record<View, Piece> => ({ front: p, side: p, back: p });
@@ -68,6 +70,22 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     wizard: same(WIZARD),
     party: same(PARTY),
     halo: same(HALO),
+    flowers: same(FLOWERS),
+    wings: {
+        front: { on: "neck", at: [16, 8], behind: true, art: ["..###......................###..", ".#ooo###................###ooo#.", ".#oooooo##............##oooooo#.", "#wooooooooo##......##ooooooooow#", "#oowoooooooo##....##oooooooowoo#", ".#oowoooooooo#....#oooooooowoo#.", "#wooowooooooo#....#ooooooowooow#", ".#wooowoooooo#....#oooooowooow#.", "..##wooowooo#......#ooowooow##..", "..#ww##wooo#........#ooow##ww#..", "...##..####..........####..##..."] },
+        side: { on: "neck", at: [15, 8], art: ["..###.........", ".#ooo###......", ".#oooooo##....", "#wooooooooo##.", "#oowoooooooo##", ".#oowoooooooo#", "#wooowooooooo#", ".#wooowoooooo#", "..##wooowooo#.", "..#ww##wooo#..", "...##..####..."] },
+        back: { on: "neck", at: [14, 5], art: ["..###..................###..", ".#ooo###............###ooo#.", ".#oooooo##........##oooooo#.", "#wooooooooo##..##ooooooooow#", "#oowoooooooo####oooooooowoo#", ".#oowoooooooo##oooooooowoo#.", "#wooowooooooo##ooooooowooow#", ".#wooowoooooo##oooooowooow#.", "..##wooowooo#..#ooowooow##..", "..#ww##wooo#....#ooow##ww#..", "...##..####......####..##..."] },
+    },
+    bell: {
+        front: { on: "neck", at: [6, 1], art: COLLAR },
+        side: { on: "neck", at: [4, 1], art: ["#########", "#rrrrrrr#", ".#######."] },
+        back: { on: "neck", at: [6, 1], art: COLLAR },
+    },
+    // the bell on it swings by itself
+    ball: {
+        front: { on: "neck", at: [2, -1], art: [".###.", "#yoy#", "#y#y#", ".###."] },
+        side: { on: "neck", at: [-1, -1], art: [".###.", "#yoy#", "#y#y#", ".###."] },
+    },
     scarf: {
         front: { on: "neck", at: [6, 1], art: [...SCARF.slice(0, 3), ".####rrr####.", "....#rro#....", "....#ror#....", "....#ooo#....", "....#####...."] },
         side: { on: "neck", at: [4, 1], art: [".#######.", "#rorrorr#", "#rorrorr#", ".##rr###.", "..#ror#..", "..#ooo#..", "..#####.."] },
@@ -96,8 +114,8 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo"];
-export const HAT_OPTIONS = [["none", "Nothing"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"]].map(([value, label]) => ({ value, label }));
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell"];
+export const HAT_OPTIONS = [["none", "Nothing"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {
@@ -150,6 +168,29 @@ export const zap = (grow: boolean, size: number) => picture(Array.from({ length:
 /** for tug of war, with a ribbon in the middle */
 export const rope = () => picture(["...........................###...........................", ...["nnyynnyy", "yynnyynn"].map(x => (x.repeat(8).slice(0, 27) + "#r#" + x.repeat(8)).slice(0, 57)), "...........................#r#...........................", "............................#............................"]);
 export const mud = () => picture([".....########.....", "..###nnnnnnnn###..", "##nnnnkknnnnnnnn##", "#nnnnnnnnnnkknnnn#", "##nnnnnnnnnnnnnn##", "..##############.."]);
+/** over whoever sleeps next to each other. Patchwork, with the edge folded over */
+export const blanket = (width: number) => picture(Array.from({ length: 15 }, (_, y) => Array.from({ length: width }, (_, x) => {
+    const top = 2 - Math.round(Math.sin(x / width * Math.PI * Math.round(width / 24)) ** 2 * 2), side = Math.min(x, width - 1 - x);
+    if (y < top || side < (y < 3 + top ? 1 : 0)) return ".";
+    if (y === top || side === (y < 3 + top ? 1 : 0) || y === 14) return "#";
+    if (y < top + 4) return y === top + 3 ? "w" : "o";
+    return (x + 2) % 8 < 1 || (y - 1) % 5 < 1 ? "l" : (Math.floor((x + 2) / 8) + Math.floor((y - 1) / 5)) % 2 ? "p" : "c";
+}).join("")), { "#": "#000", o: "#fffaf0", w: "#e6dccb", l: "#fff2f6", p: "#ff9ecb", c: "#a9c8ff" });
+/** the cloth for a picnic */
+export const cloth = (width: number) => picture(Array.from({ length: 24 }, (_, y) => Array.from({ length: width }, (_, x) => {
+    const slant = Math.round((23 - y) / 3), left = slant, right = width - 1 - slant;
+    return x < left || x > right ? "." : x === left || x === right || y === 0 || y === 23 ? "#" : "orrR"[(Math.floor((x - left) / 5) % 2) + (Math.floor(y / 4) % 2) * 2] === "R" ? "R" : (Math.floor((x - left) / 5) + Math.floor(y / 4)) % 2 ? "r" : "o";
+}).join("")), { "#": "#000", o: "#fff", r: "#ff9aa8", R: "#e8455a" });
+export const basket = () => picture(["....#######....", "...#n.....n#...", "..#n.......n#..", "###############", "#nfnfnfnfnfnfn#", "#fnfnfnfnfnfnf#", ".#nfnfnfnfnfn#.", ".#fnfnfnfnfnf#.", "..###########.."]);
+/** bites: how often someone bit it */
+export const sandwich = (bites = 0) => picture(["....###....", "..##fff##..", ".#fffffff#.", "#eeeeeeeee#", "#yyyrryyyy#", "#fffffffff#", ".#########."].map(row => row.slice(0, 11 - bites * 3).padEnd(11, ".")));
+export const envelope = () => picture(["#############", "##ooooooooo##", "#o##ooooo##o#", "#ooo##r##ooo#", "#oooorrroooo#", "#oooorrrooow#", "#ooooooooowww", "#############"].map(row => row.slice(0, 12) + "#"), { ...COLOURS, r: "#c0392b" });
+/** a cardboard box to sit in: what's behind whoever is in it, and what's in front */
+export const boxBack = () => picture(["..##..............................##..", ".#nn##..........................##nn#.", "#nnnnn##########################nnnnn#", "##nnnnnkkkkkkkkkkkkkkkkkkkkkkkknnnnn##", "..####kkkkkkkkkkkkkkkkkkkkkkkkkk####.."], { ...COLOURS, n: "#b98350", k: "#6b4727" });
+export const boxFront = () => picture([
+    "....##############################....", ...Array.from({ length: 17 }, (_, y) => "....#" + Array.from({ length: 28 }, (_, x) => x > 11 && x < 16 ? y < 6 ? "t" : "n"
+        : ([".h.h.", "hhhhh", "hhhhh", ".hhh.", "..h.."][y - 6]?.[x - 19] === "h") ? "r" : y > 14 || x > 25 ? "d" : "n").join("") + "#...."), "....##############################....",
+], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a" });
 export const raindrop = () => picture(["b", "b", "l"], { b: "#4aa8ff", l: "#a8dcff" });
 export const splash = () => picture(["b...b", ".b.b."], { b: "#7cc0ff" });
 /** with a little face: grumpy while it rains, happy after */

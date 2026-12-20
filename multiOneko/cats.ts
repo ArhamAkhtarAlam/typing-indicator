@@ -8,7 +8,7 @@
 import { ANIMALS, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
 import type { Show } from "./games";
 import { SPRITE } from "./sprite";
-import { aura, beam, BED, bed, bomb, butterfly, drop, explosion, feather, flower, HATS, Head, HEADS, litterBox, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = [...Object.keys(SHEETS).filter(k => !PEOPLE.includes(k)), ...PEOPLE];
@@ -279,6 +279,24 @@ const circle = (index: number, count: number): [number, number] => {
 };
 
 const DUOS = {
+    // everyone eats a sandwich, and then there's one left
+    picnic(i, me) {
+        const thief = me.luck % me.count === me.index, x = me.place * 34, away = me.dir * Math.min(me.track, 130), seat = (p: Partial<Pose>): Pose => ({ sprite: ["idle", 0], x, ...p });
+        if (i >= 172) return;
+        if (i < 34) return seat({ sprite: [i < 12 ? "alert" : "idle", 0], hop: i < 12 ? bounce(i, 6, 6) : 0, icon: i < 12 ? "sparkle" : undefined });
+        if (i < 72) return seat({ sprite: [i % 6 < 3 ? "idle" : "tired", 0], icon: i > 52 && i < 68 ? "love" : undefined });
+        if (i < 88) return seat({ icon: "dots" });   // one left...
+        if (!thief) return i < 96 ? seat({ sprite: ["alert", 0], icon: "shock", hop: bounce(i, 8, 8) }) : i < 128 ? seat({ sprite: ["alert", 0], icon: "angry" })
+            : i < 148 ? seat({ icon: "confused" }) : seat({ sprite: ["alert", 0], hop: bounce(i, 7), icon: "laugh", hearts: i === 150 ? 2 : 0 });
+        const run = (from: number, to: number, t: number) => from + (to - from) * Math.min(1, Math.max(0, t));
+        if (i < 94) return { sprite: [x > 0 ? "W" : "E", i], x: run(x, 0, (i - 88) / 6), y: run(0, 8, (i - 88) / 6) };
+        if (i < 108) return { sprite: [away > 0 ? "E" : "W", i], x: run(0, away, (i - 94) / 14), y: 8 };
+        if (i < 130) return { sprite: [i % 6 < 3 ? "idle" : "tired", 0], x: away, y: 8, icon: "laugh" };
+        return i < 148 ? { sprite: [away > 0 ? "W" : "E", i], x: run(away, x, (i - 130) / 18), y: run(8, 0, (i - 130) / 18) } : seat({ sprite: ["tired", 0], icon: "love", hearts: i === 150 ? 2 : 0 });
+    },
+    // the envelope is drawn by emote()
+    letter: (i, me) => i >= 64 ? undefined : me.first ? { sprite: i < 16 ? [toward(me), 1] : ["alert", 0], x: me.side * (i < 16 ? 34 - i * .7 : 23), hop: i > 24 ? bounce(i, 6) : 0, icon: i > 24 && i < 50 ? "sparkle" : undefined }
+        : { sprite: [i < 16 ? "idle" : "alert", 0], x: me.side * 23, hop: i > 40 ? bounce(i, 5) : 0, icon: i < 6 ? undefined : i < 20 ? "confused" : i > 40 ? "sparkle" : undefined },
     // a long squeeze, rocking from side to side
     hug: (i, me) => i >= 44 ? undefined : { sprite: [pawsUp(me), 0], x: me.place * 22 + Math.round(Math.sin(i / 4) * 3), icon: me.first ? "love" : undefined, hearts: i % 11 === 2 ? 1 : 0 },
     // sneak up, a quick peck, then back off all shy
@@ -453,13 +471,13 @@ const DUOS = {
         return { sprite: [way, i >> 1], x: me.place * 34 * (1 - join) + x * join, y: y * join, hop: i % 8 < 4 ? bounce(i, 7, 4) : 0, icon: me.first ? "music" : undefined };
     },
 } satisfies Record<string, Scene>;
-const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga", "snowball", "pillow", "stack", "potato", "rain"];   // the others are for two (or three)
+const ANY_NUMBER = ["picnic", "hug", "highfive", "cuddle", "conga", "snowball", "pillow", "stack", "potato", "rain"];   // the others are for two (or three)
 export const TRIOS: DuoName[] = ["pyramid", "conga"];
 export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
     hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
-    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
+    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", picnic: "jump", letter: "sparkle", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
     pyramid: "jump", conga: "dance",
 };
 
@@ -497,6 +515,8 @@ const CSS = `
 @keyframes vc-cat-flykey { 40% { transform: translate(calc(var(--dx) * .5), var(--up)) rotate(200deg); opacity: 1; } to { transform: translate(var(--dx), 26px) rotate(480deg); opacity: 0; } }
 .vc-cat-keyboard { position: absolute; inset: 0; transform-origin: 16px 26px; }
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
+.vc-cat .vc-cat-box { left: -3px; top: 18px; }
+.vc-cat .vc-cat-box-back { top: 14px; }
 .vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
 .vc-cat-bubble.vc-cat-named { left: 9px; bottom: 48px; }
@@ -584,6 +604,10 @@ class Cat {
     bloom = 0;                   // wears a flower until then
     private pillow?: HTMLCanvasElement;
     fluff?: (x: number, y: number, n: number) => void;
+    private wasCell = "";        // the bell swings for a moment after it moved
+    private swings = 0;
+    private back = document.createElement("div");   // what it wears behind it
+    private box?: { i: number; until: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
     private napFrame = 0;
     toss?: (x: number, y: number, toX: number, toY: number, big?: boolean) => void;
 
@@ -593,7 +617,8 @@ class Cat {
         this.body.className = "vc-cat-body";
         this.tag.className = "vc-cat-name";
         this.wear.className = "vc-cat-wear";
-        this.el.append(this.body, this.wear, this.tag);
+        this.back.className = "vc-cat-wear";
+        this.el.append(this.back, this.body, this.wear, this.tag);
         this.sprite("idle", 0);
         this.move();
     }
@@ -671,7 +696,7 @@ class Cat {
     /** this many pixels off the ground */
     private lift(up: number) {
         const { width } = this;
-        this.body.style.transform = this.wear.style.transform = `${up ? `translateY(${-Math.round(up)}px)` : ""}${width > 1 ? ` scale(${width}, ${1 + (width - 1) * .25})` : ""}`;
+        this.body.style.transform = this.wear.style.transform = this.back.style.transform = `${up ? `translateY(${-Math.round(up)}px)` : ""}${width > 1 ? ` scale(${width}, ${1 + (width - 1) * .25})` : ""}`;
     }
 
     eat() {
@@ -684,7 +709,7 @@ class Cat {
     dress() {
         if (this.snacks && Date.now() >= this.digest) { this.snacks--; this.digest = Date.now() + 60_000; this.lift(0); }
         const h: Head = (this.person ? PEOPLE_HEADS : HEADS)[this.cell];
-        const on = new Set([!this.robbed && this.hat, this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
+        const on = new Set([!this.robbed && this.hat, this.hat === "bell" && !this.robbed && "ball", this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
         for (const [key, el] of this.pieces) if (!on.has(key)) el.style.display = "none";
         for (const key of on) {
             const [view, name, stolen] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && (name === "mouth" && h.mouth || h[piece.on]);
@@ -692,15 +717,73 @@ class Cat {
             if (!piece || !spot) { if (el) el.style.display = "none"; continue; }
             if (!el) {
                 this.pieces.set(key as string, el = picture(piece.art));
-                this.wear.append(el);
+                (piece.behind ? this.back : this.wear).append(el);
             }
             const left = spot[0] - piece.at[0];
             el.style.display = "";
             // a stolen hat goes on top of its own
             el.style.top = `${spot[1] - piece.at[1] - (stolen && piece.on === "hat" && !this.robbed && this.hat && WEAR[this.hat].front?.on === "hat" ? 7 : 0)}px`;
             el.style.left = `${h.mirrored ? 32 - left - piece.art[0].length : left}px`;
-            el.style.transform = h.mirrored ? "scaleX(-1)" : "";
+            const swing = name === "ball" && (this.cell !== this.wasCell || this.swings > 0) ? (this.frames % 4 < 2 ? 1 : -1) : 0;
+            el.style.transform = `${swing ? `translateX(${swing}px)` : ""}${h.mirrored ? " scaleX(-1)" : ""}`;
         }
+    }
+
+    get boxed() { return !!this.box; }
+
+    /** sits in a cardboard box and peeks out, for 5 minutes or until something else happens */
+    getInBox() {
+        this.reset();
+        this.doing = null;
+        this.doingFrame = this.idleTime = 0;
+        const front = boxFront(), behind = boxBack();
+        front.className = "vc-cat-box"; behind.className = "vc-cat-box vc-cat-box-back";
+        this.x = Math.min(Math.max(30, this.x), wide() - 30); this.y = Math.min(Math.max(30, this.y), high() - 24);
+        this.move();
+        this.el.prepend(behind);
+        this.wear.after(front);
+        this.box = { i: 0, until: Date.now() + 300_000, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
+    }
+
+    leaveBox() {
+        const { box } = this;
+        if (!box) return;
+        this.box = undefined;
+        box.front.remove(); box.behind.remove();
+        for (const el of [this.body, this.wear, this.back]) el.style.clipPath = "";
+        this.say();
+        this.lift(0);
+    }
+
+    /** someone's at the door */
+    knock() { if (this.box) this.box.knocked = 46; }
+
+    private inBox() {
+        const box = this.box!, i = box.i++;
+        if (Date.now() > box.until) { this.leaveBox(); return this.emote("jump"); }
+        if (this.out) { this.out = 0; this.dropKeyboard(); }
+        let icon: Icon | undefined;
+        const fall = Math.max(0, 6 - i) * 14, peek = 2;   // only the eyes
+        if (i < 6) box.want = box.depth = 0;
+        else if (this.held > 0) { this.held--; box.want = -3; box.next = i + 20; }
+        else if (box.knocked > 0) {
+            const k = 46 - box.knocked--;
+            box.want = k < 16 ? 18 : k < 22 ? peek : -3;   // hides, looks who it is, and comes out
+            icon = k < 3 ? undefined : k < 16 ? "shock" : k < 24 ? "confused" : "love";
+            if (k === 24) this.hearts(2);
+            box.next = i + 20;
+        } else if (i >= box.next) {
+            box.want = box.want > 14 ? pick([peek, peek, -3]) : pick([18, 18, peek]);
+            box.next = i + (box.want > 14 ? 20 : 25) + Math.floor(Math.random() * 35);
+        }
+        box.depth += Math.sign(box.want - box.depth) * Math.min(3, Math.abs(box.want - box.depth));
+        const rattle = box.knocked > 30 ? (box.knocked >> 1) % 2 * 2 - 1 : 0;
+        box.front.style.transform = box.behind.style.transform = `translate(${rattle}px, ${-fall}px)`;
+        this.sprite(this.held > 0 ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
+        this.lift(i < 6 ? bounce(i, 10, 6) : -box.depth);
+        // nothing sticks out at the bottom
+        for (const el of [this.body, this.wear, this.back]) el.style.clipPath = i < 6 ? "" : `inset(-40px -20px ${Math.max(0, box.depth + 2)}px -20px)`;
+        if (icon !== this.icon) this.say(icon);
     }
 
     private idle() {
@@ -722,7 +805,7 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || this.dodging || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
+    get busy() { return this.asleep || this.dodging || !!this.box || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     /** what there is to steal */
     get hatNow() { return this.robbed ? undefined : this.hat; }
     get snackCount() { return this.snacks; }
@@ -749,6 +832,7 @@ class Cat {
 
     /** drop whatever it's doing */
     reset() {
+        this.leaveBox();
         if (this.emoting || this.scene) this.endEmote();
         this.held = this.waiting = 0;
         this.route = [];
@@ -817,6 +901,7 @@ class Cat {
     }
 
     private play(emote: Emote) {
+        this.leaveBox();
         if (this.scene) this.endEmote();
         this.held = this.waiting = 0;
         this.doing = null;
@@ -962,7 +1047,7 @@ class Cat {
         this.doing = null;
         this.doingFrame = 0;
         if (far > 12) { this.napFrame = 0; return this.run(dx, dy, far, SPEED); }
-        if (far) this.place(x, y);
+        if (far) this.place(far > 2 ? this.x - dx / far * 2 : x, far > 2 ? this.y - dy / far * 2 : y);   // shuffles over
         this.idleTime++;
         if (this.napFrame++ < 8) this.sprite("tired", 0);
         else this.sprite("sleeping", Math.floor(this.napFrame / 4));
@@ -976,7 +1061,10 @@ class Cat {
         const typing = !this.busy && Date.now() < this.typingUntil;
         if (this.out && (this.busy || this.asleep)) { this.out = 0; this.dropKeyboard(); }   // no time to put it away
         if (this.noteUntil && Date.now() >= this.noteUntil) { this.noteUntil = 0; this.label(); }
+        this.swings = this.cell !== this.wasCell ? 6 : this.swings - 1;
+        this.wasCell = this.cell;
         if (this.asleep) {
+            this.leaveBox();
             if (this.emoting || this.scene) this.endEmote();
             this.route = [];
             this.prey = undefined;
@@ -998,6 +1086,7 @@ class Cat {
             if (far > 8) this.run(dx, dy, far, Math.min(far, 34)); else this.sprite(Date.now() < this.scorched ? "tired" : "alert", 0);
             return;
         }
+        if (this.box) return this.inBox();
         if (this.held > 0) {
             this.held--;
             this.doing = null;
@@ -1139,6 +1228,7 @@ export class Cats {
     private parties: { cats: Cat[]; steps: number; go: () => void; }[] = [];   // on their way to do an emote together
     private toys: { el: HTMLElement; i: number; at: (i: number) => { x: number; y: number; turn?: number; } | undefined; }[] = [];
     private beds: HTMLCanvasElement[] = [];
+    private cover?: { el: HTMLCanvasElement; width: number; up: number; };   // the blanket
     private corner = "";
     private spin: { x: number; y: number; at: number; angle?: number; turned: number; again: number; } = { x: 0, y: 0, at: 0, turned: 0, again: 0 };
     onDizzy?: () => void;   // you spun your mouse around
@@ -1180,6 +1270,7 @@ export class Cats {
         this.parties = [];
         this.toys = [];
         this.beds = [];
+        this.cover = undefined;
         this.robberies.clear();
         this.later = [];
         this.shows = [];
@@ -1339,11 +1430,27 @@ export class Cats {
         const x = this.corner.endsWith("left") ? 8 : wide() - BED[0] - 8, y = this.corner.startsWith("top") ? 40 : high() - BED[1] - 8;
         for (const b of this.beds) b.style.transform = `translate(${x}px, ${y}px)`;
         for (const c of list) {
-            const sleepy = this.corner && (c.asleep || now - c.since > BEDTIME);
+            const sleepy = this.corner && !c.boxed && (c.asleep || now - c.since > BEDTIME);
             if (!sleepy) { c.bedAt = undefined; c.slot = -1; continue; }
             if (c.slot < 0) for (c.slot = 0; list.some(o => o !== c && o.slot === c.slot);) c.slot++;
             c.bedAt = { x: x + BED[0] / 2 + [0, -24, 24, -12, 12][c.slot % 5], y: y + (c.slot % 5 > 2 ? 4 : 8) };
         }
+        // two or more: they shuffle together, under one blanket
+        const sleepers = list.filter(c => c.bedAt).sort((a, b) => a.slot - b.slot), n = sleepers.length;
+        if (n === 2 || n === 3) [...sleepers].sort((a, b) => [1, 0, 2][a.slot % 3] - [1, 0, 2][b.slot % 3] || a.slot - b.slot).forEach((c, i) => { c.bedAt = { x: x + BED[0] / 2 + (i - (n - 1) / 2) * 24, y: y + 8 }; });
+        const cosy = n > 1 && sleepers.every(c => c.napping), width = Math.min(86, n * 24 + 18);
+        if (this.cover && (!cosy || this.cover.width !== width || !this.cover.el.isConnected)) { this.cover.el.remove(); this.cover = undefined; }
+        if (!cosy || !this.beds[1]) return;
+        if (!this.cover) {
+            const el = blanket(width);
+            el.style.zIndex = "1";
+            this.beds[1].after(el);   // hangs over the edge
+            this.cover = { el, width, up: 0 };
+        }
+        const { cover } = this, breathe = Math.floor(now / 900) % 2;
+        cover.up = Math.min(12, cover.up + 1);
+        cover.el.style.clipPath = `inset(0 0 ${12 - cover.up}px 0)`;
+        cover.el.style.transform = `translate(${Math.round(x + BED[0] / 2 - width / 2)}px, ${Math.round(y + 17 + 12 - cover.up - breathe)}px)`;
     }
 
     private play(el: HTMLElement, at: (i: number) => { x: number; y: number; turn?: number; } | undefined) {
@@ -1442,6 +1549,33 @@ export class Cats {
         if (!cat) return;
         cat.bloom = 0;
         cat.dress();
+    }
+
+    /** in a cardboard box, or out of it again */
+    toggleBox(id: string, out?: boolean) {
+        const cat = this.cats.get(id);
+        if (!cat || cat.asleep) return;
+        cat.since = Date.now();
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        if (cat.boxed || out) { if (cat.boxed) cat.emote("jump"); } else cat.getInBox();
+    }
+    boxOf(id: string) { return !!this.cats.get(id)?.boxed; }
+
+    /** goes over to their box and knocks */
+    knock(id: string, at: string, note?: string) {
+        const guest = this.cats.get(id), home = this.cats.get(at);
+        if (!guest || !home?.boxed || guest === home || guest.asleep) return;
+        this.parties = this.parties.filter(p => !p.cats.includes(guest));
+        guest.since = home.since = Date.now();
+        const side = guest.x < home.x && home.x > 60 || home.x > wide() - 60 ? -1 : 1, from = { x: guest.x, y: guest.y }, to = { x: home.x + side * 32, y: home.y + 2 };
+        const there = 4 + Math.ceil(Math.hypot(from.x - to.x, from.y - to.y) / 18);
+        guest.act(0, 0, i => {
+            if (i < there) return { sprite: [direction(to.x - from.x, to.y - from.y), i], x: from.x + (to.x - from.x) * i / there, y: from.y + (to.y - from.y) * i / there };
+            if (i === there && home.boxed) { home.knock(); if (note) home.note(note); }
+            const k = i - there;
+            if (k < 16) return { sprite: [side < 0 ? "scratchWallE" : "scratchWallW", k >> 1], ...to };
+            return k >= 48 ? undefined : { sprite: ["alert", 0], ...to, hop: k < 24 ? 0 : bounce(k, 6), icon: k < 24 ? undefined : "love", hearts: k === 25 ? 1 : 0 };
+        });
     }
 
     hatOf(id: string) { return this.cats.get(id)?.hatNow; }
@@ -1860,11 +1994,11 @@ export class Cats {
         for (const a of ids) for (const b of ids) if (a < b) this.met.set([a, b].sort().join(" "), Date.now() + 15_000);
         if (name === "chase") return chase("shock", "shock", 5, (a, b) => { a.emote("jump"); b.emote("laugh"); })(all[0], all[1]);
 
-        const duo: Scene | undefined = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = duo ? 30 : 40;
+        const duo: Scene | undefined = name in DUOS ? DUOS[name as keyof typeof DUOS] : undefined, gap = name === "picnic" ? 34 : duo ? 30 : 40;
         all.sort((a, b) => a.x - b.x);
         const order = ids.map(x => this.cats.get(x)!);
         if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
-        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : name === "rain" ? 14 * all.length + 80 : 0, roomY = name === "conga" ? 85 : name === "rain" ? 90 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
+        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : name === "rain" ? 14 * all.length + 80 : name === "picnic" ? 17 * all.length + 50 : 0, roomY = name === "conga" ? 85 : name === "rain" ? 90 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
         const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), wide()), y = Math.max(Math.min(tall, high() - 30), middle(all.map(c => c.y), roomY, high()));
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
@@ -1905,6 +2039,31 @@ export class Cats {
                         return i < 120 ? off : { x, y: y - 30 };
                     });
                     if (order.length > 1) this.root?.prepend(arch);   // behind them
+                }
+                if (name === "picnic") {
+                    const n = order.length, w = 34 * n + 34, off = { x: -300, y: 0 }, here = () => order.every(c => c.playing && c.el.isConnected), thief = order[Math.floor(luck / 2) % n];
+                    const rug = cloth(w);
+                    this.play(basket(), i => i >= 172 || !here() ? undefined : i < 14 ? off : { x: x - w / 2 + 14, y: y + 12 - Math.max(0, 20 - i) * 6 });
+                    this.play(rug, i => i >= 172 || !here() ? undefined : i < 4 ? off : { x, y: y + 18 - Math.max(0, 12 - i) * 5 });
+                    this.root?.prepend(rug);   // they sit on it
+                    for (let s = 0; s <= n; s++) {
+                        const last = s === n, eater = last ? thief : order[s], lies = { x: last ? x : x + (spots.find(q => q.c === eater)!.x - x) * .8, y: y + (last ? 17 : 22) };
+                        const start = last ? 94 : 34 + s * 2, eat = last ? 110 : start + 8;
+                        for (let bite = 0; bite < 3; bite++) this.play(sandwich(bite), i => {
+                            if (!here() || i >= eat + 7 * (bite + 1)) return;
+                            if (i < 20 + s * 2 || bite && i < eat + 7 * bite) return off;
+                            const t = Math.min(1, Math.max(0, (i - start) / (last ? 2 : 6)));
+                            return { x: lies.x + (eater.x - lies.x) * t, y: lies.y + (eater.y + 7 - lies.y) * t };
+                        });
+                    }
+                }
+                if (name === "letter") {
+                    const gets = order[1];
+                    this.play(envelope(), i => {
+                        if (i >= 56 || !first.playing || !gets.playing) return;
+                        const t = Math.min(1, Math.max(0, (i - 16) / 8)), hold = first.x + Math.sign(gets.x - first.x) * 11;
+                        return { x: hold + (gets.x - hold) * t, y: first.y + 2 - t * 4 - (i > 40 ? (i - 40) * 1.2 : 0), turn: i > 24 && i < 40 ? (i % 4 < 2 ? 6 : -6) : 0 };
+                    });
                 }
                 if (name === "flower") {
                     const gets = order[1];

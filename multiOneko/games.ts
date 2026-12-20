@@ -17,6 +17,7 @@ interface Options {
     name(id: string): string;
     mode(): string;              // "ask", "watch", "mine" (don't show other people's games) or "off"
     show(show: Show): void;
+    letter(to: string, text: string): void;   // you wrote back
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
 }
 interface Game extends Show {
@@ -30,6 +31,7 @@ export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d" };
 const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers" };
 const HANDS: Record<Throw, string> = { r: "✊", p: "✋", s: "✌️" };
 const BEATS: Record<Throw, Throw> = { r: "s", p: "r", s: "p" };
+export const MAX_LETTER = 300;
 const PULL_TIME = 8000, ANSWER_TIME = 30_000, PICK_TIME = 15_000, SHOW_TIME = 2200, TO_WIN = 2, LIVES = 3, LONGEST = 180;
 const seconds = (tenths: number) => `${(tenths / 10).toFixed(1)} s`;
 
@@ -49,6 +51,9 @@ const CSS = `
 .vc-cat-card button.vc-cat-pull { width: 100%; padding: 16px; font-size: 20px; }
 .vc-cat-card button.vc-cat-hand { font-size: 28px; padding: 6px 14px; }
 .vc-cat-card button.vc-cat-picked { background: #d6487e; opacity: 1; }
+.vc-cat-card.vc-cat-paper { background: #fff8e7; color: #3b2f2f; max-width: 380px; }
+.vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
+.vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
@@ -124,11 +129,37 @@ export class Games {
     /** !hide: no windows at all */
     hide(on: boolean) {
         this.hidden = on;
+        this.root.style.display = on ? "none" : "";
         if (!on) return;
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
         for (const g of this.games.values()) this.end(g);
+    }
+
+    /** only you get this. It waits until you open it, also while everything is hidden */
+    letter(from: string, text: string) {
+        const card = new Card(this.root, `✉️ A letter from ${this.o.name(from)}`, "Only you can open it");
+        card.buttons(["Open", "vc-cat-yes", () => {
+            card.el.classList.add("vc-cat-paper");
+            card.head(`From ${this.o.name(from)}`);
+            card.say(text);
+            card.buttons(["Write back", "vc-cat-yes", () => { card.close(); this.write(from); }], ["Close", "", () => card.close()]);
+        }], ["Throw away", "", () => card.close()]);
+    }
+    write(to: string, text = "") {
+        const card = new Card(this.root, `To ${this.o.name(to)}`), paper = document.createElement("textarea");
+        card.el.classList.add("vc-cat-paper");
+        paper.maxLength = MAX_LETTER;
+        paper.value = text;
+        paper.setAttribute("aria-label", "Your letter");
+        card.text.replaceWith(paper);
+        card.buttons(["Send", "vc-cat-yes", () => {
+            if (!paper.value.trim()) return paper.focus();
+            card.close();
+            this.o.letter(to, paper.value.trim());
+        }], ["Never mind", "", () => card.close()]);
+        paper.focus();
     }
 
     private quitMine() { for (const g of this.games.values()) if (g.mine && g.b && !g.over) this.o.send([g.a === "me" ? g.b : g.a], `${g.id}q`); }

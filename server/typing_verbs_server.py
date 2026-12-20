@@ -15,7 +15,8 @@ No dependencies beyond Python 3.8+ (stdlib only), so it runs fine on a Pi.
   POST /v1/cats  {userId, token?, x, y, coat, asleep?, rooms?, pets?, emote?, hears?, leave?}   (MultiplayerOneko: where your cat's mouse is)
         -> {"cats": [{"id", "x", "y", "coat", "asleep", "hears"}], "pets": ["id"], "emotes": [...]}   cats that share a room with you, and who petted
         yours since last time ("pets" you send: whose cats you petted). Kept in memory only, gone after 10s (70s asleep)
-        emote: {"name", "with": ["id"], "seed"} is passed on once to everyone who sees your cat, as {"id", "name", "with", "seed"}.
+        emote: {"name", "with": ["id"], "seed", "text"?} is passed on once to everyone who sees your cat, as {"id", "name", "with", "seed"}.
+        "text" (a letter) only goes to the one friend in "with", never to anyone else. Also only kept in memory, until they get it.
         hears: this plugin version can receive those
         rooms are hashes the plugin makes from the chat + you + one friend, so only you two can match.
         They're only sent when they change; {"needRooms": true} asks for them again
@@ -57,6 +58,7 @@ ROOM_RE = re.compile(r"^[0-9a-f]{24}$")
 COAT_RE = re.compile(r"^[a-z]{1,12}$")
 EMOTE_RE = COAT_RE
 SEED_RE = re.compile(r"^[0-9a-z]{1,16}$")
+MAX_LETTER = 600          # characters (the plugin sends at most 300, but counts emojis double)
 MAX_EMOTES = 10           # waiting for one person, and friends in one emote
 MAX_ROOMS = 200
 MAX_CATS_BODY = 8192
@@ -216,7 +218,10 @@ class Cats:
                     if len(waiting) < MAX_EMOTES:
                         # nobody hears about someone whose cat they can't see
                         known = [w for w in together if w == u or self.cats[w]["rooms"] & self.cats[u]["rooms"]]
-                        waiting.append({"id": user_id, "name": emote["name"], "with": known, "seed": emote["seed"]})
+                        passed = {"id": user_id, "name": emote["name"], "with": known, "seed": emote["seed"]}
+                        if emote.get("text") and emote["with"] == [u]:
+                            passed["text"] = emote["text"]
+                        waiting.append(passed)
             return [{"id": u, **{k: self.cats[u][k] for k in ("x", "y", "coat", "asleep", "hears")}} for u in sorted(others)], got, seen
 
 
@@ -441,7 +446,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(friends, list) or len(friends) > MAX_EMOTES or not all(isinstance(f, str) and ID_RE.match(f) for f in friends) \
                     or not all(isinstance(emote.get(k), str) and r.match(emote[k]) for k, r in (("name", EMOTE_RE), ("seed", SEED_RE))):
                 return self.send_json(400, {"error": "invalid emote", **extra})
-            emote = {"name": emote["name"], "with": friends, "seed": emote["seed"]}
+            text = emote.get("text")
+            if text is not None and (not isinstance(text, str) or not 0 < len(text) <= MAX_LETTER or len(friends) != 1):
+                return self.send_json(400, {"error": "invalid letter", **extra})
+            emote = {"name": emote["name"], "with": friends, "seed": emote["seed"], "text": text}
 
         result = self.cats.sync(user_id, round(x, 4), round(y, 4), coat, rooms, asleep, pets, emote, data.get("hears") is True)
         if result == "slow":

@@ -32,7 +32,7 @@ import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, HAIR_OPTIONS, KINDS, lookOf, OUTFIT_OPTIONS, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
-import { GAMES, Games } from "./games";
+import { GAMES, Games, MAX_LETTER } from "./games";
 import { HAT_OPTIONS } from "./things";
 
 type SentEmote = import("./native").SentEmote;
@@ -44,13 +44,15 @@ const PET = /^\s*!pet((?:\s+<@!?\d+>)+)/i;
 // "!emote dance", "!emote dance @friend" or "!emote @friend dance"
 const EMOTE = /^\s*!emote((?:\s+<@!?\d+>)*)(?:\s+(\w+))?((?:\s+<@!?\d+>)*)\s*$/i;
 function readEmote(text: string) {
-    const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").match(EMOTE);
+    const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").replace(/^(\s*!emote\s+)box\s+off\s*$/i, "$1unbox").match(EMOTE);
     const name = m?.[2]?.toLowerCase();
     return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]) };
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow"].includes(name!);
+const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock"].includes(name!);
+// "!emote letter @friend hi!"
+const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
 const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
@@ -255,6 +257,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
+    else if (name === "box" || name === "unbox") cats?.toggleBox(whose, name === "unbox");
+    else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
+    else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
@@ -265,6 +270,37 @@ function perform(whose: string, name: string | undefined, friends: string[], see
         if (friends.includes("me")) cats?.feed(["me"], whose === "me" ? undefined : `A snack from ${nameOf(whose)}`);
     } else if (name === "rage") { if (settings.store.typing) cats?.rage(whose, 5000); }
     else if (isEmote(name) || isDuo(name)) cats?.emote(whose, name, friends, seed);
+}
+
+// letters you sent that didn't arrive yet, and the ones you got
+const letters = new Map<string, { to: string; text: string; timer: number; }>();
+const opened = new Set<string>();
+
+/** the server only gives the text to whoever it's for */
+function sendLetter(to: string, text: string) {
+    const seed = newSeed();
+    perform("me", "letter", [to], seed);
+    gaming.push({ name: "letter", with: [to], seed, text });
+    letters.set(seed, {
+        to, text, timer: window.setTimeout(() => {
+            letters.delete(seed);
+            showToast({ text: `Your letter to ${nameOf(to)} didn't arrive. They probably need to update the plugins. You can try again.`, variant: "critical" });
+            games?.write(to, text);   // so it isn't gone
+        }, 25_000),
+    });
+}
+function arrived(seed: string) {
+    const letter = letters.get(seed);
+    if (!letter) return;
+    clearTimeout(letter.timer);
+    letters.delete(seed);
+    showToast({ text: `${nameOf(letter.to)} got your letter!`, variant: "success" });
+}
+function gotLetter(from: string, seed: string, text: string) {
+    gaming.push({ name: "lettergot", with: [from], seed });
+    if (opened.has(`${from} ${seed}`)) return;   // sent twice
+    opened.add(`${from} ${seed}`);
+    games?.letter(from, text.slice(0, MAX_LETTER));
 }
 
 /** hides everything on your screen for this many ms. 0 = show it again */
@@ -285,7 +321,8 @@ async function leave() {
     if (userId && myToken()) await Native.sync(settings.store.serverUrl, { userId, token: myToken(), x: 0, y: 0, coat: "white", leave: true }).catch(() => { });
 }
 
-const again = (e: SentEmote) => { (e.name === "game" ? gaming : emoting).unshift(e); };
+const first = (e: SentEmote) => e.name === "game" || e.name.startsWith("letter");   // these can't get lost
+const again = (e: SentEmote) => { (first(e) ? gaming : emoting).unshift(e); };
 
 async function update(current: number) {
     const { multiplayer, serverUrl, names } = settings.store;
@@ -321,7 +358,10 @@ async function update(current: number) {
                 quiet = !!res.emotes;
                 deaf.clear();
                 for (const c of here) if (!c.hears) deaf.add(c.id);
-                for (const e of res.emotes ?? []) if (isPal(e.id)) perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
+                for (const e of res.emotes ?? []) if (isPal(e.id)) {
+                    perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
+                    if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
+                }
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
         } else {
@@ -340,7 +380,7 @@ async function update(current: number) {
     } catch (e) {
         // server down or no internet: only your own cat for now
         if (current !== run) return;
-        if (emote?.name === "game") again(emote);
+        if (emote && first(emote)) again(emote);
         sendRooms = true;
         quiet = false;
         cats?.setFriends([]);
@@ -402,6 +442,7 @@ export default definePlugin({
             name: id => nameOf(id === "me" ? AuthenticationStore.getId() : id) || "Someone",
             mode: () => settings.store.games,
             show: show => cats?.showGame(show),
+            letter: sendLetter,
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
         });
         cats.onDizzy = () => {
@@ -432,6 +473,8 @@ export default definePlugin({
         petted.clear();
         clearTimeout(hideTimer);
         hiding = false;
+        letters.forEach(l => clearTimeout(l.timer));
+        letters.clear();
         games?.stop();
         games = undefined;
         emoting = gaming = [];
@@ -456,6 +499,19 @@ export default definePlugin({
             const left = ms === 86_400_000 ? "24 hours" : `${n} ${{ s: "second", m: "minute", h: "hour" }[unit]}${n === 1 ? "" : "s"}`;
             return say(`All animals are hidden for ${left}, only on your screen. \`!unhide\` brings them back sooner.`);
         }
+        const letter = msg.content.match(LETTER);
+        if (letter) {
+            // always stays private: this never goes out as a normal message
+            const to = letter[1].match(/<@!?(\d+)>/)?.[1];
+            const text = letter[1].replace(/<@!?\d+>/, "").replace(/<a?(:\w+:)\d+>/g, "$1").replace(/<@!?(\d+)>/g, (_, id) => `@${nameOf(id)}`).trim();
+            if (!to || to === AuthenticationStore.getId()) return say("To who? Like this: `!emote letter @friend you're silly`");
+            if (settings.store.multiplayer === "off") return say("Letters need multiplayer, and you turned that off in the settings.");
+            if (!cats?.has(to)) return say(`Their animal isn't on your screen right now, so yours can't bring it. It wasn't sent:\n>>> ${text}`);
+            if (!quiet || deaf.has(to)) return say(`They can't get letters yet: they need to update the plugins and fully restart Discord. It wasn't sent:\n>>> ${text}`);
+            if (text.length > MAX_LETTER) return say(`That's too long, a letter can have ${MAX_LETTER} characters and this has ${text.length}. It wasn't sent:\n>>> ${text}`);
+            if (text) sendLetter(to, text); else games?.write(to);
+            return { cancel: true };
+        }
         const m = readEmote(msg.content);
         if (!m) return;
         const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
@@ -464,9 +520,11 @@ export default definePlugin({
             return say([
                 m.name ? `There's no \`${m.name}\`. Here's everything:` : "**Everything your animal can do**",
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
-                `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && !Object.hasOwn(GAMES, e)))}`,
+                `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
+                "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
+                "**Box:** `box` (yours sits in a cardboard box and peeks out, `box off` gets it out), `knock @friend` (on their box)",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
             ].join("\n"));
@@ -489,6 +547,12 @@ export default definePlugin({
         }
         if (isDuo(m.name) && !friends.length && m.name !== "rain") return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
+        if (m.name === "unbox" && !cats?.boxOf("me")) return say("Yours isn't in a box right now.");
+        if (m.name === "knock") {
+            if (!friends.length) return say("On whose box? Like this: `!emote knock @friend`");
+            if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
+            if (!cats.boxOf(friends[0])) return say("They aren't in a box right now. They can get in one with `!emote box`.");
+        }
         if (m.name === "steal") {
             if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
             if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
@@ -508,7 +572,7 @@ export default definePlugin({
             if (fresh.length) say(`Sent as a normal message, so ${fresh.map(nameOf).join(", ")} can see it too. It stays hidden once they update the plugins and fully restart Discord.`);
             return;
         }
-        const name = m.name === "feed" && !friends.length ? "snack" : m.name!, seed = newSeed();
+        const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && cats?.boxOf("me") ? "unbox" : m.name!, seed = newSeed();
         perform("me", name, friends, seed);
         if (settings.store.multiplayer !== "off") {
             emoting = emoting.filter(e => e.name !== "rage").slice(-4);

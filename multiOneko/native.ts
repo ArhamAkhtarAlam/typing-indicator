@@ -8,7 +8,7 @@
 
 import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
 
-export interface SentEmote { name: string; with: string[]; seed: string; }
+export interface SentEmote { name: string; with: string[]; seed: string; text?: string; }
 export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; emote?: SentEmote; leave?: boolean; }
 export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; hears?: boolean; }[]; pets: string[]; emotes?: (SentEmote & { id: string; })[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
 
