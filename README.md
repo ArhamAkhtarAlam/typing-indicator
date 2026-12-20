@@ -216,7 +216,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 [oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
-- **Pick your animal:** cat, dog, fox, bunny, bear or mouse. Or a catboy, catgirl, foxboy, foxgirl, dogboy, doggirl, bunnyboy, bunnygirl, furry or protogen (there's a setting for skin colour too). They come in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
+- **Pick your animal:** cat, dog, fox, bunny, bear or mouse. Or a catboy, catgirl, foxboy, foxgirl, dogboy, doggirl, bunnyboy, bunnygirl, furry or protogen (each with their own clothes, hair and eyes, but you can swap the outfit and hairstyle and pick a skin colour in the settings). They come in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
 - **Fur patterns:** tabby, tuxedo, siamese, calico, tortoiseshell, cow patches, leopard and white socks, in the colours real cats have or your own. They work on every animal.
 - **Typing:** while you type, your animal gets out a tiny keyboard and types too. Friends in the same chat see it. Type really fast or IN ALL CAPS and it smashes the keyboard.
 - **Wear something:** a Santa hat, bow, scarf, sunglasses, crown, fedora, top hat, beanie, cowboy hat, wizard hat, party hat or halo. In a voice chat they put on headphones, and their mouth moves when you talk.

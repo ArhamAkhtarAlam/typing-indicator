@@ -13,6 +13,24 @@ PEOPLE = {f"{animal}{who}": dict(animal=animal, girl=who == "girl") for animal i
 PEOPLE["furry"] = dict(animal="wolf", fur=True)
 PEOPLE["protogen"] = dict(animal="proto", fur=True, visor=True)
 
+# Everyone's own clothes and eyes: c C top, b B trousers, q Q skirt, t trim, i eyes, x mouth. Not here = from COLOURS
+OWN = {
+    "catboy": dict(c="#3fb6a8", C="#2b8d84", b="#3d4050", i="#2fa868", t="#f7f7f2"),                # hoodie
+    "catgirl": dict(c="#463b57", C="#322a40", q="#463b57", Q="#322a40", t="#e8476a", i="#d9569b"),    # maid dress
+    "foxboy": dict(c="#5d50a8", C="#463b85", b="#34304a", t="#f2bf4a", i="#e08a1e"),                 # kimono
+    "foxgirl": dict(c="#f6f1ea", C="#d3cad6", q="#d63a45", Q="#ad2a38", t="#d63a45", i="#cf3440"),    # shrine maiden
+    "dogboy": dict(c="#f2b134", C="#cf8f1d", b="#4f74b3", t="#fff4d6", i="#a5622f"),                 # striped sweater
+    "doggirl": dict(c="#fff0c8", C="#e6cf98", b="#5b86c9", B="#426aa8", t="#ffd23f", i="#3f83e0"),    # overalls
+    "bunnyboy": dict(c="#b79ae8", C="#9678cc", b="#6b5b7a", t="#5a3f96", i="#8a5be0"),               # sweater and bow tie
+    "bunnygirl": dict(c="#ff9cc2", C="#e0719e", q="#ff9cc2", Q="#e0719e", t="#e8476a", i="#e0447c"),  # dress
+    "furry": dict(c="#3f9d63", C="#2d7a4a", b="#3d4050", t="#e8476a", i="#2f86e6"),                  # bandana
+    "protogen": {},
+}
+COLOURS.update(x="#96403f", i="#2f86e6", t="#e8476a", q="#4b5fa8", Q="#36457f")
+# in the pictures every letter can only be one colour, so these get a letter of their own
+LETTER = {(kind, c): chr(0xE000 + 16 * n + m) for n, (kind, own) in enumerate(OWN.items()) for m, c in enumerate(own)}
+COLOURS.update({LETTER[kind, c]: own for kind, all_ in OWN.items() for c, own in all_.items()})
+
 # ---------- heads, 16 wide. Eyes are put in later: E = open, and their size is 2x3 ----------
 BOY = """
 .....######.....
@@ -83,6 +101,145 @@ GIRL_SIDE = """
 .#o#oo#.........
 ..#.##..........
 """
+# their own hair: the same shapes, with another fringe
+CATBOY = """
+...##.####.##...
+..#oo#oooo#oo#..
+.#oooooooooooo#.
+.#oooooooooooo#.
+#ooosoosooosooo#
+#oosoosooosooso#
+#ookoskoookksoo#
+#oskkkkkokkkkso#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+##okkkkkkkkkko##
+.#skkkkddkkkks#.
+..##kkkkkkkk##..
+....########....
+"""
+CATGIRL = """
+.....######.....
+...##oooooo##...
+..#oooooooooo#..
+.#oooooooooooo#.
+.#oooooooooooo#.
+#oosooosoosooso#
+#ooooookkoooooo#
+#osookkkkkkooso#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#oskkkkddkkkkso#
+#oo##kkkkkk##oo#
+.##..######..##.
+"""
+FOXBOY = """
+....########....
+..##oooooooo##..
+.#oooooooooooo#.
+.#oooooooosooo#.
+#oooooooosooooo#
+#ooooooosoooooo#
+#oooooosoookkso#
+#ooooookkkkkkso#
+#oooookkkkkkkoo#
+#oooskkkkkkkkoo#
+#oookkkkkkkkkoo#
+.#oskkkddkkkks#.
+..##kkkkkkkk##..
+....########....
+"""
+FOXGIRL = """
+.....######.....
+...##oooooo##...
+..#oooooooooo#..
+.#oooooooooooo#.
+.#oooooooooooo#.
+#oooooooooooooo#
+#oooosoosoosooo#
+#oosssssssssooo#
+#oskkkkkkkkkkso#
+#oskkkkkkkkkkso#
+#oskkkkkkkkkkso#
+#osskkkddkkksso#
+#oos#kkkkkk#soo#
+#oos.######.soo#
+#oos#......#soo#
+####........####
+"""
+DOGBOY = """
+....##.###.##...
+..##oo#ooo#oo#..
+.#oooooooooooo#.
+#oooooooooooooo#
+#oosooosoosoooo#
+#ooosoosoooosoo#
+#oooookkoookoso#
+#osokkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#oskkkkkkkkkkso#
+.#skkkkddkkkks#.
+..##kkkkkkkk##..
+....########....
+"""
+DOGGIRL = """
+.....######.....
+...##oooooo##...
+..#oooooooooo#..
+.#oooooooooooo#.
+.#ooooooosttoo#.
+#oooooossooooto#
+#ooooosookkoooo#
+#ooookkkkkkkooo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#oookkkddkkkooo#
+#ooo#kkkkkk#ooo#
+.###.######.###.
+"""
+BUNNYBOY = """
+.....######.....
+...##oooooo##...
+..#oooooooooo#..
+.#oooooooooooo#.
+.#oooooosooooo#.
+#ooooooosoooooo#
+#oooooskksooooo#
+#oooskkkkkksooo#
+#ooskkkkkkkksoo#
+#ookkkkkkkkkkoo#
+#oskkkkkkkkkkso#
+.#okkkkddkkkko#.
+..##kkkkkkkk##..
+....########....
+"""
+BUNNYGIRL = """
+.....######.....
+...##oooooo##...
+..#oooooooooo#..
+.#oooooooooooo#.
+.#ooooosoooooo#.
+#oosoosoosoosoo#
+#oooookooookooo#
+#oookkkookkkkoo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#ookkkkkkkkkkoo#
+#osskkkddkkksso#
+.###kkkkkkkk###.
+....########....
+"""
+CATBOY_SIDE = BOY_SIDE.replace("""
+.....######.....
+...##oooooo##...
+..#oooooooooo#..""", """
+...##.###.##....
+.##oo#ooo#oo##..
+#ooooooooooooo#.""")
+DOGBOY_SIDE = CATBOY_SIDE
 BACK = """
 .....######.....
 ...##oooooo##...
@@ -108,6 +265,8 @@ BACK_GIRL = BACK.rstrip().rsplit("\n", 3)[0] + """
 ..#o##oo##oo##..
 ...#..##..##....
 """
+FACES = {"catboy": (CATBOY, CATBOY_SIDE, None), "catgirl": (CATGIRL, BOY_SIDE, None), "foxboy": (FOXBOY, BOY_SIDE, None), "foxgirl": (FOXGIRL, GIRL_SIDE, BACK_GIRL),
+         "dogboy": (DOGBOY, DOGBOY_SIDE, None), "doggirl": (DOGGIRL, BOY_SIDE, None), "bunnyboy": (BUNNYBOY, BOY_SIDE, None), "bunnygirl": (BUNNYGIRL, BOY_SIDE, None)}
 FUR = """
 .....######.....
 ...##oooooo##...
@@ -184,6 +343,19 @@ LEGS = {   # trousers
     "wide": ["....#bbbbbb#....", "...#bbbbbbbb#...", "..#bbb#.#bbbb#..", ".#kkk#...#kkk#..", "#www#.....#www#.", "#####.....#####."],
     "pass": ["....#bbbbbb#....", "....#bbbbbb#....", "....##bbbb#.....", "...#ww#kk#......", "...####www#.....", "......#####....."],
 }
+# everyone's own top, inside the outline: from the front and from the side
+TOPS = {
+    "catboy": (["cCwccwCc", "ccwccwcc", "cccccccc", "cCCCCCCc"], ["ccccCw", "cccccw", "cccccc", "ccCCCC"]),
+    "catgirl": (["cwwttwwc", "ccwttwcc", "ccwwwwcc", "cwwwwwwc"], ["cccwwt", "ccccww", "ccccww", "cccwww"]),
+    "foxboy": (["cwccccwc", "ccwccwcc", "cccwwccc", "tttttttt"], ["ccccwc", "cccccw", "cccccc", "tttttt"]),
+    "foxgirl": (["ctccccrc".replace("r", "t"), "cctcctcc", "cccttccc", "qqqqqqqq"], ["cccctc", "ccccct", "cccccc", "qqqqqq"]),
+    "dogboy": (["tttttttt", "cccccccc", "tttttttt", "cccccccc"], ["tttttt", "cccccc", "tttttt", "cccccc"]),
+    "doggirl": (["cbccccbc", "cbbbbbbc", "cbbttbbc", "bbbbbbbb"], ["ccbccb", "ccbbbb", "ccbbbt", "bbbbbb"]),
+    "bunnyboy": (["cwtwwtwc", "cctttt" + "cc", "cctccTcc".replace("T", "t"), "CCCCCCCC"], ["ccccwt", "ccccct", "cccccc", "CCCCCC"]),
+    "bunnygirl": (["wwwttwww", "cwwttwwc", "cccccccc", "cwcwcwcw"], ["ccwwwt", "cccwwt", "cccccc", "cwcwcw"]),
+    "furry": (["cttttttc", "ccttttcc", "cccttccc", "cCCCCCCc"], ["cctttt", "cccttt", "cccctc", "CCCCCC"]),
+}
+BACKS = {"catgirl": "wwwwwwww", "foxboy": "tttttttt", "foxgirl": "qqqqqqqq", "doggirl": "bbbbbbbb"}   # the last row from behind
 SKIRT = {
     "stand": ["..#CcCCcCCcCC#..", ".#CcCCcCCcCCcC#.", ".##############.", "...#kk#..#kk#...", "..#www#..#www#..", "..#####..#####.."],
     "left": ["..#CcCCcCCcCC#..", ".#CcCCcCCcCCcC#.", ".##############.", "...#kk#..#ww#...", "..#www#..####...", "..#####........."],
@@ -224,6 +396,22 @@ def fluffy_tail(tip):
 def curly_tail(u, v):
     v -= .09 * max(0, u - 2) ** 2 - .4
     return None if not -2 <= u <= 7.5 or abs(v) > 1.6 else "o"
+def twintail(u, v):
+    w = .9 + 2 * math.sin(math.pi * min(1, (u + 1.5) / 13)) ** .8 if -1 <= u <= 11.5 else 0
+    return None if not w or abs(v) > w else "t" if u < .8 else "s" if v > w - 1.2 else "o"
+def ponytail(u, v):
+    w = .8 + 1.5 * math.sin(math.pi * min(1, (u + 1) / 9.5)) if -1 <= u <= 8.3 else 0
+    return None if not w or abs(v) > w else "t" if u < .8 else "o"
+def braid(u, v):
+    if not -1 <= u <= 9.5: return None
+    knot = int(u + 1) % 3 == 2
+    return None if abs(v) > (1 if knot or u > 8.5 else 1.8) else "t" if 6.6 < u <= 7.8 else "s" if knot else "o"
+# hair that hangs down, per view: shape, x and y from the head's corner, degrees, behind everything?
+HANGS = {
+    "catgirl": dict(front=[(twintail, .5, 5, -162, True), (twintail, 14.5, 5, 162, True)], back=[(twintail, 1, 5, -165, False), (twintail, 14, 5, 165, False)], side=[(twintail, 2.5, 5, -165, False)]),
+    "foxboy": dict(back=[(ponytail, 7.5, 11, 180, False)], side=[(ponytail, 1, 10, -150, False)]),
+    "bunnygirl": dict(front=[(braid, 1.5, 11.5, -178, False), (braid, 13.5, 11.5, 178, False)], back=[(braid, 2.5, 11.5, -178, False), (braid, 12.5, 11.5, 178, False)], side=[(braid, 4.5, 11, -178, False)]),
+}
 def puff(u, v): return "w" if math.hypot(u - 1.5, v) < 2.6 else None
 EARS = {"cat": ear(6, 3.6), "fox": ear(7.5, 3.9, "w", 2.4), "dog": floppy_ear, "bunny": long_ear, "wolf": ear(7, 3.8), "proto": ear(7.5, 3.3, "l")}
 TAILS = {"cat": thin_tail, "fox": fluffy_tail("w"), "dog": curly_tail, "bunny": puff, "wolf": fluffy_tail("s"), "proto": fluffy_tail("s")}
@@ -260,88 +448,151 @@ HX, HY = 8, 6   # where heads normally are
 
 def eyes(g, x, y, kind, visor, side=False, turn=0):
     """x, y: the head's top left corner"""
-    spots = [11] if side else [4 + turn // 2, 10 + turn // 2]
     top = y + 7
-    for n, ex in enumerate(spots):
-        ex += x
-        if visor:
+    if visor:
+        for n, ex in enumerate([11] if side else [4 + turn // 2, 10 + turn // 2]):
+            ex += x
             if kind == "shut": put(g, ["lll"], ex - (n == 0 and not side), top)
             elif kind == "wide": put(g, ["ll", "ll", "ll"], ex, top - 2)
             else: put(g, [".l.", "l.l"], ex - (n == 0 and not side), top - 1)
-        elif kind == "shut": put(g, ["e..e", ".ee."] if side else ["e.e", ".e."], ex - (n == 0 and not side) - (1 if side else 0), top + 1)
-        elif kind == "wide": put(g, ["ew", "ee", "ee", "we"], ex, top - 1)
-        else: put(g, ["ee", "ew", "ee"] if not side else ["ee", "we", "ee"], ex, top)
+        return
+    top -= 1
+    for ex in [11] if side else [4 + turn // 2, 9 + turn // 2]:
+        ex += x
+        if side: put(g, ["e..e", ".ee."] if kind == "shut" else ["ee", "we", "ii", "wi"] if kind == "wide" else ["ee", "we", "ii"], ex - (kind == "shut"), top + (kind == "shut") - (kind == "wide"))
+        elif kind == "shut": put(g, ["e.e", ".e."], ex, top + 1)
+        elif kind == "wide": put(g, ["eee", "ewi", "eii", "iiw"], ex, top - 1)
+        else: put(g, ["eee", "ewi", "eii"], ex, top)
+
+MOUTHS = {"cat": ["x..x", ".xx."], "fox": [".xxx", "..w."], "dog": ["xxxx", ".pp."], "bunny": [".xx.", ".ww."]}
+def face(L, x, y, animal, side=False, turn=0):
+    """blush and a mouth"""
+    def on(rows, px, py):
+        for j, row in enumerate(rows):
+            for i, c in enumerate(row):
+                if c != "." and 0 <= px + i < 32 and L["soft"][py + j][px + i] == ".": L["soft"][py + j][px + i] = c
+    if side: on(["pp"], x + 9, y + 9); on(["xx"], x + 12, y + 11); return
+    L["head"][y + 11] = ["k" if c == "d" else c for c in L["head"][y + 11]]
+    on(MOUTHS[animal], x + 6 + turn // 2, y + 10)
+    on(["pp"], x + 3 + turn // 2, y + 9); on(["pp"], x + 11 + turn // 2, y + 9)
+
+def headband(g, x, y, side):
+    """the maid's"""
+    if side: put(g, ["ww", "ww", "ww", ".w"], x + 6, y + 1)
+    else: put(g, ["..w.ww.w..", "wwwwwwwwww"], x + 3, y + 1); put(g, ["w"], x + 2, y + 3); put(g, ["w"], x + 13, y + 3)
+
+# Everything is drawn on one of these, from the bottom to the top, so clothes and hair can be swapped. cats.ts stacks them
+# the same way. "soft" (mouth and blush) only goes where there's skin
+LAYERS = ["under", "hair0", "body", "head", "eyes", "soft", "band", "hair1", "arms", "over"]
+PARTS = {"animal": ["under", "over"], "outfit": ["body", "band", "arms"], "hair": ["hair0", "head", "hair1"], "face": ["eyes", "soft"]}
+DRESSED = [k for k in PEOPLE if k != "protogen"]
+def empty(): return [["."] * 32 for _ in range(32)]
+def stack(layers, fur):
+    g, top = empty(), [[None] * 32 for _ in range(32)]
+    for layer in LAYERS:
+        for y in range(32):
+            for x in range(32):
+                c = layers[layer][y][x]
+                if c == "." or layer == "soft" and g[y][x] not in "kd": continue
+                g[y][x] = {"k": "o", "d": "s"}.get(c, c) if fur else c
+                top[y][x] = layer
+    return g, top
 
 def draw(name, kind, stamp):
     """Returns (its pixels, which ones are ears, which are the tail, where the head is)"""
+    return draw_layers(name, kind, stamp)[:4]
+
+def draw_layers(name, kind, stamp):
     who, r = PEOPLE[kind], R[name]
     fur, visor, girl, animal = who.get("fur"), who.get("visor"), who.get("girl"), who["animal"]
-    g = [["."] * 32 for _ in range(32)]
+    L = {layer: empty() for layer in LAYERS}
     floppy = animal == "dog"
-    skin = (lambda rows: [x.replace("k", "o").replace("d", "s") for x in rows]) if fur else (lambda rows: rows)
+    skin = lambda rows: rows   # (on the furry it turns into fur in stack())
     if visor: skin = lambda rows: [x.replace("k", "m").replace("c", "o").replace("C", "s").replace("b", "o").replace("B", "s") for x in rows]
-    legs, torso_side = (SKIRT if girl else LEGS), TORSO_SIDE
+    skirt = girl and kind != "doggirl"
+    legs = {k: [x.replace("c", "q").replace("C", "Q") for x in v] for k, v in SKIRT.items()} if skirt else LEGS
+    if kind in ("catgirl", "bunnygirl"):   # an apron, and a white edge
+        for v in legs.values():
+            if kind == "catgirl" and r["view"] != "back": v[0], v[1] = (("".join("w" if 5 <= i <= 10 and c in "qQ" else c for i, c in enumerate(x))) for x in v[:2])
+            if kind == "bunnygirl": v[1] = v[1].replace("q", "w").replace("Q", "w")
+    top = TOPS.get(kind)
+    torso, torso_side, torso_back = TORSO, TORSO_SIDE, TORSO_BACK
+    if top:
+        torso = [TORSO[0], *(f"...#{x}#..." for x in top[0])]
+        torso_side = [TORSO_SIDE[0], *(f"....#{x}#...." for x in top[1])]
+        if kind in BACKS: torso_back = [*TORSO_BACK[:4], f"...#{BACKS[kind]}#..."]
+        if kind == "dogboy": torso_back = [TORSO[0], *torso[1:]]
+    heads = FACES.get(kind)
+    hangs = lambda view, x, y: [stamp(L["hair0" if behind else "hair1"], shape, x + hx, y + hy, d, flip=d < 0, behind=behind) for shape, hx, hy, d, behind in HANGS.get(kind, {}).get(view, [])]
 
     if r["view"] == "sleep":
         # lying on its side under its own tail
         hx, hy = 3, 15
         breathe = name == "sleep2"
-        put(g, skin(["....###########.....", "..##ccccccccccc###..", ".#cccccccccccccbbb#.", "#ccccccccccccccbbbb#", "#cccccccCCCCCCbbbkk#", "#ccccccCCCCCCbbbkkw#", "#cccccccccccbbbb#ww#", ".##################."][breathe:]), 11, 21 + breathe)
-        head = art(VISOR if visor else FUR if fur else GIRL if girl else BOY)[:14]
-        put(g, head, hx, hy)
-        eyes(g, hx, hy, "shut", visor)
+        put(L["body"], skin(["....###########.....", "..##ccccccccccc###..", ".#cccccccccccccbbb#.", "#ccccccccccccccbbbb#", "#cccccccCCCCCCbbbkk#", "#ccccccCCCCCCbbbkkw#", "#cccccccccccbbbb#ww#", ".##################."][breathe:]), 11, 21 + breathe)
+        head = art(VISOR if visor else FUR if fur else heads[0])[:14]
+        put(L["head"], head, hx, hy)
+        eyes(L["eyes"], hx, hy, "shut", visor)
+        if not fur: face(L, hx, hy, animal)
+        if kind == "catgirl": headband(L["band"], hx, hy, False)
         ears = [(hx + 3.5, hy + 2, -16), (hx + 11.5, hy + 2, 16)]
-        tail_at = stamp(g, TAILS[animal], 25, 23, -20 if breathe else -28, behind=True)
-        put(g, Z[breathe], 6 if animal != "bunny" else 18, 2)
-        spot = dict(view="front", hat=[hx + 8, hy + 2], eyes=[hx + 8, hy + 8], neck=None, mouth=[hx + 8, hy + 5])
+        tail_at = stamp(L["under"], TAILS[animal], 25, 23, -20 if breathe else -28, behind=True)
+        put(L["over"], Z[breathe], 6 if animal != "bunny" else 18, 2)
+        spot = dict(view="front", hat=[hx + 8, hy + 2], eyes=[hx + 8, hy + 7], neck=None, mouth=[hx + 8, hy + 5])
         back = False
     else:
         view, (dx, dy), turn = r["view"], r.get("at", (0, 0)), r.get("turn", 0)
         side, back = view == "side", view == "back"
         up = 1 if r.get("legs") == "pass" or name in ("S2", "N2") else 0
-        body = torso_side if side else TORSO_BACK if back else TORSO
+        body = torso_side if side else torso_back if back else torso
         low = legs[r["legs"]]
         if r.get("flip"): low = [x[::-1] for x in low]
         by = HY + 13
-        put(g, skin(low), HX, by + 5 - 0)
-        put(g, skin(body), HX, by - up + (1 if up else 0))
-        if fur and not visor and not back: put(g, ["wwww", ".ww."] if not side else ["ww", ".w"], HX + (6 if not side else 9), by + 1)
-        if visor and not back: put(g, ["mllm"] if not side else ["ml"], HX + (6 if not side else 9), by + 2)
+        put(L["body"], skin(low), HX, by + 5 - 0)
+        put(L["body"], skin(body), HX, by - up + (1 if up else 0))
+        if visor and not back: put(L["body"], ["mllm"] if not side else ["ml"], HX + (6 if not side else 9), by + 2)
         # arms
         left, right = r["arms"]
         def arm(which, x, sign):
-            if which == "down": put(g, skin(ARM), x, by + 1)
-            elif which == "half": put(g, skin(["####....", "#kcc#...", "##ccc#..", "..####.."] if sign < 0 else ["....####", "...#cck#", "..#ccc##", "..####.."]), x - (3 if sign < 0 else 2), by)
+            if which == "down": put(L["body"], skin(ARM), x, by + 1)
+            elif which == "half": put(L["body"], skin(["####....", "#kcc#...", "##ccc#..", "..####.."] if sign < 0 else ["....####", "...#cck#", "..#ccc##", "..####.."]), x - (3 if sign < 0 else 2), by)
         hx, hy = HX + dx, HY + dy
         arm(left, HX + 1, -1)
         if not side: arm(right, HX + 11, 1)
         # the head
-        rows = art((VISOR_SIDE if side else VISOR) if visor and not back else (FUR_SIDE if side else FUR) if fur and not back
-                   else (GIRL_SIDE if side else BACK_GIRL if back else GIRL) if girl else BOY_SIDE if side else BACK)if not (not girl and not fur and not side and not back) else art(BOY)
-        put(g, rows, hx, hy)
+        if visor and not back: rows = VISOR_SIDE if side else VISOR
+        elif fur and not back: rows = FUR_SIDE if side else FUR
+        elif back: rows = heads and heads[2] or BACK
+        else: rows = heads[1 if side else 0]
+        rows = art(rows)
+        put(L["head"], rows, hx, hy)
         if turn and not back:
             # looking a bit to the right: everything inside the face moves over
+            g = L["head"]
             for j in range(5, 13):
                 y, row = hy + j, g[hy + j][:]
                 inside = [x for x in range(hx + 1, hx + 15) if row[x] != "#" or (fur and 5 < x - hx < 11)]
                 if not inside: continue
                 lo, hi = min(inside), max(inside)
                 for x in range(lo, hi + 1): g[y][x] = row[max(lo, x - turn)] if x - turn >= lo else row[lo]
-        if not back: eyes(g, hx, hy, r.get("eyes"), visor, side, turn * 2 if turn else 0)
+        if not back: eyes(L["eyes"], hx, hy, r.get("eyes"), visor, side, turn * 2 if turn else 0)
+        if not fur and not back: face(L, hx, hy, animal, side, turn * 2 if turn else 0)
+        if kind == "catgirl": headband(L["band"], hx, hy, side)
+        hangs(view, hx, hy)
         # arms that are in front of everything
         if side:
-            if right == "back": put(g, skin(["####", "#cc#", "#cc##", "#kk#", "####"]), HX + 4, by + 1)
-            elif right == "swing": put(g, skin(["#####.", "#ccck#", "#ccck#", "#####."]), HX + 7, by + 1)
-            elif right in ("front", "reach"): put(g, skin(FORWARD), HX + 8, by + (1 if right == "front" else -1))
-        if left == "up": put(g, skin(UP + ["#cc#"]), hx - 1, hy + 8)
-        if right == "up": put(g, skin(UP + ["#cc#"]), hx + 13, hy + 8)
+            if right == "back": put(L["arms"], skin(["####", "#cc#", "#cc##", "#kk#", "####"]), HX + 4, by + 1)
+            elif right == "swing": put(L["arms"], skin(["#####.", "#ccck#", "#ccck#", "#####."]), HX + 7, by + 1)
+            elif right in ("front", "reach"): put(L["arms"], skin(FORWARD), HX + 8, by + (1 if right == "front" else -1))
+        if left == "up": put(L["arms"], skin(UP + ["#cc#"]), hx - 1, hy + 8)
+        if right == "up": put(L["arms"], skin(UP + ["#cc#"]), hx + 13, hy + 8)
         x, y, d = r["tail"]
-        tail_at = stamp(g, TAILS[animal], x, y, d, flip=d < 0, behind=not back)
+        tail_at = stamp(L["over" if back else "under"], TAILS[animal], x, y, d, flip=d < 0, behind=not back)
         if side: ears = [(hx + 5, hy + 2.5, -22), (hx + 9.5, hy + 2, 4)]
         elif back and name.startswith("N") and len(name) == 3: ears = [(hx + 4.5, hy + 2, -10), (hx + 12, hy + 2.2, 22)]
         else: ears = [(hx + 3.5 + turn / 2, hy + 2, -16), (hx + 11.5 + turn / 2, hy + 2, 16)]
         ex = hx + (12 if side else 8 + turn)
-        spot = dict(view=view, hat=[hx + (7 if side else 8), hy + 2], eyes=None if back else [ex, hy + 8], neck=[hx + (7 if side else 8), hy + 13], mouth=None if back else [ex, hy + 6])
+        spot = dict(view=view, hat=[hx + (7 if side else 8), hy + 2], eyes=None if back else [ex, hy + 7], neck=[hx + (7 if side else 8), hy + 13], mouth=None if back else [ex, hy + 6])
     ear_at = set()
     for n, (x, y, d) in enumerate(ears):
         s = -1 if d < 0 else 1
@@ -350,19 +601,23 @@ def draw(name, kind, stamp):
                 if n: continue
                 x, y, d = x + 1, y + 1, -172
             else: x, y, d = x + s * 2.6, y + 1, s * 158
-            ear_at |= stamp(g, EARS[animal], x, y, d, flip=s < 0)
+            ear_at |= stamp(L["over"], EARS[animal], x, y, d, flip=s < 0)
         else:
             shape = EARS[animal]
             if back: shape = lambda u, v, e=shape: "o" if e(u, v) in ("p", "w", "l") else e(u, v)
-            ear_at |= stamp(g, shape, x, y, d, flip=s < 0, behind=True)
+            ear_at |= stamp(L["under"], shape, x, y, d, flip=s < 0, behind=True)
     if r.get("sparks"):
         for x, y, n in ((1, 9, 4), (0, 14, 4), (27, 9, 4), (28, 14, 4)):
             for i in range(n):
                 qy = y + (i // 2 if x < 16 else -(i // 2) + 1) * (1 if y < 12 else 0)
-                if g[qy][min(31, x + i)] == ".": g[qy][min(31, x + i)] = "#"
-    return g, ear_at, tail_at - ear_at, spot
+                if L["under"][qy][min(31, x + i)] == ".": L["under"][qy][min(31, x + i)] = "#"
+    for layer in LAYERS: L[layer] = [[LETTER.get((kind, c), c) for c in row] for row in L[layer]]
+    g, top = stack(L, fur)
+    tail_at -= ear_at
+    seen = lambda at: {(x, y) for x, y in at if top[y][x] in ("under", "over")}
+    return g, seen(ear_at), seen(tail_at), spot, L, ear_at, tail_at
 
-def marks(name, g, ears, tail, spot):
+def marks(name, g, ears, tail, spot, all_tail=None, fur="os"):
     """like patterns.marks: hair, ears and tail (and all of the furry ones)"""
     out = {}
     cx, top = spot["hat"][0], spot["hat"][1] - 2
@@ -370,9 +625,9 @@ def marks(name, g, ears, tail, spot):
     longest = max([math.hypot(x - root[0], y - root[1]) for x, y in tail] or [1])
     for y in range(32):
         for x in range(32):
-            if g[y][x] not in "os": continue
+            if g[y][x] not in fur: continue
             t = math.hypot(x - root[0], y - root[1])
-            part = "ear" if (x, y) in ears else "tail" if (x, y) in tail else "head" if y < top + 14 else "body"
+            part = "ear" if (x, y) in ears else "tail" if (x, y) in (all_tail or tail) else "head" if y < top + 14 else "body"
             tip = part == "tail" and t > longest * .55
             tabby = int(int(t) % 3 == 0) if part == "tail" else int(y % 3 == 0) if part == "body" else int(part == "head" and int(abs(x - cx + .5)) in (0, 3, 6) and y < top + 6)
             blot = noise(x + 11, y + 3)

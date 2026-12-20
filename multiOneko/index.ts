@@ -31,7 +31,7 @@ import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
+import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, HAIR_OPTIONS, KINDS, lookOf, OUTFIT_OPTIONS, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
 import { GAMES, Games } from "./games";
 import { HAT_OPTIONS } from "./things";
 
@@ -71,11 +71,17 @@ const ASLEEP = 10_000;     // ...and while your Discord is minimized
 const TROUBLE = 15_000;    // ...and after the server didn't answer
 const MAX_ROOMS = 200;
 
+// in the settings
+const FACES: Record<string, string> = {
+    cat: "🐱", dog: "🐶", fox: "🦊", bunny: "🐰", bear: "🐻", mouse: "🐭", catboy: "🐱👦", catgirl: "🐱👧", foxboy: "🦊👦", foxgirl: "🦊👧",
+    dogboy: "🐶👦", doggirl: "🐶👧", bunnyboy: "🐰👦", bunnygirl: "🐰👧", furry: "🐺", protogen: "🤖",
+};
+
 const settings = definePluginSettings({
     animal: {
         type: OptionType.SELECT,
         description: "Your animal (your friends see it too)",
-        options: KINDS.map((k, i) => ({ label: k[0].toUpperCase() + k.slice(1), value: k, default: i === 0 })),
+        options: KINDS.map((k, i) => ({ label: `${FACES[k] ?? ""} ${k[0].toUpperCase()}${k.slice(1)}`.trim(), value: k, default: i === 0 })),
         onChange: () => showMine(),
     },
     coat: {
@@ -106,6 +112,18 @@ const settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "Skin colour, for the ones with a face like yours: catboy, catgirl, foxboy and so on",
         options: SKIN_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
+        onChange: () => showMine(),
+    },
+    outfit: {
+        type: OptionType.SELECT,
+        description: "Clothes, for catboys, catgirls and so on, and the furry",
+        options: OUTFIT_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
+        onChange: () => showMine(),
+    },
+    hair: {
+        type: OptionType.SELECT,
+        description: "Hairstyle, for catboys, catgirls and so on",
+        options: HAIR_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
         onChange: () => showMine(),
     },
     size: {
@@ -216,7 +234,7 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin);
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair);
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
 function showVoices() {

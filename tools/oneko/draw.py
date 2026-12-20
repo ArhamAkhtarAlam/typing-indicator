@@ -186,7 +186,25 @@ def marks_sheet(animal):
 
 COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255),
            **{c: (*bytes.fromhex(v[1:]), 255) for c, v in people.COLOURS.items()}}
-EVERYONE = [*ANIMALS, *people.PEOPLE]
+EVERYONE = [*ANIMALS, "protogen"]   # the others on two legs are in parts
+
+def part(kind, layers):
+    """Those layers under each other, and next to each the fur patterns for it"""
+    out = [[COLOURS["."]] * 512 for _ in range(128 * len(layers))]
+    for name, at in AT.items():
+        _, _, tail, spot, L, ears, all_tail = people.draw_layers(name, kind, stamp)
+        for n, layer in enumerate(layers):
+            own = layer in ("under", "over")
+            g, found = L[layer], people.marks(name, L[layer], ears if own else set(), tail, spot, all_tail if own else {None}, "oskd" if layer in ("body", "arms") else "os")
+            for y in range(32):
+                for x in range(32):
+                    for flip, (ax, ay) in [(False, at)] + ([(True, MIRROR[name])] if name in MIRROR else []):
+                        px_, py_ = ax * 32 + (31 - x if flip else x), (n * 4 + ay) * 32 + y
+                        out[py_][px_] = COLOURS[g[y][x]]
+                        if (x, y) in found:
+                            codes = found[x, y]
+                            out[py_][px_ + 256] = (sum(v << 2 * i for i, v in enumerate(codes[:4])), sum(v << 2 * i for i, v in enumerate(codes[4:])), 0, 255)
+    return out
 
 if __name__ == "__main__":
     sheets = {a: sheet(a) for a in EVERYONE}
@@ -203,11 +221,23 @@ if __name__ == "__main__":
         px.write(tmp, marks_sheet(a))
         lines.append(f'    {a}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
         tmp.unlink()
+    lines += ["};", "", "// the ones on two legs, in parts: layers under each other, with their fur patterns on the right. In which order they go on top of each other is in LAYERS", "export const PARTS: Record<string, Record<string, string>> = {"]
+    for p, layers in people.PARTS.items():
+        lines.append(f"    {p}: {{")
+        for k in people.DRESSED:
+            if p == "animal" and any(people.PEOPLE[k]["animal"] == people.PEOPLE[o]["animal"] for o in people.DRESSED[:people.DRESSED.index(k)]): continue
+            tmp = HERE / ".tmp.png"
+            px.write(tmp, part(k, layers))
+            lines.append(f'        {people.PEOPLE[k]["animal"] if p == "animal" else k}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
+            tmp.unlink()
+        lines.append("    },")
+    order = [[p, layers.index(layer), layer == "soft"] for layer in people.LAYERS for p, layers in people.PARTS.items() if layer in layers]
+    lines += ["};", "// which part, which layer in it, and if it only goes on skin", f"export const LAYERS: [part: string, layer: number, onSkin: boolean][] = {json.dumps(order)}"]
     heads = {}
     for name, (x, y) in AT.items():
         heads[f"{x},{y}"] = spot = {k: v for k, v in people.draw(name, "catboy", stamp)[3].items() if v}
         if name in MIRROR: heads["%d,%d" % MIRROR[name]] = {**spot, "mirrored": True}
-    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + ["};", "", "// the ones on two legs, and where their heads are (like HEADS in things.ts)", f"export const PEOPLE: readonly string[] = {json.dumps([*people.PEOPLE])};", f"export const PEOPLE_HEADS: Record<string, any> = {json.dumps(heads)};", ""]))
+    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + [";", "", "// the ones on two legs, and where their heads are (like HEADS in things.ts)", f"export const PEOPLE: readonly string[] = {json.dumps([*people.PEOPLE])};", f"export const PEOPLE_HEADS: Record<string, any> = {json.dumps(heads)};", ""]))
     if "--preview" in sys.argv:
         only = sys.argv[sys.argv.index("--preview") + 2:] or list(sheets)
         k, rows = 6 if len(only) == 1 else 3, []
