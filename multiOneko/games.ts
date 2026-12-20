@@ -18,6 +18,8 @@ interface Options {
     mode(): string;              // "ask", "watch", "mine" (don't show other people's games) or "off"
     show(show: Show): void;
     letter(to: string, text: string): void;   // you wrote back
+    share(photo: File): void;
+    save(photo: File): void;
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
 }
 interface Game extends Show {
@@ -54,6 +56,7 @@ const CSS = `
 .vc-cat-card.vc-cat-paper { background: #fff8e7; color: #3b2f2f; max-width: 380px; }
 .vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
+.vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
@@ -98,6 +101,20 @@ class Card {
         return mark;
     }
     close() { this.el.remove(); }
+}
+
+/** a white frame around it, with something written on it */
+function polaroid(shot: HTMLCanvasElement, caption: string) {
+    const el = document.createElement("canvas"), g = el.getContext("2d")!, S = 6, edge = 4, bottom = 15;
+    el.width = (shot.width + edge * 2) * S; el.height = (shot.height + edge + bottom) * S;
+    g.fillStyle = "#fbf8f1"; g.fillRect(0, 0, el.width, el.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(shot, edge * S, edge * S, shot.width * S, shot.height * S);
+    g.strokeStyle = "#00000030"; g.lineWidth = 2; g.strokeRect(edge * S, edge * S, shot.width * S, shot.height * S);
+    g.fillStyle = "#3b3340"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `${6.5 * S}px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
+    g.fillText(caption, el.width / 2, el.height - bottom * S / 2, el.width - edge * 2 * S);
+    return el;
 }
 
 export class Games {
@@ -160,6 +177,24 @@ export class Games {
             this.o.letter(to, paper.value.trim());
         }], ["Never mind", "", () => card.close()]);
         paper.focus();
+    }
+
+    /** three pictures: [left], who's on it, and the date */
+    photo(shots: HTMLCanvasElement[], caption: string) {
+        const card = new Card(this.root, "📸 Your photos!"), polaroids = shots.map(s => polaroid(s, caption));
+        let n = 0;
+        const show = () => {
+            const el = polaroids[n];
+            card.extra?.remove();
+            card.text.after(card.extra = el);
+            el.className = "vc-cat-polaroid";
+            el.setAttribute("role", "img");
+            el.setAttribute("aria-label", `${caption}, photo ${n + 1} of ${shots.length}`);
+            card.say(`${n + 1} of ${shots.length}`);
+        };
+        const file = () => new Promise<File>((ok, no) => polaroids[n].toBlob(b => b ? ok(new File([b], `oneko-photo-${Date.now()}.png`, { type: "image/png" })) : no(new Error("no picture")), "image/png"));
+        card.buttons(["Next", "", () => { n = (n + 1) % shots.length; show(); }], ["Share", "vc-cat-yes", async () => this.o.share(await file()), "Puts it in the chat you have open. You still press send yourself"], ["Save", "", async () => this.o.save(await file())], ["Close", "", () => card.close()]);
+        show();
     }
 
     private quitMine() { for (const g of this.games.values()) if (g.mine && g.b && !g.over) this.o.send([g.a === "me" ? g.b : g.a], `${g.id}q`); }

@@ -28,8 +28,9 @@ import { sendBotMessage } from "@api/Commands";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
+import { saveFile } from "@utils/web";
 import { Message } from "@vencord/discord-types";
-import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
+import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, HAIR_OPTIONS, KINDS, lookOf, OUTFIT_OPTIONS, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
 import { GAMES, Games, MAX_LETTER } from "./games";
@@ -56,7 +57,7 @@ function readEmote(text: string) {
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit"].includes(name!);
+const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo"].includes(name!);
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
@@ -266,7 +267,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "box" || name === "boxed" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
-    else if (name === "outfit") cats?.work(whose, seed);
+    else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
+    else if (name === "photo") cats?.photo(whose, friends, seed);
     else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
@@ -455,6 +457,12 @@ export default definePlugin({
         cats.start();
         cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
+        cats.onPhoto = (shots, ids) => {
+            if (!ids.includes("me")) return;   // only for whoever is on it
+            // (not your own nicknames for them: the photo may end up in a chat)
+            const names = ids.map(id => UserStore.getUser(id === "me" ? AuthenticationStore.getId() : id) as any).map(u => u?.globalName || u?.username).filter(x => x).join(" & ");
+            Promise.all(shots).then(done => games?.photo(done, [names, new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })].filter(x => x).join(", ")), e => logger.warn("The photo failed:", e));
+        };
         games = new Games({
             send(to, seed, instead) {
                 if (instead) gaming = gaming.filter(e => !e.seed.startsWith(instead));
@@ -464,6 +472,16 @@ export default definePlugin({
             mode: () => settings.store.games,
             show: show => cats?.showGame(show),
             letter: sendLetter,
+            // opens Discord's own upload window, so you still decide if it's sent
+            share(photo) {
+                const channel = ChannelStore.getChannel(SelectedChannelStore.getChannelId());
+                if (channel) UploadHandler.promptToUpload([photo], channel, 0);
+                else showToast({ text: "Open a chat first.", variant: "critical" });
+            },
+            async save(photo) {
+                if (IS_DISCORD_DESKTOP) DiscordNative.fileManager.saveWithDialog(new Uint8Array(await photo.arrayBuffer()), photo.name);
+                else saveFile(photo);
+            },
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
         });
         cats.onDizzy = () => {
@@ -548,7 +566,8 @@ export default definePlugin({
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
                 "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
                 "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out), `knock @friend` (on their box)",
-                "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored)",
+                "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
+                "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
                 "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
             ].join("\n"));
@@ -572,7 +591,9 @@ export default definePlugin({
         if (isDuo(m.name) && !friends.length && m.name !== "rain") return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
         if (m.name === "unbox" && !cats?.boxOf("me")) return say("Yours isn't in a box right now.");
-        if (m.name === "outfit" && !cats?.hasJob("me")) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in the plugin's settings.");
+        if ((m.name === "outfit" || m.name === "photo") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now.");
+        if (m.name === "photo" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so it can't be on a photo.");
+        if (m.name === "outfit" && !cats?.hasJob("me") && !cats?.hasJob(friends[0])) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in the plugin's settings.");
         if (m.name === "knock") {
             if (!friends.length) return say("On whose box? Like this: `!emote knock @friend`");
             if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");

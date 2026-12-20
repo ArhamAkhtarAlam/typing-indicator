@@ -7,7 +7,7 @@
 
 import { ANIMALS, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
 import type { Show } from "./games";
-import { Job, JOBS } from "./jobs";
+import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
 import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
@@ -247,7 +247,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -519,6 +519,7 @@ const CSS = `
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
 .vc-cat .vc-cat-box { left: -3px; top: 18px; }
 .vc-cat .vc-cat-box-back { top: 14px; }
+.vc-cat-flash { position: absolute; left: 0; top: 0; background: radial-gradient(#fff 40%, #fff0 75%); }
 .vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
 .vc-cat-bubble.vc-cat-named { left: 9px; bottom: 48px; }
@@ -612,7 +613,10 @@ class Cat {
     private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
     private napFrame = 0;
     private jobs: Job[] = [];                    // what it does in its outfit when it's bored...
-    private job?: { what: Job; i: number; luck: number; el: HTMLDivElement; props: Map<string, HTMLCanvasElement>; hands: HTMLCanvasElement[]; at: number; };   // ...and now
+    private job?: { what: Job; i: number; luck: number; props: Props; at: number; };   // ...and now
+    private stage?: Props;                       // what it holds in an emote together
+    outfit = "";
+    buddy?: () => boolean;                       // someone next to it joins in
     private told = false;                        // on purpose: it doesn't stop when the mouse moves
     toss?: (x: number, y: number, toX: number, toY: number, big?: boolean) => void;
 
@@ -636,7 +640,8 @@ class Cat {
             this.animal = species(animal);
             this.person = isPerson(animal);
             this.hat = hat;
-            this.jobs = JOBS[outfit ?? animal] ?? [];
+            this.outfit = outfit ?? animal;
+            this.jobs = JOBS[this.outfit] ?? [];
             this.dropJob();
             this.fur = colour && !rainbow ? colour : rainbow ? "#ffe55c" : FUR_BLACK;
             const paws = pattern >= 0 && !this.person && coloursOf(look).paws;
@@ -701,7 +706,9 @@ class Cat {
     copyTo(el: HTMLElement) { el.style.cssText = this.body.style.cssText; }
 
     /** this many pixels off the ground */
+    private up = 0;
     private lift(up: number) {
+        this.up = Math.round(up);
         const { width } = this;
         this.body.style.transform = this.wear.style.transform = this.back.style.transform = `${up ? `translateY(${-Math.round(up)}px)` : ""}${width > 1 ? ` scale(${width}, ${1 + (width - 1) * .25})` : ""}`;
     }
@@ -813,6 +820,16 @@ class Cat {
     }
 
     get hasJob() { return this.jobs.length > 0; }
+    /** bored and close by, so it could join in */
+    get bored() { return this.free && !this.doing && this.idleTime > 5; }
+    /** its own thing, as part of something together */
+    solo(luck: number): Job | undefined { return this.jobs[luck % (this.jobs.length || 1)]; }
+
+    /** x and y: from the photo's middle */
+    still(x: number, y: number): Still {
+        const list = (box: HTMLElement) => ([...this.pieces.values()]).filter(el => el.parentElement === box && el.style.display !== "none").map(el => ({ el, x: parseFloat(el.style.left) || 0, y: parseFloat(el.style.top) || 0, flip: /scaleX\(-1\)/.test(el.style.transform) }));
+        return { look: this.look_, cell: this.cell.split(",").map(Number) as [number, number], x: this.x - x, y: this.y - y, size: this.size, width: this.width, up: this.up, behind: list(this.back), front: list(this.wear), soot: this.soot };
+    }
 
     /** on purpose, with "!emote outfit" */
     work(luck: number) {
@@ -824,20 +841,15 @@ class Cat {
 
     private startJob(luck: number) {
         this.dropJob();
-        const what = this.jobs[luck % this.jobs.length], el = document.createElement("div");
-        el.className = "vc-cat-wear";
-        const props = new Map(Object.entries(what.props).map(([name, make]) => [name, make()] as const));
-        for (const prop of props.values()) prop.style.display = "none";
-        const hands = [0, 1].map(() => picture([".##.", "#aa#", "#aa#", ".##."], { "#": "#000", a: this.fur }));
-        el.append(...props.values(), ...hands);
-        this.el.append(el);
+        const what = this.jobs[luck % this.jobs.length], props = new Props(what.props, this.fur);
+        this.el.append(props.el);
         this.doing = "job";
-        this.job = { what, i: 0, luck: Math.floor(luck / this.jobs.length), el, props, hands, at: this.frames };
+        this.job = { what, i: 0, luck: Math.floor(luck / this.jobs.length), props, at: this.frames };
     }
 
     private dropJob() {
         if (!this.job) return;
-        this.job.el.remove();
+        this.job.props.el.remove();
         this.job = undefined;
         this.told = false;
         if (this.doing === "job") { this.doing = null; this.doingFrame = 0; }
@@ -851,21 +863,9 @@ class Cat {
         job.at = this.frames;
         this.sprite(...f.sprite ?? ["idle", 0] as [string, number]);
         this.lift(up);
-        job.el.style.transform = up ? `translateY(${-up}px)` : "";
+        job.props.show(f, up);
         if (f.icon !== this.icon) this.say(f.icon);
         if (f.hearts) this.hearts(f.hearts);
-        for (const [name, el] of job.props) {
-            const at = f.props?.[name];
-            el.style.display = at ? "" : "none";
-            if (!at) continue;
-            el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) rotate(${Math.round(at[2] ?? 0)}deg) scale(${at[4] ?? 1})`;
-            el.style.opacity = `${at[3] ?? 1}`;
-        }
-        job.hands.forEach((el, n) => {
-            const at = f.hands?.[n];
-            el.style.display = at ? "" : "none";
-            if (at) el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`;
-        });
     }
 
     private idle() {
@@ -873,6 +873,7 @@ class Cat {
         if (this.doing === "job" && this.job) return this.working();
         // more often than the rest, or you'd never see it
         if (this.jobs.length && this.idleTime > 10 && !this.doing && Math.random() < 1 / 160) {
+            if (this.buddy?.()) return;
             this.startJob(Math.floor(Math.random() * 1e6));
             return this.working();
         }
@@ -927,8 +928,9 @@ class Cat {
         this.prey = undefined;
     }
 
-    act(x: number, y: number, pose: (i: number) => Pose | undefined) {
+    act(x: number, y: number, pose: (i: number) => Pose | undefined, props?: Job["props"]) {
         this.reset();
+        if (props) this.el.append((this.stage = new Props(props, this.fur)).el);
         this.doing = null;
         this.doingFrame = this.emoteStep = 0;
         this.scene = { x, y, pose };
@@ -945,6 +947,7 @@ class Cat {
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
         if (p.feathers) this.fluff?.(this.x + (p.swing ?? 0) / 5, this.y, p.feathers);
         this.extra = p.wears;
+        this.stage?.show(p, Math.round(p.hop ?? 0));
         if (p.aura || this.flames) this.flames?.remove();
         this.flames = undefined;
         if (p.aura) {
@@ -1112,7 +1115,8 @@ class Cat {
         this.pile?.remove();
         this.pillow?.remove();
         this.flames?.remove();
-        this.pile = this.pillow = this.flames = this.extra = undefined;
+        this.stage?.el.remove();
+        this.pile = this.pillow = this.flames = this.extra = this.stage = undefined;
         this.sooty(false);
         this.el.style.zIndex = "";
         this.lift(0);
@@ -1311,6 +1315,88 @@ const meet = (a: Cat, b: Cat) => {
 };
 
 export interface Friend { id: string; x: number; y: number; coat: string; name: string; asleep: boolean; }   // x, y: 0 to 1
+
+const DIGITS = { "3": ["####.", "...##", ".###.", "...##", "####."], "2": ["####.", "...##", ".###.", "##...", "#####"], "1": [".##..", "###..", ".##..", ".##..", "####."] };
+/** the countdown for a photo */
+const digit = (n: keyof typeof DIGITS) => picture([".".repeat(9), ...DIGITS[n].map(r => `..${r}..`), ".".repeat(9)].map((row, y, all) => [...row].map((c, x) =>
+    c === "#" ? "o" : [-1, 0, 1].some(dy => [-1, 0, 1].some(dx => all[y + dy]?.[x + dx] === "#")) ? "#" : ".").join("")));
+const camera = () => picture(["...####.....", ".###kk####..", "#kkkkkkkkr#.", "#kk#####kk#.", "#k##bbb##k#.", "#k#bobbb#k#.", "#k#bbbbb#k#.", "#k##bbb##k#.", "#kk#####kk#.", ".#########..", "....#n#.....", "...#n#n#....", "..#n.#.n#...", ".#n..#..n#..", "#n...#...n#."]);
+const curtain = (width: number, height: number) => picture(Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) =>
+    x === 0 || x === width - 1 || y === 0 || y === height - 1 ? "#" : y < 4 ? "y" : y === 4 ? "#" : y < 8 + [0, 1, 2, 2, 1, 0][x % 6] ? "R" : x % 7 === 0 ? "D" : x % 7 < 3 ? "L" : "M").join("")), { "#": "#000", y: "#ffd23f", R: "#c22f52", D: "#7fa9e0", M: "#a9c8ff", L: "#c3d9ff" });
+
+/** what someone looks like at one moment, for a photo */
+interface Still { look: string; cell: [number, number]; x: number; y: number; size: number; width: number; up: number; behind: Sticker[]; front: Sticker[]; soot: boolean; }
+interface Sticker { el: HTMLCanvasElement; x: number; y: number; flip: boolean; }
+/** their picture sheet in their own colours */
+async function coloured(look: string) {
+    const { animal, coat, pattern } = readLook(look);
+    if (pattern >= 0 || isPerson(animal)) return (await pixels(await paint(look))).el;
+    const { el, g, data } = await pixels(SHEETS[animal]), d = data.data, colour = COATS[coat as Coat] ?? COATS.white;
+    for (let i = 0; i < d.length; i += 4) {
+        const c = colour === "rainbow" ? rgb(RAINBOW_COLOURS[Math.floor(i / 4 % 32 / 32 * 6)]) : colour ? rgb(colour) : WHITE;
+        for (let k = 0; k < 3; k++) d[i + k] = colour ? d[i + k] * c[k] / 255 : 224 - d[i + k] * .76;
+    }
+    g.putImageData(data, 0, 0);
+    return el;
+}
+/** one photo, in real pixels */
+async function develop(stills: Still[], width: number, height: number) {
+    const el = document.createElement("canvas"), g = el.getContext("2d")!;
+    el.width = width; el.height = height;
+    g.drawImage(curtain(width + 2, height + 14), -1, -6);
+    g.fillStyle = "#8a6a4f"; g.fillRect(0, height - 8, width, 8);
+    g.fillStyle = "#6e5240"; g.fillRect(0, height - 8, width, 1);
+    const sheets = await Promise.all(stills.map(s => coloured(s.look)));
+    g.imageSmoothingEnabled = false;
+    stills.forEach((s, n) => {
+        g.save();
+        g.translate(s.x, s.y + 12); g.scale(s.size, s.size);
+        g.translate(0, -s.up); g.scale(s.width, 1 + (s.width - 1) * .25);
+        g.translate(-16, -28);
+        const stick = (list: Sticker[]) => list.forEach(p => {
+            g.save();
+            g.translate(p.x + (p.flip ? p.el.width : 0), p.y); if (p.flip) g.scale(-1, 1);
+            g.drawImage(p.el, 0, 0);
+            g.restore();
+        });
+        stick(s.behind);
+        if (s.soot) g.filter = "brightness(.22)";
+        g.drawImage(sheets[n], s.cell[0] * 32, s.cell[1] * 32, 32, 32, 0, 0, 32, 32);
+        g.filter = "none";
+        stick(s.front);
+        g.restore();
+    });
+    return el;
+}
+
+/** things they hold, drawn in front of them */
+class Props {
+    readonly el = document.createElement("div");
+    private props: [name: string, el: HTMLCanvasElement][];
+    private hands: HTMLCanvasElement[];
+    constructor(make: Job["props"], fur: string) {
+        this.el.className = "vc-cat-wear";
+        this.props = Object.entries(make).map(([name, make]) => [name, make()]);
+        this.hands = [0, 1].map(() => picture([".##.", "#aa#", "#aa#", ".##."], { "#": "#000", a: fur }));
+        this.el.append(...this.props.map(p => p[1]), ...this.hands);
+        this.show({}, 0);
+    }
+    show(f: Pick<Frame, "props" | "hands">, up: number) {
+        this.el.style.transform = up ? `translateY(${-up}px)` : "";
+        for (const [name, el] of this.props) {
+            const at = f.props?.[name];
+            el.style.display = at ? "" : "none";
+            if (!at) continue;
+            el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px) rotate(${Math.round(at[2] ?? 0)}deg) scale(${at[4] ?? 1})`;
+            el.style.opacity = `${at[3] ?? 1}`;
+        }
+        this.hands.forEach((el, n) => {
+            const at = f.hands?.[n];
+            el.style.display = at ? "" : "none";
+            if (at) el.style.transform = `translate(${Math.round(at[0])}px, ${Math.round(at[1])}px)`;
+        });
+    }
+}
 
 export class Cats {
     private root?: HTMLDivElement;
@@ -1686,6 +1772,96 @@ export class Cats {
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
         cat.work([...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7));
     }
+    /** everyone runs to their spot first. Returns where the middle is */
+    private assemble(cats: Cat[], gap: number, roomX: number, roomY: number, go: (x: number, y: number) => void) {
+        const ids = cats.map(c => [...this.cats].find(([, o]) => o === c)![0]);
+        this.parties = this.parties.filter(p => !p.cats.some(c => cats.includes(c)));
+        for (const c of cats) { c.reset(); c.since = Date.now(); }
+        for (const a of ids) for (const b of ids) if (a < b) this.met.set(`${a} ${b}`, Date.now() + 20_000);
+        const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
+        const x = middle(cats.map(c => c.x), roomX, wide()), y = middle(cats.map(c => c.y), roomY, high()), spot = (i: number) => x + (i - (cats.length - 1) / 2) * gap;
+        cats.forEach((c, i) => c.runTo(spot(i), y, 150));
+        this.parties.push({ cats, steps: 150, go: () => { cats.forEach((c, i) => c.place(spot(i), y)); go(x, y); } });
+    }
+
+    /** they both start their own thing, and then one shares it with the other */
+    together(id: string, friend: string, seed: string) {
+        const a = this.cats.get(id), b = this.cats.get(friend);
+        if (!a || !b || a === b || a.asleep || b.asleep || !a.hasJob && !b.hasJob) return;
+        const luck = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+        const host = !b.hasJob || a.hasJob && luck % 2 ? a : b, guest = host === a ? b : a, what = comboOf(host.outfit, guest.outfit), n = Math.floor(luck / 2);
+        this.assemble([host, guest], GAP, GAP / 2 + 22, 50, (x, y) => {
+            const here = () => host.playing && guest.playing && host.el.isConnected && guest.el.isConnected;
+            const pose = (cat: Cat, at: number, then: (i: number) => Frame) => {
+                const own = cat.solo(cat === host ? n : n + 1);
+                return (i: number): Pose | undefined => {
+                    if (i >= ALONE_STEPS + what.steps || i > 1 && !here()) return;
+                    const first = i < ALONE_STEPS, { icon, hearts, ...f } = first ? own?.pose(i, n) ?? {} : then(i - ALONE_STEPS);
+                    return { ...f, sprite: f.sprite ?? ["idle", 0], x: at, icon: first ? undefined : icon as Icon, hearts: first ? 0 : hearts };
+                };
+            };
+            host.act(x, y, pose(host, -GAP / 2, i => what.host(i, n)), { ...host.solo(n)?.props, ...what.props });
+            guest.act(x, y, pose(guest, GAP / 2, i => what.guest(i, n, guest.outfit === "bunnyboy")), { ...guest.solo(n + 1)?.props, ...what.guestProps });
+        });
+    }
+
+    /** a bored one is about to do its thing: is there someone to do it with? Only on this screen, like all bored animals */
+    private joinIn(id: string) {
+        const cat = this.cats.get(id);
+        if (!cat || !this.touching) return false;
+        const other = [...this.cats].find(([, o]) => o !== cat && o.bored && !o.needed && Math.hypot(o.x - cat.x, o.y - cat.y) < 140);
+        if (!other) return false;
+        this.together(id, other[0], Math.random().toString(36).slice(2));
+        return true;
+    }
+
+    /** a photo of everyone, three times. onPhoto gets the pictures */
+    photo(id: string, friends: string[], seed: string) {
+        const first = this.cats.get(id);
+        if (!first || first.asleep) return;
+        const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, 8);
+        const order = ids.map(x => this.cats.get(x)!), n = order.length, gap = 30, w = Math.max(64, n * gap + 24), h = 50, luck = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+        this.assemble([...order].sort((a, b) => a.x - b.x), gap, w / 2 + 8, 62, (x, y) => {
+            const here = () => order.every(c => c.playing && c.el.isConnected), off = { x: -900, y: 0 }, START = 14, EACH = 26, SNAP = 20, end = START + 3 * EACH;
+            const back = curtain(w + 8, 62), shots: Promise<HTMLCanvasElement>[] = [];
+            this.play(back, i => i >= end + 8 || !here() ? undefined : { x, y: y - 12 - Math.max(0, 8 - i) * 12 - Math.max(0, i - end) * 12 });
+            this.root?.prepend(back);
+            this.play(camera(), i => i >= end + 8 || !here() ? undefined : { x, y: y + 42 + Math.max(0, 8 - i) * 5 });
+            for (const [d, name] of (["3", "2", "1"] as const).entries()) this.play(digit(name), i => {
+                if (i >= end || !here()) return;
+                const t = (i - START) % EACH;
+                return i < START || Math.floor(t / 6) !== d || t >= 18 ? off : { x, y: y + 24 - (t % 6 < 2 ? 2 : 0) };
+            });
+            const flash = document.createElement("div");
+            flash.className = "vc-cat-flash";
+            flash.style.width = `${w + 40}px`; flash.style.height = "90px";
+            this.play(flash, i => {
+                if (i >= end || !here()) return;
+                const t = (i - START) % EACH, shot = Math.floor((i - START) / EACH);
+                if (i >= START && t === SNAP && shots.length === shot) {
+                    shots.push(develop([...order].sort((a, b) => a.y - b.y).map(c => c.still(x - w / 2, y - h + 20)), w, h));
+                    if (shot === 2) this.onPhoto?.(shots, ids);
+                }
+                flash.style.opacity = `${i < START ? 0 : t === SNAP ? .85 : t === SNAP + 1 ? .4 : 0}`;
+                // (it's a div, so it isn't centred like the pictures)
+                return { x: x - (w + 40) / 2 + 6, y: y - 12 - 45 + 6 };
+            });
+            [...order].sort((a, b) => a.x - b.x).forEach((c, place) => {
+                const at = (place - (n - 1) / 2) * gap, me = luck + place;
+                c.act(x, y, i => {
+                    if (i >= end) return i < end + 12 ? { sprite: ["idle", 0], x: at, hop: bounce(i, 6), icon: "laugh" } : undefined;
+                    const t = (i - START) % EACH, shot = Math.floor((i - START) / EACH);
+                    if (i < START || t < 12) return { sprite: [i % 20 < 2 ? "tired" : "idle", 0], x: at };
+                    const still = (p: Partial<Pose>): Pose => ({ sprite: ["idle", 0], x: at, ...p });
+                    if (shot === 0) return still(c.hasJob ? { sprite: ["scratchWallS", me % 2] } : me % 2 ? { sprite: ["alert", 0] } : {});   // waving (on four legs: sitting nicely)
+                    if (shot === 1) return still(luck % 2 ? { sprite: ["tired", 0], wears: "blush" } : { sprite: ["alert", 0], hop: t >= 16 ? 4 + me % 3 * 3 : 0 });   // cute, or all jumping
+                    return still([{ sprite: ["N", 0] }, { sprite: ["sleeping", 0] }, { sprite: ["alert", 0], hop: 7 }, { sprite: ["tired", 0], wears: "blush" }, { sprite: ["scratchSelf", 0] }][me % 5] as Partial<Pose>);   // someone always ruins it
+                });
+            });
+        });
+    }
+    onPhoto?: (shots: Promise<HTMLCanvasElement>[], ids: string[]) => void;
+
     hasJob(id: string) { return !!this.cats.get(id)?.hasJob; }
 
     hatOf(id: string) { return this.cats.get(id)?.hatNow; }
@@ -2053,6 +2229,7 @@ export class Cats {
     private add(id: string, x: number, y: number) {
         const cat = new Cat(x, y);
         cat.toss = (...shot) => this.toss(...shot);
+        cat.buddy = () => this.joinIn(id);
         cat.fluff = (...where) => this.fluff(...where);
         this.cats.set(id, cat);
         this.root?.append(cat.el);

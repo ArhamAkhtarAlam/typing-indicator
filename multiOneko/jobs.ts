@@ -5,7 +5,7 @@
 import { COLOURS, picture } from "./things";
 
 type Spot = [x: number, y: number, turn?: number, opacity?: number, scale?: number] | undefined;   // where a prop is in the 32x32 picture. Nowhere = hidden
-export interface Frame { sprite?: [name: string, frame: number]; icon?: "love" | "laugh" | "cry" | "angry" | "music" | "confused" | "dots" | "bulb" | "shock" | "sparkle" | "sleepy"; hop?: number; hearts?: number; props?: Record<string, Spot>; hands?: [number, number][]; }
+export interface Frame { sprite?: [name: string, frame: number]; icon?: "love" | "laugh" | "cry" | "angry" | "music" | "confused" | "dots" | "bulb" | "shock" | "sparkle" | "sleepy" | "dizzy"; hop?: number; hearts?: number; props?: Record<string, Spot>; hands?: [number, number][]; flower?: boolean; soot?: boolean; }
 /** 10 steps a second. luck: the same number for everyone who sees it */
 export interface Job { steps: number; props: Record<string, () => HTMLCanvasElement>; pose(i: number, luck: number): Frame; }
 
@@ -172,3 +172,161 @@ const charge: Job = {
 };
 
 export const JOBS: Record<string, Job[]> = { catgirl: [sweep, tea], catboy: [game], foxboy: [fan], foxgirl: [bless], dogboy: [juggle], doggirl: [garden], bunnyboy: [read], bunnygirl: [bubbles], furry: [camp], protogen: [charge] };
+
+// ---------- together ----------
+/** two of them: they each do their own thing first, and then the host shares it. The host is always on the left, the guest GAP further */
+export interface Combo { steps: number; props: Job["props"]; guestProps?: Job["props"]; host(i: number, luck: number): Frame; guest(i: number, luck: number, keepsReading: boolean): Frame; }
+export const GAP = 46, ALONE_STEPS = 32;
+const G = GAP, MID = 16 + GAP / 2;
+const arc = (i: number, from: number, to: number, a: [number, number], b: [number, number], high: number): Spot => {
+    const t = Math.min(1, Math.max(0, (i - from) / (to - from)));
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * high * t * (1 - t)];
+};
+const CUP = art([".####.", ".#oo##", ".#oo.#", ".#oo##", "..##.."]);
+const serve: Combo = {
+    steps: 84,
+    props: { Tray: tea.props.tray, Cup: CUP },
+    guestProps: { Mine: CUP, Steam: tea.props.steam },   // (held by the guest, so it's in front of them)
+    host: i => ({
+        sprite: [i < 8 || i > 18 && i < 24 ? "tired" : "idle", 0], icon: i > 44 ? "love" : undefined, hop: i > 44 && i < 60 ? hop(i) : 0, hearts: i === 46 ? 1 : 0, hands: [[6, 24], [22, 24]],
+        props: { Tray: [8, 19], Cup: i < 10 || i >= 24 ? undefined : arc(i, 10, 24, [20, 17], [G + 5, 18], 9) },
+    }),
+    guest: (i, _, reading) => ({
+        sprite: [i > 24 && i % 14 < 5 ? "tired" : "idle", 0], icon: i > 8 && i < 22 ? "shock" : i > 50 ? "love" : undefined, hop: i > 56 && i < 72 ? hop(i) : 0, hearts: i === 58 ? 2 : 0,
+        hands: i >= 24 ? [[7, i % 14 < 5 ? 18 : 22]] : [],
+        props: { Mine: i < 24 ? undefined : i % 14 < 5 ? [10, 15] : [8, 19], Steam: i > 24 && i % 14 >= 5 ? drift(i, 10, 11, 14, 0, -6) : undefined, ...(reading ? { glasses: [10.5, 11] as Spot } : {}) },
+    }),
+};
+const pile = (n: number) => art([".......##.......", ".....##gw##.....", "...##wggwww##...", ".##wwwgwwwggw##.", "#wgwwwwgwwwwwgw#", "################"].slice(-2 - n).map((r, y) => y || n === 4 ? r : r.replace(/[a-z]/g, "#")));
+const clean: Combo = {
+    steps: 92,
+    props: { Broom: sweep.props.broom, PuffA: PUFF, PileA: pile(1), PileB: pile(2), PileC: pile(4), StarA: STAR, StarB: STAR },
+    guestProps: { Broom: sweep.props.broom, PuffB: PUFF },
+    host(i) {
+        const s = wave(i, 14, 1), busy = i < 62;
+        return {
+            sprite: [i % 28 < 3 ? "tired" : "idle", 0], icon: busy ? i > 4 ? "music" : undefined : "sparkle", hop: busy ? 0 : hop(i), hearts: i === 70 ? 2 : 0,
+            props: {
+                Broom: busy ? [21 + s * 3, 9 - Math.abs(s), -s * 16] : [2, 8], PuffA: busy ? drift(i, 14, 27, 25, 7, -5) : drift(i - 62, 30, MID - 4, 22, 0, -30),
+                [i < 22 ? "PileA" : i < 44 ? "PileB" : "PileC"]: busy ? [MID - 8, i < 22 ? 26 : i < 44 ? 25 : 23] : undefined,
+                StarA: busy ? undefined : [MID - 9, 14, 0, i % 6 < 3 ? 1 : 0], StarB: busy ? undefined : [MID + 5, 20, 0, i % 6 < 3 ? 0 : 1],
+            },
+            hands: busy ? [[20 + Math.round(s), 18]] : [[2, 20]],
+        };
+    },
+    guest(i) {
+        const s = wave(i + 7, 14, 1), busy = i < 62;
+        return {
+            sprite: [(i + 9) % 28 < 3 ? "tired" : "idle", 0], icon: busy ? i > 8 ? "music" : undefined : "sparkle", hop: busy ? 0 : hop(i + 3),
+            props: { Broom: busy ? [2 + s * 3, 9 - Math.abs(s), -s * 16] : [22, 8], PuffB: busy ? drift(i - 7, 14, 1, 25, -7, -5) : undefined }, hands: busy ? [[8 + Math.round(s), 18]] : [[21, 20]],
+        };
+    },
+};
+const gamer = (won: boolean) => (i: number): Frame => {
+    if (i < 64) return { sprite: [(i + (won ? 0 : 11)) % 30 < 2 ? "tired" : "idle", 0], icon: i > 40 ? "shock" : i > 10 && i < 30 ? won ? "angry" : "laugh" : undefined, props: { Game: [8.5, 19 + (i + (won ? 0 : 2)) % 5 / 4, wave(i + (won ? 0 : 9), 20, 8)] }, hands: [[7, 22 + i % 2], [21, 23 - i % 2]] };
+    return won ? { sprite: i % 8 < 4 ? LEFT_UP : RIGHT_UP, icon: "sparkle", hop: hop(i, 6, 7), props: { Game: [8.5, 19] } } : { sprite: ["tired", 0], icon: i < 78 ? "cry" : "laugh", props: { Game: [8.5, i < 68 ? 19 : 25] } };
+};
+const versus: Combo = {
+    steps: 96, props: { Game: game.props.game, Cable: art(["kk" + ".".repeat(G - 19) + "kk", ".kkk" + ".".repeat(G - 23) + "kkk.", "...." + "k".repeat(G - 23) + "...."].map(r => r.padEnd(G - 15, "."))) }, guestProps: { Game: game.props.game },
+    host: (i, luck) => { const f = gamer(luck % 2 === 0)(i); return { ...f, props: { ...f.props, Cable: i < 64 ? [24, 23] : undefined } }; },
+    guest: (i, luck) => gamer(luck % 2 !== 0)(i),
+};
+const roast: Combo = {
+    steps: 112,
+    props: { ...camp.props, stickB: camp.props.stick, whiteB: camp.props.white, doneB: camp.props.done, burntB: camp.props.burnt },
+    guestProps: { stick: camp.props.stick, white: camp.props.white, done: camp.props.done, burnt: camp.props.burnt },
+    host: (i, luck) => toasting(i, luck % 4 === 1, false), guest: (i, luck) => toasting(i + 4, luck % 4 === 2, true),
+};
+function toasting(i: number, burns: boolean, right: boolean): Frame {
+    const eats = i > 84, food = i < 38 ? "white" : i < 64 || !burns ? "done" : "burnt", y = wave(i, 20, .8);
+    return {
+        sprite: [eats ? i % 6 < 3 ? "tired" : "idle" : i % 32 < 3 ? "tired" : "idle", 0], icon: i > 12 && i < 38 ? "music" : burns && i > 64 && i < 86 ? "shock" : eats ? burns ? "cry" : "love" : undefined, hearts: !burns && i === 92 ? 2 : 0,
+        props: {
+            ...(right ? {} : { [i % 6 < 3 ? "fire" : "fire2"]: [MID - 6, 18] as Spot }),
+            stick: eats ? [right ? 2 : 18, 18, right ? 62 : -62] : [right ? -2 : 20, 18 + y], [food]: !eats ? [right ? -5 : 32, 15 + y] : i < 102 ? [right ? 8 : 19, 10] : undefined,
+            ...(right ? {} : { puff: food === "burnt" && !eats ? drift(i, 10, 32, 10, 3, -9) : undefined }),
+        },
+        hands: [[right ? 9 : 19, eats ? 20 : 18]],
+    };
+}
+const gift: Combo = {
+    steps: 112,
+    props: { Can: art((() => { const rows = ["......####....", ".....#....#...", "##..########..", "#b#.#obbbbb#..", ".#b##bbbbbb##.", "..#bbbbbbbb#.#", "...##bbbbbb##.", "....#bbbbbb#..", "....########.."]; return rows.map(r => [...r].reverse().join("")); })()), drop: garden.props.drop, drop2: garden.props.drop2, seed: garden.props.seed, sprout: garden.props.sprout, bud: garden.props.bud, bloom: garden.props.bloom },
+    host(i) {
+        const rain = i > 6 && i < 56, at = MID - 4;
+        return {
+            sprite: [i % 34 < 3 ? "tired" : "idle", 0], icon: i > 62 && i < 78 ? "sparkle" : i > 84 ? "love" : undefined, hop: i > 84 && i < 100 ? hop(i) : 0, hands: i < 60 ? [[17, 18]] : [],
+            props: {
+                seed: [at - 1, 26], ...(i < 20 ? {} : i < 38 ? { sprout: [at, 22] as Spot } : i < 58 ? { bud: [at, 19] as Spot } : i < 88 ? { bloom: i < 72 ? [at - 2, 14, wave(i, 16, 4)] as Spot : arc(i, 72, 84, [at - 2, 14], [G + 18, 1], 10) } : {}),
+                Can: i < 60 ? [17, 14, rain ? 18 + wave(i, 10, 3) : 0] : undefined, ...(rain ? { drop: drift(i, 6, 33, 18, 2, 8), drop2: drift(i + 3, 6, 34, 18, 3, 8) } : {}),
+            },
+        };
+    },
+    guest: i => ({ sprite: [i % 40 < 3 ? "tired" : "idle", 0], icon: i > 20 && i < 38 ? "dots" : i > 58 && i < 74 ? "shock" : i > 86 ? "love" : undefined, hop: i > 88 && i < 106 ? hop(i) : 0, hearts: i === 88 ? 3 : 0, flower: i === 87 }),
+};
+const blessing: Combo = {
+    steps: 92, props: bless.props,
+    host(i) {
+        const around = (n: number): Spot => i < 10 || i > 76 ? undefined : [G + 13 + Math.cos(i / 5 + n) * 18, 12 + Math.sin(i / 5 + n) * 13, 0, (i + Math.round(n)) % 4 < 3 ? 1 : 0];
+        return { sprite: i < 66 ? RIGHT_UP : ["tired", 0], hop: i < 66 ? hop(i, 8, 2) : 0, icon: i > 70 ? "love" : undefined, hands: i < 66 ? [] : [[20, 21]], props: { wand: i < 66 ? [18, 1, 12 + wave(i, 12, 30)] : [15, 12], star: around(0), star2: around(2.1), star3: around(4.2) } };
+    },
+    guest: i => ({ sprite: [i > 8 && i < 66 ? "tired" : "idle", 0], icon: i > 66 ? "sparkle" : undefined, hop: i > 66 ? hop(i, 6, 7) : 0, hearts: i === 70 ? 2 : 0 }),
+};
+const passing: Combo = {
+    steps: 100, props: { ...juggle.props, StarA: STAR },
+    host(i, luck) {
+        const t = i - 70, hit = luck % 2 ? G + 13.5 : 13.5;
+        const fly = (n: number): Spot => {
+            const u = ((i + n * 7) % 21) / 21, there = Math.floor((i + n * 7) / 21) % 2 === 0;
+            return arc(u, 0, 1, there ? [22, 19] : [G + 5, 19], there ? [G + 5, 19] : [22, 19], 17 + n * 3);
+        };
+        const me = luck % 2 === 0;
+        return {
+            sprite: [me && t > 0 && t < 12 ? "tired" : "idle", 0], icon: t < 0 ? i > 14 && i < 50 ? "music" : undefined : t < 10 ? me ? "shock" : undefined : "laugh", hands: t < 0 ? [[6, 23], [21, 22 + (i % 7 < 3 ? 1 : 0)]] : [],
+            props: t < 0 ? { red: fly(0), blue: fly(1), green: fly(2) } : { red: [hit + Math.min(12, t) * (me ? 1 : -1), t < 4 ? 2 : Math.min(25, 2 + (t - 4) ** 2 * .5)], blue: [MID - 8, 25], green: [MID + 4, 25], StarA: t < 5 ? [hit, -2] : undefined },
+        };
+    },
+    guest(i, luck) {
+        const t = i - 70, me = luck % 2 === 1;
+        return { sprite: [me && t > 0 && t < 12 ? "tired" : "idle", 0], icon: t < 0 ? i > 22 && i < 60 ? "music" : undefined : t < 10 ? me ? "shock" : undefined : "laugh", hands: t < 0 ? [[7, 22 + (i % 7 < 3 ? 0 : 1)], [22, 23]] : [] };
+    },
+};
+const story: Combo = {
+    steps: 112, props: read.props,
+    host(i, luck) {
+        const f = read.pose(i + 4, luck);
+        return { ...f, icon: i < 16 ? undefined : i < 34 ? "dots" : i < 52 ? "shock" : luck % 2 ? i > 88 ? "love" : undefined : i > 70 ? "laugh" : undefined, hop: !(luck % 2) && i > 74 && i < 90 ? hop(i) : 0 };
+    },
+    guest(i, luck) {
+        if (luck % 2 && i > 58) return { sprite: i < 68 ? ["tired", 0] : ["sleeping", Math.floor(i / 4)], icon: i < 68 ? "sleepy" : undefined };   // boring
+        return { sprite: [i % 36 < 3 ? "tired" : "idle", 0], icon: i > 20 && i < 38 ? "confused" : i > 40 && i < 56 ? "shock" : i > 70 ? "laugh" : undefined, hop: i > 72 && i < 92 ? hop(i + 2) : 0 };
+    },
+};
+const popping: Combo = {
+    steps: 104, props: { ...bubbles.props, PopA: STAR, PopB: STAR },
+    host(i) {
+        const fly = (from: number): Spot => { const t = (i - from) / 22; return t < 0 || t >= 1 ? undefined : [21 + (G - 8) * t, 13 - Math.sin(t * 2.2) * 12 + wave(i, 10, 1), 0, 1, Math.min(1, .3 + t * 4)]; };
+        const pop = (from: number): Spot => i >= from + 22 && i < from + 26 ? [G + 14, 1] : undefined;
+        return { sprite: [[4, 5, 24, 25, 44, 45].includes(i) ? "tired" : "idle", 0], icon: i > 80 ? "laugh" : undefined, hop: i > 80 && i < 98 ? hop(i) : 0, props: { wand: i < 64 ? [18, 14] : undefined, big: fly(6), big2: fly(28), big3: fly(50), PopA: pop(6) ?? pop(50), PopB: pop(28) }, hands: i < 64 ? [[18, 19]] : [] };
+    },
+    guest(i) {
+        const jump = [28, 50, 72].find(at => i >= at - 4 && i < at + 5);
+        return { sprite: jump ? i < jump + 2 ? LEFT_UP : ["idle", 0] : ["idle", 0], hop: jump ? Math.sin((i - jump + 4) / 9 * Math.PI) * 12 : i > 82 && i < 98 ? hop(i) : 0, icon: i > 10 && i < 24 ? "shock" : i > 78 ? "love" : undefined, hearts: i === 80 ? 2 : 0 };
+    },
+};
+const breeze: Combo = {
+    steps: 92, props: fan.props,
+    host: i => ({ sprite: i < 66 ? RIGHT_UP : ["tired", 0], icon: i > 68 ? "love" : undefined, hands: i < 66 ? [] : [[21, 18]], props: { fan: i < 66 ? [20, 5, 8 + wave(i, 6, 20)] : [16, 10], petal: drift(i, 22, 30, 2, 44, 18), petal2: drift(i - 8, 22, 30, 8, 50, 10), petal3: drift(i - 15, 22, 28, -4, 48, 26) } }),
+    guest: i => ({ sprite: [i > 10 && i < 66 ? "tired" : "idle", 0], icon: i > 14 && i < 50 ? "love" : i > 66 ? "sparkle" : undefined, hop: i > 68 && i < 86 ? hop(i) : 0, hearts: i === 20 || i === 72 ? 1 : 0 }),
+};
+const jolt: Combo = {
+    steps: 96,
+    props: { ...charge.props, Zap: art(["..##....", ".#yy####", "#yyyyyy#", "####yy#.", "...##..."]), Zap2: art([".##.....", "#yy#.##.", ".#yy#yy#", "..#yyy#.", "...###.."]) },
+    host(i) {
+        const level = i < 12 ? "one" : i < 24 ? "two" : i < 36 ? "three" : "full", hot = i > 36 && i < 52;
+        return { sprite: [i < 36 ? "tired" : "idle", 0], icon: i < 36 ? undefined : hot ? "shock" : i < 70 ? "confused" : "laugh", props: { [level]: [MID - 4, 11 + (hot ? i % 2 : 0)], bolt: i < 36 && i % 8 < 4 ? [MID - 2, 2] : undefined, Zap: hot && i % 4 < 2 ? [MID + 7, 14] : undefined, Zap2: hot && i % 4 > 1 ? [MID + 7, 18] : undefined }, hop: i > 72 && i < 88 ? hop(i) : 0 };
+    },
+    guest: i => ({ sprite: i > 36 && i < 52 ? ["alert", 0] : [i > 52 && i < 62 ? "tired" : "idle", 0], hop: i > 36 && i < 52 ? i % 2 * 3 : i > 72 && i < 88 ? hop(i + 2) : 0, icon: i > 10 && i < 34 ? "dots" : i > 52 && i < 68 ? "dizzy" : i > 70 ? "laugh" : undefined, soot: i > 44 && i < 70 && i % 4 < 3 }),
+};
+const COMBOS: Record<string, Combo> = { catgirl: serve, catboy: versus, foxboy: breeze, foxgirl: blessing, dogboy: passing, doggirl: gift, bunnyboy: story, bunnygirl: popping, furry: roast, protogen: jolt };
+export const comboOf = (host: string, guest?: string) => host === "catgirl" && guest === "catgirl" ? clean : COMBOS[host];
