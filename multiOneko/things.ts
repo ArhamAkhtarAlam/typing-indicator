@@ -3,7 +3,7 @@
  * Like cats.ts: no Discord or Vencord code in here.
  */
 
-export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a" };
+export const COLOURS: Record<string, string> = { "#": "#000", o: "#fff", r: "#ff4d6d", p: "#ff9ecb", b: "#4aa8ff", y: "#ffd23f", g: "#8a8f98", k: "#565b66", w: "#dfe3ea", f: "#ff9f45", n: "#a8683a", e: "#5bbf5a", u: "#7a52d6" };
 
 export function picture(rows: readonly string[], colours = COLOURS) {
     const el = document.createElement("canvas");
@@ -46,6 +46,13 @@ const SANTA: Piece = { on: "hat", at: [6, 8], art: [
     ".....#####.....", "...##rrrrr##...", "..#rrrrrrrrr##.", "..#rrrrrrr##oo#", ".#rrrrrrrr#ooo#", ".#rrrrrrrrr###.", "#############..", "#ooooooooooo#..", "#ooooooooooo#..", "#############..",
 ] };
 const CROWN: Piece = { on: "hat", at: [5, 5], art: ["#....#....#", "##..#y#..##", "#y##yyy##y#", "#yyryyybyy#", "#yyyyyyyyy#", "###########"] };
+const FEDORA: Piece = { on: "hat", at: [10, 7], art: ["......####.####......", ".....#kkkk#kkkk#.....", ".....#kkkkkkkkk#.....", ".....#kkkkkkkkk#.....", ".....#rrrrrrrrr#.....", ".#####rrrrrrrrr#####.", "#kkkkkkkkkkkkkkkkkkk#", ".###kkkkkkkkkkkkk###.", "....#############...."] };
+const TOPHAT: Piece = { on: "hat", at: [9, 9], art: ["....###########....", "....#kkkkkkkkk#....", "....#kgkkkkkkk#....", "....#kgkkkkkkk#....", "....#kgkkkkkkk#....", "....#kkkkkkkkk#....", "....#rrrrrrrrr#....", "#####rrrrrrrrr#####", "#kkkkkkkkkkkkkkkkk#", "###################"] };
+const BEANIE: Piece = { on: "hat", at: [7, 8], art: ["......###......", ".....#ooo#.....", ".....#ooo#.....", "....#######....", "..##bbbbbbb##..", ".#bbwbbbwbbbb#.", ".#bwbwbwbwbwb#.", ".#bbbbbbbbbbb#.", "###############", "#owowowowowowo#", "###############"] };
+const COWBOY: Piece = { on: "hat", at: [12, 7], art: [".........###.###.........", "........#nnn#nnn#........", ".......#nnnnnnnnn#.......", ".......#nnnnnnnnn#.......", "##.....#kkkkkkkkk#.....##", "#nn#####kkkkkkkkk#####nn#", ".#nnnnnnnnnnnnnnnnnnnnn#.", "..##nnnnnnnnnnnnnnnnn##..", "....#################...."] };
+const WIZARD: Piece = { on: "hat", at: [10, 14], art: ["........##...........", "........#uu#.........", "........#uuu#........", ".......#uuuu#........", ".......#uuyuu#.......", ".......#uuuuu#.......", "......#uuuuuuu#......", "......#uyuuuuu#......", ".....#uuuuuuuuu#.....", ".....#uuuuuyuuu#.....", ".....#uuuuuuuuu#.....", "....#yyyyyyyyyyy#....", "#####yyyyyyyyyyy#####", "#uuuuuuuuuuuuuuuuuuu#", ".###################."] };
+const PARTY: Piece = { on: "hat", at: [5, 12], art: ["...y.y.y...", "....yyy....", "....#y#....", "....#p#....", "...#ppb#...", "...#pbp#...", "..#bppp#...", "..#ppppb#..", "..#pppbp#..", ".#ppbpppb#.", ".#pbpppbp#.", "#bpppbppp#.", "###########"] };
+const HALO: Piece = { on: "hat", at: [6, 12], art: ["...#######...", ".##yyyyyyy##.", "#yy#######yy#", ".##yyyyyyy##.", "...#######..."] };
 const BOW: Piece = { on: "hat", at: [6, 5], art: ["###.......###", "#pp##...##pp#", "#pppp###pppp#", "#ppp##p##ppp#", "#pppp###pppp#", "#pp##...##pp#", "###.......###"] };
 const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########."];
 const same = (p: Piece): Record<View, Piece> => ({ front: p, side: p, back: p });
@@ -54,6 +61,13 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     santa: same(SANTA),
     bow: same(BOW),
     crown: same(CROWN),
+    fedora: same(FEDORA),
+    tophat: same(TOPHAT),
+    beanie: same(BEANIE),
+    cowboy: same(COWBOY),
+    wizard: same(WIZARD),
+    party: same(PARTY),
+    halo: same(HALO),
     scarf: {
         front: { on: "neck", at: [6, 1], art: [...SCARF.slice(0, 3), ".####rrr####.", "....#rro#....", "....#ror#....", "....#ooo#....", "....#####...."] },
         side: { on: "neck", at: [4, 1], art: [".#######.", "#rorrorr#", "#rorrorr#", ".##rr###.", "..#ror#..", "..#ooo#..", "..#####.."] },
@@ -82,8 +96,8 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown"];
-export const HAT_OPTIONS = [["none", "Nothing"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"]].map(([value, label]) => ({ value, label }));
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo"];
+export const HAT_OPTIONS = [["none", "Nothing"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {
@@ -133,6 +147,35 @@ export const zap = (grow: boolean, size: number) => picture(Array.from({ length:
     const d = Math.hypot(x + .5 - size, y + .5 - size);
     return d > size || d < size - 2.6 ? "." : d > size - 1.3 ? "x" : "o";
 }).join("")), { o: "#fff", x: grow ? "#ff7a3d" : "#a66bff" });
+/** for tug of war, with a ribbon in the middle */
+export const rope = () => picture(["...........................###...........................", ...["nnyynnyy", "yynnyynn"].map(x => (x.repeat(8).slice(0, 27) + "#r#" + x.repeat(8)).slice(0, 57)), "...........................#r#...........................", "............................#............................"]);
+export const mud = () => picture([".....########.....", "..###nnnnnnnn###..", "##nnnnkknnnnnnnn##", "#nnnnnnnnnnkknnnn#", "##nnnnnnnnnnnnnn##", "..##############.."]);
+export const raindrop = () => picture(["b", "b", "l"], { b: "#4aa8ff", l: "#a8dcff" });
+export const splash = () => picture(["b...b", ".b.b."], { b: "#7cc0ff" });
+/** with a little face: grumpy while it rains, happy after */
+export const rainCloud = (width: number, happy: boolean) => {
+    const puffs = Array.from({ length: Math.ceil(width / 9) }, (_, i, all = Math.ceil(width / 9)) => [8 + i * (width - 16) / (all - 1), 11 - i % 2 * 3.5, i % 2 ? 7.5 : 6.5]);
+    const inside = (x: number, y: number) => y < 18 && puffs.some(([px, py, size]) => Math.hypot(x - px, y - py) < size) || y > 11 && y < 18 && x > 4 && x < width - 5;
+    const rows = Array.from({ length: 20 }, (_, y) => Array.from({ length: width }, (_, x): string => !inside(x, y) ? "." : !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1) ? "#" : y > 14 ? "s" : "o"));
+    const m = Math.floor(width / 2);
+    const face = happy ? ["..#.....#..", ".#.#...#.#.", "pp..#.#..pp", ".....#....."] : [".##.....##.", "..#.....#..", "....###....", "...#...#..."];
+    face.forEach((row, y) => [...row].forEach((c, x) => { if (c !== ".") rows[9 + y][m - 5 + x] = c; }));
+    return picture(rows.map(row => row.join("")), { "#": "#000", p: "#ff9ecb", ...happy ? { o: "#fff", s: "#dbe6f5" } : { o: "#a3abb8", s: "#7f8796" } });
+};
+/** pole: how far from the middle the stick is */
+export const umbrella = (width: number, pole: number) => {
+    const m = (width - 1) / 2, stick = Math.round(m + pole), tall = 13;
+    const inside = (x: number, y: number) => y >= 2 && y < tall + 2 && ((x - m) / (m + .5)) ** 2 + ((y - tall - 2) / tall) ** 2 < 1 && (y < tall || Math.abs(Math.sin((x + .5) / width * Math.PI * Math.round(width / 11))) > .45 * (y - tall + 1));
+    return picture(Array.from({ length: 42 }, (_, y) => Array.from({ length: width }, (_, x) => {
+        if (inside(x, y)) return !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1) ? "#" : Math.floor((x - m) / (1.2 + y / tall * width / 14) + 100.5) % 2 ? "o" : "p";
+        if (y < 2 && Math.abs(x - m) < 1) return "#";
+        if (y > 10 && y < 40 && x === stick) return "n";
+        if (y > 37 && (y === 41 ? x > stick && x < stick + 3 : y === 40 ? x === stick || x === stick + 3 : y === 39 && x === stick + 3)) return "n";
+        return ".";
+    }).join("")));
+};
+export const rainbow = () => picture(Array.from({ length: 34 }, (_, y) => Array.from({ length: 68 }, (_, x) => "roygbv"[Math.floor((33.5 - Math.hypot(x - 33.5, y - 33.5)) / 2)] ?? ".").join("")),
+    { r: "#ff7b7b", o: "#ffb55c", y: "#ffe55c", g: "#86e08f", b: "#7cc0ff", v: "#c19bff" });
 export const bomb = () => picture(["......yr..", ".....n.y..", "....n.....", "..####....", ".#kkkk#...", "#kwkkkk#..", "#kwkkkk#..", "#kkkkkk#..", ".#kkkk#...", "..####...."]);
 export const pillow = () => picture([".##.......##.", "#oo#######oo#", "#ooooooooooo#", ".#opoopoopo#.", ".#ooooooooo#.", ".#opoopoopo#.", "#ooooooooooo#", "#oo#######oo#", ".##.......##."]);
 export const feather = () => picture(["...gg", "..gog", ".goog", ".gog.", "g...."]);

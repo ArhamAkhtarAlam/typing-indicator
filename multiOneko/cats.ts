@@ -6,8 +6,9 @@
  */
 
 import { ANIMALS, MARKS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
+import type { Show } from "./games";
 import { SPRITE } from "./sprite";
-import { aura, beam, BED, bed, bomb, butterfly, drop, explosion, feather, flower, HATS, Head, HEADS, litterBox, orb, picture, pillow, poop, rayGun, SNACKS, snowball, snowPile, splat, WEAR, yarn, yuck, zap } from "./things";
+import { aura, beam, BED, bed, bomb, butterfly, drop, explosion, feather, flower, HATS, Head, HEADS, litterBox, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = Object.keys(SHEETS);
@@ -321,6 +322,20 @@ const DUOS = {
         const near = Math.max(11, 26 - i);
         return { sprite: ["tired", 0], x: me.side * near + (i > 15 ? Math.round(Math.sin(i / 3) * 3) : 0), y: i > 15 ? Math.round(Math.cos(i / 3)) : 0, icon: me.first && i > 20 ? "love" : undefined, hearts: i % 12 === 4 ? 1 : 0 };
     },
+    // caught in the rain... until one of them comes back with an umbrella for everyone
+    rain(i, me) {
+        if (i >= 160) return;
+        const spread = me.place * 28, close = me.place * 19, away = me.dir * (Math.abs(me.place * 28) + 62);
+        if (i < 18) return { sprite: i < 12 ? ["idle", 0] : ["alert", 0], x: spread, icon: i < 12 ? undefined : "shock" };
+        if (me.first && i < 30) { const to = spread + (away - spread) * (i - 18) / 12; return { sprite: [me.dir > 0 ? "E" : "W", i], x: to }; }
+        if (me.first && i < 38) return { sprite: ["alert", 0], x: away, hop: bounce(i, 8, 4), icon: "bulb" };
+        if (me.first && i < 52) return { sprite: [me.dir > 0 ? "W" : "E", i], x: away + (close - away) * (i - 38) / 14 };
+        if (i < 52) return { sprite: i % 20 < 14 ? ["tired", 0] : ["idle", 0], x: spread + (i % 2 ? 1 : -1), icon: "cry" };
+        if (i < 62) return { sprite: ["alert", 0], x: me.first ? close : spread + (close - spread) * (i - 52) / 10, hop: me.first ? 0 : bounce(i, 4, 5), icon: me.first ? undefined : "sparkle" };
+        if (i < 116) return { sprite: me.first && i % 24 > 18 ? ["idle", 0] : ["tired", 0], x: close - me.side * Math.min(2, (i - 62) / 8) + Math.round(Math.sin(i / 5)), wears: "blush", icon: i < 70 ? undefined : "love", hearts: i % 16 === (me.first ? 8 : 0) ? 1 : 0 };
+        if (i < 128) return { sprite: ["alert", 0], x: close, icon: i > 119 ? "shock" : undefined };
+        return { sprite: i % 12 < 6 ? ["alert", 0] : ["tired", 0], x: spread + (close - spread) * Math.max(0, (134 - i) / 6), hop: bounce(i, 8), icon: "sparkle", hearts: i === 136 ? 3 : 0 };
+    },
     // a flower to wear, for two minutes
     flower(i, me) {
         if (i >= 60) return;
@@ -407,13 +422,13 @@ const DUOS = {
         return { sprite: [way, i >> 1], x: me.place * 34 * (1 - join) + x * join, y: y * join, hop: i % 8 < 4 ? bounce(i, 7, 4) : 0, icon: me.first ? "music" : undefined };
     },
 } satisfies Record<string, Scene>;
-const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga", "snowball", "pillow", "stack", "potato"];   // the others are for two (or three)
+const ANY_NUMBER = ["hug", "highfive", "cuddle", "conga", "snowball", "pillow", "stack", "potato", "rain"];   // the others are for two (or three)
 export const TRIOS: DuoName[] = ["pyramid", "conga"];
 export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
     hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
-    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
+    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
     pyramid: "jump", conga: "dance",
 };
 
@@ -441,6 +456,9 @@ const CSS = `
 .vc-cat .vc-cat-pillow { left: 10px; top: 8px; transform-origin: 6px 4px; }
 #vc-cats > .vc-cat-feather { animation: vc-cat-feather 1.6s ease-out forwards; }
 @keyframes vc-cat-feather { from { transform: translate(var(--x), var(--y)); } 30% { transform: translate(calc(var(--x) + var(--dx)), calc(var(--y) - 22px)) rotate(120deg); opacity: 1; } to { transform: translate(calc(var(--x) + var(--dx) * 1.5), calc(var(--y) + 22px)) rotate(300deg); opacity: 0; } }
+.vc-cat-beam { position: absolute; left: 0; top: 0; height: 22px; transform-origin: 50% 50%; background: linear-gradient(#0000 45%, #ff4050 45% 55%, #0000 55%); opacity: .55; }
+.vc-cat-beam.vc-cat-fire { background: linear-gradient(#ff203000, #ff2030 25%, #ffd0d0 42% 58%, #ff2030 75%, #ff203000); opacity: .9; }
+.vc-cat-beam.vc-cat-fade { opacity: 0; transition: opacity .3s; }
 .vc-cat-laser { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: #ff2020; box-shadow: 0 0 3px 1px #ff5050, 0 0 12px 5px #ff000080; }
 .vc-cat .vc-cat-pile { left: 1px; top: 18px; }
 #vc-cats > canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
@@ -499,6 +517,8 @@ class Cat {
     private caught?: () => void; // what happens after the chase
     animal = "cat";
     private person = false;
+    dodging = false;             // the laser game: goes wherever its owner's mouse is, fast
+    scorched = 0;                // got hit, until then
     size = 1;                    // from a shrink or growth ray...
     private sizeTo = 1;
     private sizeUntil = 0;       // ...until then
@@ -670,7 +690,7 @@ class Cat {
         if (++this.doingFrame > (this.doing === "sleeping" ? 193 : 10)) { this.doing = null; this.doingFrame = 0; }
     }
 
-    get busy() { return this.asleep || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
+    get busy() { return this.asleep || this.dodging || !!this.emoting || !!this.scene || this.route.length > 0 || this.held > 0 || !!this.prey || this.waiting > 0; }
     /** what there is to steal */
     get hatNow() { return this.robbed ? undefined : this.hat; }
     get snackCount() { return this.snacks; }
@@ -755,6 +775,8 @@ class Cat {
         }
         this.el.style.zIndex = p.cloud ? "1" : "";
     }
+
+    calm() { this.sooty(false); }
 
     private sooty(on: boolean) {
         if (on === this.soot) return;
@@ -935,6 +957,15 @@ class Cat {
             this.doingFrame++;
             return;
         }
+        if (this.dodging) {
+            if (this.emoting || this.scene || this.route.length) this.reset();
+            if (this.out) { this.out = 0; this.dropKeyboard(); }
+            this.doing = null;
+            const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
+            this.sooty(Date.now() < this.scorched && this.frames % 4 < 3);
+            if (far > 8) this.run(dx, dy, far, Math.min(far, 34)); else this.sprite(Date.now() < this.scorched ? "tired" : "alert", 0);
+            return;
+        }
         if (this.held > 0) {
             this.held--;
             this.doing = null;
@@ -1084,6 +1115,9 @@ export class Cats {
     onCaught?: (thief: string) => void;   // you caught whoever has your hat
     private laser?: { owner: Cat; steps: number; el: HTMLDivElement; };
     private later: (() => void)[] = [];
+    private shows: { show: Show; cats: [Cat, Cat]; x: number; y: number; there: boolean; i: number; over: number; }[] = [];   // games
+    private dodge?: { show: Show; cats: Cat[]; i: number; next: number; n: number; beams: { el: HTMLDivElement; x: number; y: number; angle: number; warn: number; i: number; }[]; luck: () => number; };
+    private hidden = false;
     myId = "";         // your real ID, so everyone gets the same winner
     touching = true;   // do something when two of them touch
     private rub = { id: "", far: 0, at: 0, x: 0, y: 0 };
@@ -1116,7 +1150,125 @@ export class Cats {
         this.beds = [];
         this.robberies.clear();
         this.later = [];
+        this.shows = [];
+        this.dodge = undefined;
         this.laser = undefined;
+    }
+
+    /** they keep going, you just don't see them */
+    hide(on: boolean) {
+        this.hidden = on;
+        if (this.root) this.root.style.display = on ? "none" : "";
+    }
+
+    /** two of them act out a game, for as long as it lasts. `show` changes while they do */
+    showGame(show: Show) {
+        if (show.kind === "d") return this.startDodging(show);
+        const a = this.cats.get(show.a), b = this.cats.get(show.b);
+        if (!a || !b) return;
+        this.parties = this.parties.filter(p => !p.cats.includes(a) && !p.cats.includes(b));
+        for (const c of [a, b]) { c.reset(); c.since = Date.now(); }
+        const x = Math.min(Math.max(80, (a.x + b.x) / 2), wide() - 80), y = Math.min(Math.max(50, (a.y + b.y) / 2), high() - 40);
+        const game = { show, cats: [a, b] as [Cat, Cat], x, y, there: false, i: 0, over: 0 }, side = a.x <= b.x ? -1 : 1;
+        a.runTo(x + side * 42, y, 60); b.runTo(x - side * 42, y, 60);
+        this.shows.push(game);
+        if (show.kind !== "t") return;
+        const off = { x: -200, y: 0 }, gone = () => !this.shows.includes(game), puddle = mud();
+        this.play(puddle, () => gone() ? undefined : game.there ? { x, y: y + 12 } : off);
+        this.root?.prepend(puddle);
+        this.play(rope(), () => gone() || game.over > 4 ? undefined : !game.there ? off : { x: x - side * show.shift * 30 + (game.i % 4 < 2 ? 0 : 1), y: y + 2 });
+    }
+
+    private startDodging(show: Show) {
+        if (this.dodge) this.stopDodging();
+        const cats = [show.a, show.b].map(id => this.cats.get(id)).filter((c): c is Cat => !!c);
+        if (!cats.length) return;
+        this.parties = this.parties.filter(p => !p.cats.some(c => cats.includes(c)));
+        for (const c of cats) { c.reset(); c.dodging = true; }
+        let h = [...`${show.seed}${show.seed === "solo00" ? Math.random() : ""}`].reduce((x, c) => Math.imul(x ^ c.charCodeAt(0), 0x01000193), 7);
+        const luck = () => { h = Math.imul(h ^ h >>> 15, 0x85ebca6b) + 0x9e3779b9 | 0; return ((h ^ h >>> 13) >>> 0) / 2 ** 32; };
+        this.dodge = { show, cats, i: 0, next: 20, n: 0, beams: [], luck };
+    }
+
+    private stopDodging() {
+        const { dodge } = this;
+        if (!dodge) return;
+        this.dodge = undefined;
+        dodge.beams.forEach(b => b.el.remove());
+        for (const c of dodge.cats) { c.dodging = false; c.scorched = 0; c.reset(); c.calm(); }
+        const { show } = dodge;
+        if (show.winner) for (const id of [show.a, show.b]) this.cats.get(id)?.emote(id === show.winner ? "jump" : "cry");
+    }
+
+    private dodgeLasers() {
+        const { dodge: d } = this;
+        if (!d) return;
+        const { show } = d, me = this.cats.get("me");
+        d.cats = d.cats.filter(c => c.el.isConnected);
+        if (show.over || show.closed || !d.cats.length) return this.stopDodging();
+        d.i++;
+        for (const c of d.cats) c.since = Date.now();
+        for (const id of [show.a, show.b]) if (show.out[id]) {
+            const c = this.cats.get(id);
+            if (c?.dodging) { c.dodging = false; c.calm(); c.emote("cry"); }
+        }
+        if (d.i >= d.next) {
+            // faster and more of them over time. The first one goes for an animal, the others go anywhere
+            const hard = Math.min(1, d.n++ / 45), many = 1 + Math.floor(hard * 3 + d.luck() * 1.3);
+            d.next = d.i + Math.round(17 - 9 * hard);
+            const prey = me?.dodging ? me : d.cats.find(c => c.dodging);
+            for (let n = 0; n < many; n++) {
+                const aimed = n === 0 && prey, el = document.createElement("div"), turn = d.luck(), angle = turn < .35 ? 0 : turn < .7 ? 90 : d.luck() * 180;
+                el.className = "vc-cat-beam";
+                const x = aimed ? prey.x : d.luck() * wide(), y = aimed ? prey.y : d.luck() * high();
+                el.style.width = `${(wide() + high()) * 2}px`;
+                el.style.transform = `translate(${x - wide() - high()}px, ${y - 11}px) rotate(${angle}deg)`;
+                this.root?.append(el);
+                d.beams.push({ el, x, y, angle: angle * Math.PI / 180, warn: Math.round(11 - 4 * hard), i: 0 });
+            }
+        }
+        d.beams = d.beams.filter(b => {
+            b.i++;
+            if (b.i === b.warn) b.el.classList.add("vc-cat-fire");
+            if (b.i >= b.warn && b.i < b.warn + 3) for (const c of d.cats) {
+                const far = Math.abs((c.x - b.x) * Math.sin(b.angle) - (c.y - b.y) * Math.cos(b.angle));
+                // only your own screen decides if you got hit
+                if (c.dodging && far < 11 + 9 * c.size && Date.now() >= c.scorched && (c !== me || show.hit?.())) c.scorched = Date.now() + 1500;
+            }
+            if (b.i === b.warn + 3) b.el.classList.add("vc-cat-fade");
+            if (b.i < b.warn + 6) return true;
+            b.el.remove();
+            return false;
+        });
+    }
+
+    private actGames() {
+        this.shows = this.shows.filter(g => {
+            const { show, cats, x, y } = g;
+            if (show.over) g.over++;
+            const gone = show.closed || g.over > 45 || cats.some(c => !c.el.isConnected || c.asleep) || ![...this.cats.values()].includes(cats[0]) || ![...this.cats.values()].includes(cats[1]);
+            if (gone) { for (const c of cats) if (c.playing) c.reset(); return false; }
+            if (!g.there) { if (cats.some(c => c.running)) return true; g.there = true; }
+            g.i++;
+            const left = cats[0].x <= cats[1].x ? 0 : 1;
+            cats.forEach((c, n) => {
+                c.since = Date.now();
+                if (c.playing || c.busy) return;   // (being petted: back to it after that)
+                const side = n === left ? -1 : 1, me = n ? show.b : show.a;
+                c.act(x, y, i => {
+                    if (show.over) {
+                        if (!show.winner) return { sprite: ["idle", 0], x: side * 42, icon: "confused" };
+                        if (show.winner === me) return { sprite: ["alert", 0], x: side * 42, hop: bounce(i, 12), icon: "sparkle" };
+                        // the loser lands in the mud
+                        return { sprite: ["tired", 0], x: show.kind === "t" ? side * Math.max(0, 14 - g.over * 3) : side * 42, y: show.kind === "t" ? 3 : 0, icon: "cry", soot: show.kind === "t" };
+                    }
+                    if (show.kind === "t") return { sprite: [side < 0 ? "scratchWallE" : "scratchWallW", i >> 2], x: side * 42 + (left ? -1 : 1) * show.shift * 30 + (i % 4 < 2 ? side : 0), y: i % 3 ? 0 : 1 };
+                    const t = show.throws?.[n];
+                    return t ? { sprite: ["alert", 0], x: side * 24, icon: ({ r: "rock", p: "paper", s: "scissors" } as const)[t] } : { sprite: ["idle", 0], x: side * 24, hop: bounce(i, 5, 8) };
+                });
+            });
+            return true;
+        });
     }
 
     /** how big everything is on this screen, 1 = normal */
@@ -1368,6 +1520,48 @@ export class Cats {
         for (let n = 0; n < 5; n++) this.play(drop(), i => i >= 66 + n * 3 || !here() ? undefined : i < 61 + n * 3 ? off : { x: x + side * (19 + (i - 61 - n * 3) * 2), y: y + (i - 61 - n * 3) * 3 });
     }
 
+    /** a cloud comes by and it rains, until `stop`. shelter: where drops hit an umbrella */
+    private rain(x: number, y: number, width: number, start: number, stop: number, shelter: (i: number) => { top: number; half: number; } | undefined, here: () => boolean) {
+        const top = y - 58, off = { x: -300, y: 0 }, from = x < wide() / 2 ? -1 : 1, gone = stop + 28;
+        const sky = (i: number) => ({ x: x + (i < start ? from * (start - i) * 9 : i > stop + 8 ? -from * (i - stop - 8) * 8 : 0), y: top + Math.round(Math.sin(i / 6) * 2) });
+        const falls = (n: number) => {
+            const dx = (n * 37 % 101 / 100 - .5) * (width - 12), phase = n * 53 % 97;
+            return (i: number) => {
+                const t = (i + phase) % 8, began = i - t;
+                if (began < start || i >= stop + 4 || began >= stop) return;
+                const roof = shelter(i), dry = roof && Math.abs(dx) < roof.half - 1;
+                const ground = dry ? roof.top + 13 - 13 * Math.sqrt(1 - (dx / roof.half) ** 2) : y + 12 + n % 3 * 2, at = top + 12 + t * 11;
+                return { x: x + dx, y: Math.min(at, ground), hit: at >= ground, late: at >= ground + 11 };
+            };
+        };
+        for (let n = 0; n < Math.round(width / 2.4); n++) {
+            const fall = falls(n);
+            this.play(raindrop(), i => { if (i >= gone || !here()) return; const d = fall(i); return !d || d.hit ? off : d; });
+            this.play(splash(), i => { if (i >= gone || !here()) return; const d = fall(i); return !d || !d.hit || d.late ? off : d; });
+        }
+        this.play(rainCloud(width, false), i => i >= gone || !here() ? undefined : i < stop + 4 ? sky(i) : off);
+        this.play(rainCloud(width, true), i => i >= gone || !here() ? undefined : i < stop + 4 ? off : sky(i));
+    }
+
+    /** its very own rain cloud */
+    private grumpyCloud(cat: Cat) {
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        const x = Math.min(Math.max(40, cat.x), wide() - 40), y = Math.min(Math.max(90, cat.y), high() - 30);
+        cat.act(x, y, i => {
+            if (i < 14) return { sprite: ["idle", 0], x: 0, icon: i > 8 ? "confused" : undefined };
+            if (i < 20) return { sprite: ["alert", 0], x: 0, icon: "shock" };
+            if (i < 60) return { sprite: i % 20 < 15 ? ["tired", 0] : ["idle", 0], x: i % 2, icon: "cry" };
+            if (i < 82) return { sprite: ["alert", 0], x: 0, hop: bounce(i, 22, 11), icon: "angry" };   // shoo!
+            if (i < 96) return { sprite: [AROUND[i % 8], i], x: i % 2 * 4 - 2 };                         // shakes itself dry
+            return i >= 116 ? undefined : { sprite: ["tired", 0], x: 0, hop: bounce(i, 4), icon: "sparkle" };
+        });
+        this.rain(x, y, 46, 12, 80, () => undefined, () => cat.playing && cat.el.isConnected);
+        for (let n = 0; n < 8; n++) this.play(raindrop(), i => {
+            const t = i - 83 - n;
+            return t >= 6 || !cat.playing || !cat.el.isConnected ? undefined : t < 0 ? { x: -80, y: 0 } : { x: x + (n % 2 ? 1 : -1) * (10 + t * 5), y: y - 4 - Math.sin(t / 5 * Math.PI) * 9 + t, turn: n % 2 ? 60 : -60 };
+        });
+    }
+
     /** a shrink or growth ray, at friends or at itself */
     shootRay(id: string, at: string[], grow: boolean) {
         const cat = this.cats.get(id), hit = [...new Set(at)].map(x => this.cats.get(x)).filter((c): c is Cat => !!c && c !== cat);
@@ -1551,6 +1745,7 @@ export class Cats {
         this.mouse = { x: Math.min(1, Math.max(0, mx / wide())), y: Math.min(1, Math.max(0, my / high())) };
         const mine = this.cats.get("me");
         if (mine) { mine.tx = mx; mine.ty = my; mine.since = Date.now(); if (this.laser?.owner === mine) this.laser.el.style.transform = `translate(${mx}px, ${my}px)`; }
+        if (this.hidden || mine?.dodging) return;
         this.petting(mx, my);
         this.spinning(e.clientX, e.clientY);
     };
@@ -1622,6 +1817,7 @@ export class Cats {
         first.since = Date.now();
         const ids = [id, ...new Set(friends)].filter((x, i) => (i === 0 || x !== id) && this.cats.has(x) && !this.cats.get(x)!.asleep).slice(0, name in EMOTES || ANY_NUMBER.includes(name) ? 8 : name === "pyramid" ? 3 : 2);
         const all = ids.map(x => this.cats.get(x)!);
+        if (all.length < 2 && name === "rain") return this.grumpyCloud(first);
         if (all.length < 2) return first.emote(name in ALONE ? ALONE[name as DuoName] : name as EmoteName);
 
         if (name === "pyramid" && all.length < 3) name = "jump";   // not enough for that here
@@ -1636,7 +1832,7 @@ export class Cats {
         all.sort((a, b) => a.x - b.x);
         const order = ids.map(x => this.cats.get(x)!);
         if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
-        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : 0, roomY = name === "conga" ? 85 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
+        const roomX = name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : name === "rain" ? 14 * all.length + 80 : 0, roomY = name === "conga" ? 85 : name === "rain" ? 90 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
         const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), wide()), y = Math.max(Math.min(tall, high() - 30), middle(all.map(c => c.y), roomY, high()));
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
@@ -1660,6 +1856,23 @@ export class Cats {
                     const long = 130;
                     this.play(beam(long), i => i >= 64 || !first.playing ? undefined : i < 46 ? off : { x: fx + way * (28 + long / 2), y: y - 2 + (i % 2) });
                     this.play(orb(13), i => i >= 64 || !first.playing ? undefined : i < 46 ? off : { x: fx + way * 30, y: y - 2 });
+                }
+                if (name === "rain") {
+                    const n = order.length, w = 20 * n + 26, side = spots.find(s => s.c === first)!, place = spots.indexOf(side) - (n - 1) / 2;
+                    const here = () => order.every(c => c.playing && c.el.isConnected), off = { x: -300, y: 0 };
+                    this.rain(x, y, w + 14, 12, 118, i => i < 48 ? undefined : { top: y - 32, half: w / 2 }, here);
+                    const stick = umbrella(w, place * 19 + (place < 0 ? 9 : -9));
+                    // carried over, then held above everyone, then it's thrown away
+                    this.play(stick, i => i >= 134 || !here() ? undefined : i < 34 ? off
+                        : i < 52 ? { x: first.x + (x - (x + place * 19)) * Math.max(0, (i - 38) / 14), y: first.y - 12 - (i < 38 ? (38 - i) * -2 : 0) }
+                        : i < 122 ? { x, y: y - 12 + (i % 10 < 5 ? 0 : 1) } : { x: x + dir * (i - 122) * 14, y: y - 12 - (i - 122) * 9, turn: dir * (i - 122) * 24 });
+                    const arch = rainbow();
+                    this.play(arch, i => {
+                        if (i >= 160 || !here()) return;
+                        arch.style.opacity = `${Math.min(.9, Math.max(0, (i - 120) / 10), (160 - i) / 8)}`;
+                        return i < 120 ? off : { x, y: y - 30 };
+                    });
+                    if (order.length > 1) this.root?.prepend(arch);   // behind them
                 }
                 if (name === "flower") {
                     const gets = order[1];
@@ -1702,6 +1915,8 @@ export class Cats {
         this.bedtime();
         this.shine();
         this.police();
+        this.actGames();
+        this.dodgeLasers();
         for (const cat of this.cats.values()) { cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
         this.moveToys();

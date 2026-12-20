@@ -32,6 +32,7 @@ import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, KINDS, lookOf, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
+import { GAMES, Games } from "./games";
 import { HAT_OPTIONS } from "./things";
 
 type SentEmote = import("./native").SentEmote;
@@ -50,6 +51,8 @@ function readEmote(text: string) {
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
 const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow"].includes(name!);
+// "!hide", "!hide 30s", "!hide 5m", "!hide off"
+const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
 // what you write -> what your animal does
 const FEELINGS: [RegExp, EmoteName][] = [
     [/😂|🤣|😭|\b(?:lol+|lmf?ao+|rofl|(?:ha){2,}h?)\b/i, "laugh"],
@@ -133,6 +136,17 @@ const settings = definePluginSettings({
         options: [["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"], ["top-right", "Top right"], ["top-left", "Top left"], ["", "No bed"]].map(([value, label], i) => ({ value, label, default: i === 0 })),
         onChange: (corner: string) => cats?.setBed(corner),
     },
+    games: {
+        type: OptionType.SELECT,
+        description: "Games (!emote tug, rps or dodge @friend). When friends play with each other:",
+        options: [
+            { label: "Ask me if I want to watch", value: "ask", default: true },
+            { label: "Always show it", value: "watch" },
+            { label: "Never show it, I only want to play myself", value: "mine" },
+            { label: "No games at all, also say no when someone asks me", value: "off" },
+        ],
+    },
+    dodgeBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your longest time in the laser game
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -188,6 +202,9 @@ let saidClaimed = false;
 let quiet = false;         // the server can pass emotes on, so !emote doesn't have to be a message
 const deaf = new Set<string>();     // friends who are here, but can't receive hidden emotes yet (older version)
 const toldAbout = new Set<string>();
+let gaming: SentEmote[] = [];    // the same for games, these go first
+let games: Games | undefined;
+let hideTimer: number | undefined;
 let emoting: SentEmote[] = [];   // yours, one per update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
@@ -213,6 +230,7 @@ function showVoices() {
 function perform(whose: string, name: string | undefined, friends: string[], seed: string) {
     if (name === "throw") cats?.throwToy(whose, seed);
     else if (name === "laser") cats?.startLaser(whose);
+    else if (name === "game") { if (whose !== "me") games?.receive(whose, friends, seed); }
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
@@ -229,6 +247,14 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (isEmote(name) || isDuo(name)) cats?.emote(whose, name, friends, seed);
 }
 
+/** hides everything on your screen for this many ms. 0 = show it again */
+function hide(ms: number) {
+    clearTimeout(hideTimer);
+    cats?.hide(ms > 0);
+    games?.hide(ms > 0);
+    if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
+}
+
 const newSeed = () => Math.random().toString(36).slice(2, 12) || "0";
 
 async function leave() {
@@ -237,6 +263,8 @@ async function leave() {
     const userId = AuthenticationStore.getId();
     if (userId && myToken()) await Native.sync(settings.store.serverUrl, { userId, token: myToken(), x: 0, y: 0, coat: "white", leave: true }).catch(() => { });
 }
+
+const again = (e: SentEmote) => { (e.name === "game" ? gaming : emoting).unshift(e); };
 
 async function update(current: number) {
     const { multiplayer, serverUrl, names } = settings.store;
@@ -247,7 +275,7 @@ async function update(current: number) {
         leave();
         return;   // refresh() starts it again
     }
-    let wait = ALONE;
+    let wait = ALONE, emote: SentEmote | undefined;
     try {
         const { x, y } = cats.mouse;
         const withRooms = sendRooms;
@@ -256,13 +284,13 @@ async function update(current: number) {
         if (current !== run) return;
         const pets = [...petted].slice(0, 10);
         petted.clear();
-        const emote = emoting.shift();
+        emote = gaming.shift() ?? emoting.shift();
         const res = await Native.sync(serverUrl, { userId, token: myToken() || undefined, x, y, coat, rooms, pets, emote });
         if (res.token) saveToken(res.token);
         if (current !== run || !cats) return;
         if (res.status === 200) {
             sent = true;
-            if (res.needRooms) { sendRooms = true; if (emote) emoting.unshift(emote); wait = 200; }
+            if (res.needRooms) { sendRooms = true; if (emote) again(emote); wait = 200; }
             else {
                 const here = res.cats.filter(c => isPal(c.id));
                 cats.setFriends(here.map(c => ({ ...c, name: names ? nameOf(c.id) : "" })));
@@ -277,7 +305,7 @@ async function update(current: number) {
             }
         } else {
             if (withRooms) sendRooms = true;
-            if (res.status === 429 && emote) emoting.unshift(emote);
+            if (res.status === 429 && emote) again(emote);
             if (res.status === 403) {
                 wait = 60_000;
                 cats.setFriends([]);
@@ -291,6 +319,7 @@ async function update(current: number) {
     } catch (e) {
         // server down or no internet: only your own cat for now
         if (current !== run) return;
+        if (emote?.name === "game") again(emote);
         sendRooms = true;
         quiet = false;
         cats?.setFriends([]);
@@ -344,6 +373,16 @@ export default definePlugin({
         cats.start();
         cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
+        games = new Games({
+            send(to, seed, instead) {
+                if (instead) gaming = gaming.filter(e => !e.seed.startsWith(instead));
+                gaming.push({ name: "game", with: to.slice(0, 8), seed });
+            },
+            name: id => nameOf(id === "me" ? AuthenticationStore.getId() : id) || "Someone",
+            mode: () => settings.store.games,
+            show: show => cats?.showGame(show),
+            best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
+        });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
         };
@@ -370,7 +409,10 @@ export default definePlugin({
         window.removeEventListener("focus", wakeUp);
         window.removeEventListener("blur", wakeUp);
         petted.clear();
-        emoting = [];
+        clearTimeout(hideTimer);
+        games?.stop();
+        games = undefined;
+        emoting = gaming = [];
         quiet = false;
         leave();
         cats?.stop();
@@ -378,25 +420,48 @@ export default definePlugin({
     },
 
     onBeforeMessageSend(channelId: string, msg: { content: string; }) {
+        const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
+        const away = msg.content.match(HIDE);
+        if (away) {
+            if (away[3]) { hide(0); return say("They're back!"); }
+            const unit = (away[2] ?? "m").toLowerCase() as "s" | "m" | "h", n = Math.max(1, +(away[1] ?? 1));
+            const ms = Math.min(n * { s: 1000, m: 60_000, h: 3_600_000 }[unit], 86_400_000);
+            hide(ms);
+            const left = ms === 86_400_000 ? "24 hours" : `${n} ${{ s: "second", m: "minute", h: "hour" }[unit]}${n === 1 ? "" : "s"}`;
+            return say(`All animals are hidden for ${left}, only on your screen. \`!hide off\` brings them back sooner.`);
+        }
         const m = readEmote(msg.content);
         if (!m) return;
-        const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
         const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
         const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
-        if (!isEmote(m.name) && !isDuo(m.name) && !isPlay(m.name))
+        if (!isEmote(m.name) && !isDuo(m.name) && !isPlay(m.name) && !(m.name && Object.hasOwn(GAMES, m.name)))
             return say([
                 m.name ? `There's no \`${m.name}\`. Here's everything:` : "**Everything your animal can do**",
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
-                `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e)))}`,
+                `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && !Object.hasOwn(GAMES, e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
-                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds)",
-                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts.",
+                "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
+                "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
+                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute.",
             ].join("\n"));
+        if (m.name && Object.hasOwn(GAMES, m.name)) {
+            if (games?.busy) return say("Finish the other game first!");
+            if (m.name === "dodge" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nothing to dodge with.");
+            if (m.name === "dodge" && !friends.length) { hide(0); games?.solo(); return { cancel: true }; }
+            if (!friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
+            if (settings.store.multiplayer === "off") return say("Games need multiplayer, and you turned that off in the settings.");
+            const here = friends.filter(id => cats?.has(id));
+            if (!here.length) return say("Their animal isn't on your screen right now, so they can't play.");
+            if (!quiet || here.every(id => deaf.has(id))) return say("They can't play yet: they need to update the plugins and fully restart Discord.");
+            hide(0);
+            games?.ask(GAMES[m.name], here.slice(0, 8));
+            return { cancel: true };
+        }
         if (isDuo(m.name) && TRIOS.includes(m.name)) {
             if (friends.length < 2) return say(`That one needs two friends: \`!emote ${m.name} @friend @friend\``);
             if (friends.filter(id => cats?.has(id)).length < 2) return say("Both of their animals need to be on your screen for that one.");
         }
-        if (isDuo(m.name) && !friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
+        if (isDuo(m.name) && !friends.length && m.name !== "rain") return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
         if (m.name === "steal") {
             if (!friends.length) return say("From who? Like this: `!emote steal @friend`");

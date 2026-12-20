@@ -1,0 +1,450 @@
+/*
+ * Games you really play: tug of war, rock paper scissors and dodging lasers. The little windows with buttons, and who's winning.
+ * Like cats.ts: no Discord or Vencord code in here. The animals act it out (Cats.showGame).
+ *
+ * Messages go through the server like emotes: a game's code (6 letters) and then what happened.
+ *   a<kind> asks, y = yes, n = no, s<kind> = it starts (with whoever said yes first), q = left
+ *   c<n> = pulled n times so far (or dodged for n tenths of a second), f<n> = and that was all. p<round><r|p|s> = picked that
+ * Everyone who can see both players' animals gets them too, and can choose to watch.
+ */
+
+export type Kind = "t" | "r" | "d";
+type Throw = "r" | "p" | "s";
+/** what the animals act out */
+export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; }
+interface Options {
+    send(to: string[], seed: string, instead?: string): void;   // instead: drop unsent ones that start with this
+    name(id: string): string;
+    mode(): string;              // "ask", "watch", "mine" (don't show other people's games) or "off"
+    show(show: Show): void;
+    best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
+}
+interface Game extends Show {
+    id: string; mine: boolean; watching: boolean;
+    pulls: Record<string, number>; done: Record<string, boolean>;
+    picks: Record<string, Record<number, Throw>>; round: number; score: Record<string, number>;
+    text?: string; card?: Card; timers: Set<number>; draw?: () => void;
+}
+
+export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d" };
+const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers" };
+const HANDS: Record<Throw, string> = { r: "✊", p: "✋", s: "✌️" };
+const BEATS: Record<Throw, Throw> = { r: "s", p: "r", s: "p" };
+const PULL_TIME = 8000, ANSWER_TIME = 30_000, PICK_TIME = 15_000, SHOW_TIME = 2200, TO_WIN = 2, LIVES = 3, LONGEST = 180;
+const seconds = (tenths: number) => `${(tenths / 10).toFixed(1)} s`;
+
+const CSS = `
+#vc-cat-games { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 9999; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
+.vc-cat-card { pointer-events: auto; min-width: 250px; max-width: 340px; padding: 12px 14px; border-radius: 12px; background: #1e1f24f2; color: #f2f3f5; border: 2px solid #000; box-shadow: 0 6px 20px #0008; font: 500 14px/1.35 var(--font-primary, sans-serif); text-align: center; animation: vc-cat-card .2s ease-out; }
+@keyframes vc-cat-card { from { transform: translateY(14px); opacity: 0; } }
+.vc-cat-card b { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.vc-cat-card p { margin: 4px 0 0; min-height: 19px; overflow-wrap: anywhere; }
+.vc-cat-buttons { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.vc-cat-card button { padding: 7px 14px; border: 2px solid #000; border-radius: 8px; background: #4a4d57; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.vc-cat-card button:hover { filter: brightness(1.15); }
+.vc-cat-card button:active { transform: translateY(2px); }
+.vc-cat-card button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.vc-cat-card button:disabled { opacity: .4; cursor: default; }
+.vc-cat-card button.vc-cat-yes { background: #d6487e; }
+.vc-cat-card button.vc-cat-pull { width: 100%; padding: 16px; font-size: 20px; }
+.vc-cat-card button.vc-cat-hand { font-size: 28px; padding: 6px 14px; }
+.vc-cat-card button.vc-cat-picked { background: #d6487e; opacity: 1; }
+.vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
+.vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
+`;
+
+class Card {
+    readonly el = document.createElement("div");
+    readonly text = document.createElement("p");
+    private title = document.createElement("b");
+    private row = document.createElement("div");
+    extra?: HTMLElement;
+
+    constructor(root: HTMLElement, title: string, text = "") {
+        this.el.className = "vc-cat-card";
+        this.row.className = "vc-cat-buttons";
+        this.title.textContent = title;
+        this.text.textContent = text;
+        this.el.append(this.title, this.text, this.row);
+        // typing on a button isn't for the chat, and holding Enter isn't mashing
+        this.el.addEventListener("keydown", e => { if (e.repeat) e.preventDefault(); e.stopPropagation(); });
+        root.append(this.el);
+    }
+    head(text: string) { this.title.textContent = text; }
+    say(text: string) { this.text.textContent = text; }
+    buttons(...list: [label: string, style: string, click: () => void, hint?: string][]) {
+        this.row.replaceChildren(...list.map(([label, style, click, hint]) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = label;
+            b.className = style;
+            if (hint) b.title = hint;
+            b.addEventListener("click", click);
+            return b;
+        }));
+        return [...this.row.children] as HTMLButtonElement[];
+    }
+    rope() {
+        const bar = document.createElement("div"), mark = document.createElement("i");
+        bar.className = "vc-cat-rope";
+        bar.append(mark);
+        this.text.after(bar);
+        this.extra = bar;
+        return mark;
+    }
+    close() { this.el.remove(); }
+}
+
+export class Games {
+    private root = document.createElement("div");
+    private style = document.createElement("style");
+    private games = new Map<string, Game>();
+    private asked?: { id: string; kind: Kind; friends: Set<string>; card: Card; timer: number; };   // you asked them
+    private invite?: { id: string; kind: Kind; from: string; card: Card; timer: number; yes: boolean; };   // they asked you
+    private hidden = false;
+
+    constructor(private o: Options) {
+        this.style.textContent = CSS;
+        this.root.id = "vc-cat-games";
+        document.head.append(this.style);
+        document.body.append(this.root);
+    }
+
+    stop() {
+        this.quitMine();
+        this.cancelAsk();
+        if (this.invite) this.answer(false);
+        for (const g of this.games.values()) this.end(g);
+        this.root.remove();
+        this.style.remove();
+    }
+
+    get busy() { return !!this.asked || !!this.invite?.yes || [...this.games.values()].some(g => g.mine && !g.over); }
+
+    /** !hide: no windows at all */
+    hide(on: boolean) {
+        this.hidden = on;
+        if (!on) return;
+        this.quitMine();
+        this.cancelAsk();
+        if (this.invite) this.answer(false);
+        for (const g of this.games.values()) this.end(g);
+    }
+
+    private quitMine() { for (const g of this.games.values()) if (g.mine && g.b && !g.over) this.o.send([g.a === "me" ? g.b : g.a], `${g.id}q`); }
+    private cancelAsk() {
+        if (!this.asked) return;
+        this.o.send([...this.asked.friends].slice(0, 8), `${this.asked.id}q`);
+        this.closeAsk();
+    }
+
+    private note(title: string, text = "") {
+        if (this.hidden) return;
+        const card = new Card(this.root, title, text);
+        setTimeout(() => card.close(), 5000);
+    }
+
+    // ---------- asking ----------
+    ask(kind: Kind, friends: string[]) {
+        const id = Array.from({ length: 6 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
+        const names = friends.map(this.o.name).join(", ");
+        const card = new Card(this.root, `Asking ${names} to play ${TITLES[kind]}...`, friends.length > 1 ? "Whoever says yes first plays" : "");
+        const timer = window.setTimeout(() => {
+            this.cancelAsk();
+            this.note(`${names} didn't answer`, "If they never saw it, they may need to update the plugins");
+        }, ANSWER_TIME + 4000);
+        card.buttons(["Never mind", "", () => this.cancelAsk()]);
+        this.asked = { id, kind, friends: new Set(friends), card, timer };
+        this.o.send(friends, `${id}a${kind}`);
+    }
+    /** dodging lasers alone */
+    solo() { this.begin("solo00", "d", "me", ""); }
+
+    private closeAsk() {
+        if (!this.asked) return;
+        clearTimeout(this.asked.timer);
+        this.asked.card.close();
+        this.asked = undefined;
+    }
+
+    private invited(from: string, id: string, kind: Kind) {
+        const both = this.asked;
+        if (both?.kind === kind && both.friends.has(from)) {
+            // you asked each other at the same time: that's a yes. The one with the first code counts
+            if (both.id < id) return;
+            this.closeAsk();
+            this.invite = { id, kind, from, card: new Card(this.root, `${TITLES[kind]} vs ${this.o.name(from)}`), yes: false, timer: 0 };
+            return this.answer(true);
+        }
+        if (this.hidden || this.o.mode() === "off" || this.busy) return this.o.send([from], `${id}n`);
+        if (this.invite) this.answer(false);
+        const card = new Card(this.root, `${this.o.name(from)} wants to play ${TITLES[kind]}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!" }[kind]);
+        card.buttons(["Yes!", "vc-cat-yes", () => this.answer(true)], ["No", "", () => this.answer(false)]);
+        this.invite = { id, kind, from, card, yes: false, timer: window.setTimeout(() => this.answer(false), ANSWER_TIME) };
+    }
+    private answer(yes: boolean) {
+        const i = this.invite;
+        if (!i) return;
+        clearTimeout(i.timer);
+        this.o.send([i.from], `${i.id}${yes ? "y" : "n"}`);
+        if (!yes) return this.closeInvite();
+        i.yes = true;
+        i.card.say("Starting...");
+        i.card.buttons();
+        i.timer = window.setTimeout(() => { this.closeInvite(); this.note(`${this.o.name(i.from)} isn't there anymore`); }, 10_000);
+    }
+    private closeInvite() {
+        if (!this.invite) return;
+        clearTimeout(this.invite.timer);
+        this.invite.card.close();
+        this.invite = undefined;
+    }
+
+    // ---------- messages ----------
+    /** from a friend. `to`: who it's for, "me" for yourself */
+    receive(from: string, to: string[], seed: string) {
+        const m = seed.match(/^([0-9a-z]{6})([ayncfspq])([0-9a-z]*)$/);
+        if (!m || from === "me") return;
+        const [, id, what, rest] = m, forMe = to.includes("me"), kind = rest as Kind, g = this.games.get(id);
+        if (what === "a") { if (forMe && TITLES[kind]) this.invited(from, id, kind); return; }
+        if (what === "y") {
+            const a = this.asked;
+            if (!forMe || a?.id !== id || !a.friends.has(from)) return;
+            this.closeAsk();
+            this.o.send([from], `${id}s${a.kind}`);
+            return this.begin(id, a.kind, "me", from);
+        }
+        if (what === "n") {
+            const a = this.asked;
+            if (!forMe || a?.id !== id || !a.friends.delete(from) || a.friends.size) return;
+            this.closeAsk();
+            return this.note(`${this.o.name(from)} can't play right now`);
+        }
+        if (what === "s") {
+            if (g || !to[0] || !TITLES[kind]) { if (this.invite?.id === id && !forMe) this.closeInvite(); return; }
+            const wanted = this.invite?.id === id && this.invite.from === from && this.invite.yes;
+            if (this.invite?.id === id) this.closeInvite();   // (someone else was faster, if it isn't for you)
+            if (forMe && !wanted) return this.o.send([from], `${id}q`);
+            return this.begin(id, kind, from, to[0]);
+        }
+        if (what === "q" && this.invite?.id === id && this.invite.from === from) return this.closeInvite();
+        if (!g || g.over || (from !== g.a && from !== g.b)) return;
+        if (what === "q") return this.finish(g, undefined, `${this.o.name(from)} left`);
+        if (what === "p") {
+            const pick = rest.match(/^(\d{1,2})([rps])$/);
+            if (pick && g.kind === "r") { g.picks[from][+pick[1]] ??= pick[2] as Throw; this.reveal(g); }
+            return;
+        }
+        const n = parseInt(rest, 10);
+        if (g.kind === "r" || !(n >= 0 && n < 10_000)) return;
+        g.pulls[from] = Math.max(g.pulls[from], n);
+        if (what === "f") g.done[from] = g.out[from] = true;
+        this.pulled(g);
+    }
+
+    // ---------- playing ----------
+    private begin(id: string, kind: Kind, a: string, b: string) {
+        const mine = a === "me" || b === "me", mode = this.o.mode();
+        if (!mine && (this.hidden || mode === "mine" || mode === "off")) return;
+        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, timers: new Set() };
+        this.games.set(id, g);
+        this.later(g, 240_000, () => this.end(g));   // whatever happens
+        if (mine) return this.start(g);
+        if (mode === "watch") return this.watch(g);
+        g.card = new Card(this.root, `${this.o.name(a)} and ${this.o.name(b)} are playing ${TITLES[kind]}`, "Want to see it?");
+        g.card.buttons(["Watch", "vc-cat-yes", () => this.watch(g)], ["No thanks", "", () => this.end(g)]);
+        this.later(g, 12_000, () => { if (!g.watching) this.end(g); });
+    }
+
+    private later(g: Game, ms: number, then: () => void) {
+        const t = window.setTimeout(() => { g.timers.delete(t); then(); }, ms);
+        g.timers.add(t);
+        return t;
+    }
+    private end(g: Game) {
+        g.timers.forEach(t => clearTimeout(t));
+        g.over = g.closed = true;
+        g.card?.close();
+        this.games.delete(g.id);
+    }
+
+    private watch(g: Game) {
+        g.watching = true;
+        g.card?.close();
+        g.card = new Card(this.root, `${this.o.name(g.a)} vs ${this.o.name(g.b)}`);
+        g.card.buttons(["Stop watching", "", () => this.end(g)]);
+        if (g.kind === "t") this.rope(g); else if (g.kind === "r") g.draw = () => g.card?.say(`${g.score[g.a]} : ${g.score[g.b]}`);
+        g.draw?.();
+        this.o.show(g);
+        if (g.over) this.result(g);
+    }
+
+    private rope(g: Game) {
+        const mark = g.card!.rope();
+        g.draw = () => {
+            // you (or whoever asked) are on the left
+            const left = g.b === "me" ? g.b : g.a, right = left === g.a ? g.b : g.a;
+            mark.style.left = `${50 - Math.max(-46, Math.min(46, (g.pulls[left] - g.pulls[right]) * 3))}%`;
+        };
+        g.draw();
+    }
+
+    private start(g: Game) {
+        const them = g.a === "me" ? g.b : g.a, card = g.card = new Card(this.root, `${TITLES[g.kind]}${them ? ` vs ${this.o.name(them)}` : ""}`.replace(/^./, c => c.toUpperCase()));
+        this.o.show(g);
+        if (g.kind === "r") return this.pick(g, them);
+        if (g.kind === "d") return this.dodge(g, them);
+        this.rope(g);
+        const [pull] = card.buttons(["3", "vc-cat-yes vc-cat-pull", () => {
+            if (pull.disabled) return;
+            g.pulls.me++;
+            this.pulled(g);
+        }]);
+        pull.disabled = true;
+        card.say("Get ready to mash (click, or the space bar)");
+        this.later(g, 1000, () => { pull.textContent = "2"; });
+        this.later(g, 2000, () => { pull.textContent = "1"; });
+        this.later(g, 3000, () => {
+            pull.disabled = false;
+            pull.textContent = "PULL!";
+            pull.focus();
+            const until = Date.now() + PULL_TIME;
+            let told = -1;
+            const tick = () => {
+                if (g.over) return;
+                const left = until - Date.now();
+                if (left > 0) {
+                    card.say(`${Math.ceil(left / 1000)}`);
+                    if (told !== g.pulls.me) this.o.send([them], `${g.id}c${told = g.pulls.me}`, `${g.id}c`);
+                    return void this.later(g, Math.min(400, left), tick);
+                }
+                pull.disabled = true;
+                pull.textContent = "Done!";
+                card.say(`Waiting for ${this.o.name(them)}...`);
+                g.done.me = true;
+                this.o.send([them], `${g.id}f${Math.min(999, g.pulls.me)}`, `${g.id}c`);
+                this.later(g, 12_000, () => { if (!g.over) this.finish(g, undefined, `${this.o.name(them)} left`); });
+                this.pulled(g);
+            };
+            tick();
+        });
+    }
+
+    private dodge(g: Game, them: string) {
+        const card = g.card!, began = Date.now() + 2000;
+        let lives = LIVES, safe = 0, told = 0;
+        const out = () => {
+            if (g.done.me) return;
+            g.done.me = g.out.me = true;
+            if (them) this.o.send([them], `${g.id}f${g.pulls.me}`, `${g.id}c`);
+            this.pulled(g);
+        };
+        let heard = Date.now(), last = 0;
+        g.hit = () => {
+            if (g.over || g.done.me || Date.now() < safe) return false;
+            safe = Date.now() + 1500;
+            if (--lives <= 0) out();
+            return true;
+        };
+        card.buttons(["Give up", "", out]);
+        card.say("Move your mouse! Stay off the red lines");
+        const tick = () => {
+            if (g.over) return;
+            const now = Date.now(), theirs = g.pulls[them] ?? 0;
+            if (theirs !== last) { last = theirs; heard = now; }
+            if (!g.done.me) {
+                if (now > began) g.pulls.me = Math.floor((now - began) / 100);
+                if (now > began) card.say(`${"❤️".repeat(lives)}${"🖤".repeat(LIVES - lives)}  ·  ${seconds(g.pulls.me)}${them && g.done[them] ? `  ·  ${this.o.name(them)} is out!` : ""}`);
+                if (them && now - told > 1000) { told = now; this.o.send([them], `${g.id}c${g.pulls.me}`, `${g.id}c`); }
+                // the other one is out and you lasted longer: won. (And nobody plays forever)
+                if (them && g.done[them] && g.pulls.me > theirs || g.pulls.me >= LONGEST * 10) out();
+            } else {
+                card.say(`You're out after ${seconds(g.pulls.me)}! ${this.o.name(them)} is still running...`);
+                if (now - heard > 12_000) return this.finish(g, undefined, `${this.o.name(them)} left`);
+            }
+            if (!g.over) this.later(g, 100, tick);
+        };
+        tick();
+    }
+
+    private pulled(g: Game) {
+        if (g.kind === "d") {
+            const a = g.pulls[g.a], b = g.pulls[g.b], all = g.b ? g.done[g.a] && g.done[g.b] : g.done.me;
+            if (!g.mine) g.card?.say(`${seconds(a)} : ${seconds(b)}`);
+            if (!all) return;
+            if (!g.b) {
+                const best = this.o.best();
+                return this.finish(g, undefined, `${seconds(a)}${this.o.best(a) > best ? "  ·  New record! 🎉" : `  ·  Your best: ${seconds(best)}`}`);
+            }
+            if (g.mine) this.o.best(g.pulls.me);
+            return this.finish(g, a === b ? undefined : a > b ? g.a : g.b, g.b === "me" ? `${seconds(b)} : ${seconds(a)}` : `${seconds(a)} : ${seconds(b)}`);
+        }
+        const a = g.pulls[g.a], b = g.pulls[g.b];
+        g.shift = Math.max(-1, Math.min(1, (b - a) / 14));   // towards b
+        g.draw?.();
+        if (g.done[g.a] && g.done[g.b]) this.finish(g, a === b ? undefined : a > b ? g.a : g.b, g.b === "me" ? `${b} : ${a}` : `${a} : ${b}`);
+    }
+
+    private pick(g: Game, them: string) {
+        const { round } = g, card = g.card!, score = () => `${g.score.me} : ${g.score[them]}`;
+        let hands: HTMLButtonElement[] = [];
+        const choose = (t: Throw) => {
+            if (g.picks.me[round]) return;
+            g.picks.me[round] = t;
+            hands.forEach(h => { h.disabled = true; if (h.textContent === HANDS[t]) h.classList.add("vc-cat-picked"); });
+            card.say(`${score()}  ·  Waiting for ${this.o.name(them)}...`);
+            this.o.send([them], `${g.id}p${round}${t}`);
+            this.later(g, PICK_TIME + 12_000, () => { if (!g.over && g.round === round) this.finish(g, undefined, `${this.o.name(them)} left`); });
+            this.reveal(g);
+        };
+        hands = card.buttons(...(["r", "p", "s"] as Throw[]).map(t => [HANDS[t], "vc-cat-hand", () => choose(t), { r: "Rock", p: "Paper", s: "Scissors" }[t]] as [string, string, () => void, string]));
+        const until = Date.now() + PICK_TIME;
+        const tick = () => {
+            if (g.over || g.round !== round || g.picks.me[round]) return;
+            const left = Math.ceil((until - Date.now()) / 1000);
+            if (left <= 0) return choose((["r", "p", "s"] as Throw[])[Math.floor(Math.random() * 3)]);   // too slow
+            card.say(`${score()}  ·  Pick one! ${left}`);
+            this.later(g, 500, tick);
+        };
+        tick();
+    }
+
+    /** both picked: show it, then the next round */
+    private reveal(g: Game) {
+        const a = g.picks[g.a][g.round], b = g.picks[g.b][g.round];
+        if (!a || !b || g.throws) return;
+        g.throws = [a, b];
+        const winner = a === b ? undefined : BEATS[a] === b ? g.a : g.b;
+        if (winner) g.score[winner]++;
+        if (g.watching) {
+            const flip = g.b === "me", hands = flip ? `${HANDS[b]} vs ${HANDS[a]}` : `${HANDS[a]} vs ${HANDS[b]}`;
+            g.card?.say(`${hands}  ·  ${!winner ? "Same!" : winner === "me" ? "You win this one!" : `${this.o.name(winner)} wins this one`}`);
+        }
+        this.later(g, SHOW_TIME, () => {
+            g.throws = undefined;
+            g.round++;
+            const [x, y] = g.b === "me" ? [g.b, g.a] : [g.a, g.b];
+            if (winner && g.score[winner] >= TO_WIN) return this.finish(g, winner, `${g.score[x]} : ${g.score[y]}`);
+            if (g.mine) this.pick(g, g.a === "me" ? g.b : g.a); else if (g.watching) g.draw?.();
+            this.reveal(g);   // (watching: the next picks may be here already)
+        });
+    }
+
+    private finish(g: Game, winner: string | undefined, text: string) {
+        if (g.over) return;
+        g.over = true;
+        g.throws = undefined;
+        g.winner = winner;
+        g.text = text;
+        if (g.watching) this.result(g); else this.end(g);
+    }
+    private result(g: Game) {
+        const card = g.card!, them = g.a === "me" ? g.b : g.a, text = g.text ?? "", left = / left$/.test(text);
+        card.head(left ? text : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
+        card.say(left ? "" : text);
+        const close = () => this.end(g);
+        if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them]); else this.solo(); }], ["Close", "", close]);
+        else card.buttons(["Close", "", close]);
+        this.later(g, 10_000, close);
+    }
+}
