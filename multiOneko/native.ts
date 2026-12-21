@@ -8,6 +8,8 @@
 
 import { BrowserWindow, type IpcMainInvokeEvent } from "electron";
 
+import { install, look, type Update } from "./updater";
+
 export interface SentEmote { name: string; with: string[]; seed: string; text?: string; }
 export interface Sync { userId: string; token?: string; x: number; y: number; coat: string; rooms?: string[]; pets?: string[]; emote?: SentEmote; leave?: boolean; }
 export interface Reply { status: number; cats: { id: string; x: number; y: number; coat: string; asleep: boolean; hears?: boolean; }[]; pets: string[]; emotes?: (SentEmote & { id: string; })[]; needRooms: boolean; asleep: boolean; token?: string; error?: string; }
@@ -28,4 +30,13 @@ export async function sync(event: IpcMainInvokeEvent, serverUrl: string, body: S
     });
     const reply = await res.json().catch(() => ({}));
     return { status: res.status, cats: Array.isArray(reply?.cats) ? reply.cats : [], pets: Array.isArray(reply?.pets) ? reply.pets : [], emotes: Array.isArray(reply?.emotes) ? reply.emotes : undefined, asleep, needRooms: !!reply?.needRooms, token: reply?.token, error: reply?.error };
+}
+
+/** is there a newer version of the ready-made install? Never throws: { error } instead */
+export async function checkUpdate(_: IpcMainInvokeEvent): Promise<Update & { error?: string; }> {
+    return look(__dirname).catch(e => ({ able: true, found: false, plugins: false, error: String(e?.message ?? e) }));
+}
+/** nothing back = it worked, and it's there after a restart */
+export async function installUpdate(_: IpcMainInvokeEvent): Promise<string | undefined> {
+    return install(__dirname).then(() => undefined, e => String(e?.message ?? e));
 }

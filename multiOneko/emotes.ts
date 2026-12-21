@@ -19,7 +19,7 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
     ["Play", "Some work alone, some need a friend", [
         ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1], ["trip", "trip", 0],
         ["power up", "powerup", -1], ["clones", "clones", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0],
-        ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1]]],
+        ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1], ["versions", "versions", -1], ["update", "update", -1]]],
     ["Games", "Your friend has to click Yes first", [
         ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
     ["Bake", "Your friend has to click Yes first. Then you make it together", [

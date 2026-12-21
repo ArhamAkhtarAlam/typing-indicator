@@ -89,6 +89,10 @@ jobs:
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
+                  # so the plugin can check that what it downloaded is complete, and all from the same build
+                  for d in out out-quests out-timezones out-quests-timezones; do
+                      if [ -f "$d/version.txt" ]; then (cd "$d" && sha256sum patcher.js preload.js renderer.js renderer.css version.txt > sums.txt); fi
+                  done
                   publish() {  # publish <release> <folder> <title> <what to set first>
                       [ -f "$2/version.txt" ] || { echo "::warning::$1 wasn't built, keeping the old one"; return 0; }
                       gh release view "$1" >/dev/null 2>&1 || gh release create "$1" --title "$3" \

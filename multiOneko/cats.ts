@@ -301,6 +301,9 @@ export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
 interface Pose { fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+/** how often an animal trips you, or yours climbs the tree, when it comes that close */
+const CHANCE = .2;
+
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -1943,7 +1946,7 @@ export class Cats {
     }
 
     // ---------- the Christmas tree ----------
-    private tree?: { el: HTMLElement; state: Tree; bits: (HTMLCanvasElement | undefined)[]; x: number; y: number; bringing: { cat: Cat; spot: number; kind: number; since: number; seen: number; gone?: boolean; }[]; fall?: { cat?: Cat; i: number; run: number; dir: 1 | -1; }; };   // x, y: the middle of its foot
+    private tree?: { el: HTMLElement; state: Tree; bits: (HTMLCanvasElement | undefined)[]; x: number; y: number; bringing: { cat: Cat; spot: number; kind: number; since: number; seen: number; gone?: boolean; }[]; fall?: { cat?: Cat; i: number; run: number; dir: 1 | -1; round: number; }; };   // x, y: the middle of its foot
     /** what fell off and still lies on the floor. Whoever climbed it has to put it back */
     private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; held?: number; up: number; side: number; since: number; seen: number; rest: number; };
     treeAt?: { x: number; y: number; };              // where you dragged it, 0 to 1
@@ -2075,13 +2078,13 @@ export class Cats {
     climb(id: string, seed: string) {
         const t = this.tree, round = readClimb(seed);
         if (!t || t.fall || round === undefined || isNewer(t.state.round, round)) return;
-        if (round !== t.state.round) this.setTree(emptyTree(round));
+        if (round !== t.state.round) this.setTree({ round, hung: t.state.hung });
         t.bringing = [];
         this.mess = undefined;
         this.drawTree();
         const wanted = this.cats.get(id), cat = wanted && !wanted.asleep && !wanted.dodging ? wanted : undefined, dir = t.x < wide() / 2 ? 1 : -1, foot = () => ({ x: t.x, y: t.y - 16 });
         const from = { x: cat?.x ?? 0, y: cat?.y ?? 0 }, run = cat ? Math.max(1, Math.ceil(Math.hypot(from.x - t.x, from.y - t.y + 16) / 18)) : 0;
-        const fall = t.fall = { cat, i: 0, run, dir: dir as 1 | -1 };
+        const fall = t.fall = { cat, i: 0, run, dir: dir as 1 | -1, round };
         if (!cat) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
         cat.act(0, 0, i => {
@@ -2111,7 +2114,7 @@ export class Cats {
         return Math.sin(k) * Math.max(0, CRASH + 38 - k) * .7;
     }
     private crash() {
-        const t = this.tree!, { dir, cat } = t.fall!;
+        const t = this.tree!, { dir, cat, round } = t.fall!;
         // everything rolls away, and stays there until it's put back
         const mess: NonNullable<Cats["mess"]> = { cat, things: [], up: 0, side: 1, since: Date.now(), seen: 0, rest: 0 };
         t.state.hung.forEach((kind, spot) => {
@@ -2127,7 +2130,8 @@ export class Cats {
             });
         });
         // (the same things go back to the same spots, so everyone's tree already knows how it ends)
-        this.setTree({ round: nextRound(t.state.round), hung: t.state.hung });
+        // (a friend whose tree fell a bit sooner may have told us already: that's the same fall)
+        this.setTree({ round: isNewer(nextRound(round), t.state.round) ? nextRound(round) : t.state.round, hung: t.state.hung });
         if (mess.things.length) this.mess = mess;
         this.drawTree();
         for (const c of this.cats.values()) if (c !== cat && !c.busy && !c.sleeping) c.emote("shock");
@@ -2139,7 +2143,7 @@ export class Cats {
             m.things = m.things.filter(x => x.spot !== spot);
             m.held = undefined;
             m.up = 0;
-            if (!m.things.length) this.mess = undefined;
+            if (!m.things.length) { this.mess = undefined; this.treeCalm = Date.now() + 180_000; }
             this.drawTree();
             if (this.treeFull && !t.bringing.length) for (const c of this.cats.values()) if (!c.busy && !c.sleeping) c.emote("jump");
         };
@@ -3118,18 +3122,34 @@ export class Cats {
         return true;
     }
     private near = new Set<string>();   // whose animals yours is running past right now
-    /** you run past a friend's animal: it may slip you. More often if you're wearing something you stole */
+    /** you run right past a friend's animal: it may slip you */
     private slips() {
         const my = this.cats.get("me");
         if (!this.onSlip || !my || !this.touching || this.laser || this.mercy("me", "tripped")) return;
         for (const [id, c] of this.cats) {
             if (c === my) continue;
-            if (Math.hypot(c.x - my.x, c.y - my.y) > 50) { this.near.delete(id); continue; }
+            const far = Math.hypot(c.x - my.x, c.y - my.y);
+            if (far > 60) this.near.delete(id);
+            if (far > 28) continue;   // they have to touch
             if (!my.sprinting || my.busy || this.near.has(id)) continue;
             this.near.add(id);   // one try each time you come by
             if (c.busy || c.sleeping || this.parties.some(p => p.cats.includes(c) || p.cats.includes(my))) continue;
-            if (Math.random() < (my.stolen ? .6 : .2)) return this.onSlip(id);
+            if (Math.random() < CHANCE) return this.onSlip(id);
         }
+    }
+    /** yours came right up to a full tree and couldn't help it */
+    onTempted?: () => void;
+    private byTree = true;
+    private treeCalm = 0;       // it only just fell over: leave it alone until then
+    private tempt() {
+        const my = this.cats.get("me"), t = this.tree;
+        if (!my || !t) { this.byTree = true; return; }
+        const dx = Math.abs(my.x - t.x) - TREE.w / 2, dy = Math.max(t.y - TREE.h - my.y, my.y - t.y), far = Math.max(dx, dy);
+        if (far > 40) this.byTree = false;
+        if (far > 10 || this.byTree) return;
+        this.byTree = true;   // one try each time it comes by. (And none if it was busy, like bringing the star)
+        if (!this.treeFull || my.busy || my.sleeping || this.hidden || Date.now() < this.treeCalm || this.parties.some(p => p.cats.includes(my))) return;
+        if (Math.random() < CHANCE) this.onTempted?.();
     }
     private fall(cat: Cat, dir: 1 | -1) {
         const x = Math.min(Math.max(50, cat.x), wide() - 50), flat = cat.isPerson ? 90 : 180, way = dir > 0 ? "E" : "W";   // people lie on their side, animals on their back
@@ -3620,6 +3640,7 @@ export class Cats {
         for (const cat of this.cats.values()) { cat.needed = needed.has(cat); cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
         this.slips();
+        this.tempt();
         this.moveToys();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
         // (whoever is about to do an emote together is left alone)

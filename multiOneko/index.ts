@@ -25,10 +25,12 @@
  */
 
 import { sendBotMessage } from "@api/Commands";
+import { showNotification } from "@api/Notifications";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { copyWithToast } from "@utils/discord";
 import { Logger } from "@utils/Logger";
+import { relaunch } from "@utils/native";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { saveFile } from "@utils/web";
 import { Message } from "@vencord/discord-types";
@@ -43,8 +45,9 @@ import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
 import { DECOS, decoSeed, DISHES, readDecos } from "./things";
-import { mergeTrees, emptyTree, readTree, treeSeed } from "./tree";
+import { mergeTrees, readTree, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
+import { FriendVersion, readVersion, VERSION, versionList, versionSeed } from "./versions";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
 type SentEmote = import("./native").SentEmote;
@@ -93,6 +96,8 @@ const TREE_THINGS = /^\s*!emote\s+(hang|climb)\s*$/i;
 const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
 const RED = /^\s*!emote\s+(?:red\s*)?(?:envelopes?|packets?|hongbao)\b([\s\S]*)$/i;
+// "!emote versions": who has the newest one? "!emote update" gets it
+const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update)\s*$/i;
 const LATER = "That one is for Lunar New Year. It comes out on January 2!";
 const PAY = /^\s*!emote\s+pay\b([\s\S]*)$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
@@ -159,6 +164,13 @@ const settings = definePluginSettings({
     feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...), laugh along with others, and yours jumps when you get pinged. !emote works either way", default: true },
     typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open. Type really fast or in all caps and it gets angry", default: true },
     newYear: { type: OptionType.BOOLEAN, description: "On New Year's Eve, count down to midnight with fireworks (on your own clock)", default: true },
+    updates: {
+        type: OptionType.SELECT,
+        description: "New versions of these plugins (for the ready-made Windows install). Looks on GitHub, where you got them from",
+        options: [{ label: "Tell me, and I click to get it", value: "tell", default: true }, { label: "Get them by itself (used the next time Discord starts)", value: "auto" }, { label: "Don't look for them", value: "off" }],
+    },
+    // (not shown) which version each friend had the last time you saw them
+    versions: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     voice: { type: OptionType.BOOLEAN, description: "Animals wear headphones while their owner is in a voice chat, and their mouth moves when they talk", default: true, onChange: () => showVoices() },
     bed: {
         type: OptionType.SELECT,
@@ -181,9 +193,8 @@ const settings = definePluginSettings({
     tank: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) the fish in your aquarium
     tankAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },   // (not shown) where you dragged it
     tankOpen: { type: OptionType.CUSTOM, default: false },
-    // (not shown) what hangs on your Christmas tree, if you're the one who put it up, if you put it away, and where you dragged it
+    // (not shown) what hangs on the Christmas tree you share with your friends, if you put it away, and where you dragged it
     tree: { type: OptionType.CUSTOM, default: "" },
-    treeMine: { type: OptionType.CUSTOM, default: false },
     treeAway: { type: OptionType.CUSTOM, default: false },
     treeAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },
     fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
@@ -251,6 +262,8 @@ let gaming: SentEmote[] = [];    // the same for games, these go first
 let games: Games | undefined;
 let hideTimer: number | undefined;
 let hiding = false;
+/** what you did goes first. The tree and the version can wait a moment */
+const nextEmote = () => emoting.splice(Math.max(0, emoting.findIndex(e => e.name !== "tree" && e.name !== "version")), 1)[0] as SentEmote | undefined;
 let emoting: SentEmote[] = [];   // yours, one per update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
@@ -413,7 +426,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "laser") cats?.startLaser(whose);
     else if (name === "game") { if (whose !== "me") games?.receive(whose, friends, seed); }
     else if (name === "trip") cats?.trip(friends[0] ?? whose, whose, seed);
-    else if (name === "tree") { const tree = readTree(seed); if (tree && whose !== "me" && !settings.store.treeAway) cats?.showTree(tree); }
+    else if (name === "tree") { const tree = readTree(seed); if (tree && whose !== "me") gotTree(tree); }
     else if (name === "hang") cats?.hang(whose, seed);
     else if (name === "climb") cats?.climb(friends[0] ?? whose, seed);
     else if (name === "slip") { if (friends[0]) cats?.trip(whose, friends[0], seed); }   // you ran past them
@@ -437,6 +450,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "joinbox") { if (friends[0]) cats?.joinBox(whose, friends[0]); }
     else if (name === "boxnap") cats?.boxNap(whose);
     else if (name === "stargaze") cats?.stargaze(whose);
+    else if (name === "version") { if (whose !== "me") gotVersion(whose, seed); }
     else if (name === "lanterns") cats?.lanterns(whose);
     else if (name === "fireworks") cats?.fireworks(whose);
     else if (name === "countdown") cats?.countdown(whose);
@@ -484,10 +498,9 @@ function waitForTurn(name: string, go: () => void): string | undefined {
 
 // ---------- the Christmas tree ----------
 function putUpTree() {
-    settings.store.treeMine = true;
     settings.store.treeAway = false;
-    cats?.showTree(mergeTrees(readTree(settings.store.tree) ?? emptyTree(), cats.treeUp ?? emptyTree()));
-    toldTree = 0;
+    cats?.showTree(readTree(settings.store.tree));
+    treeDue = 0;
 }
 function hangOne() {
     const seed = cats?.nextHang(ownOrnaments(bought()));
@@ -499,21 +512,82 @@ const cleaning = () => {
     const who = cats?.tidying;
     return who === undefined ? undefined : `${who === "me" ? "Yours" : who && nameOf(who) || "Someone"} has to put everything back on the tree first!`;
 };
-/** nobody can leave a full tree alone for long: about 3 minutes, no matter how many of you there are. Once it fell over, about 10 */
-function maybeClimb() {
-    if (!cats?.treeFull || hiding || document.hidden || Math.random() > 1 / ((cats.treeUp?.round ? 10 : 3) * cats.here.length)) return;
-    const who = cats.here[Math.floor(Math.random() * cats.here.length)];
-    if (!cats.performing(who)) doAndTell("climb", who === "me" ? [] : [who], cats.climbSeed()!);
+// One tree for you, your friends, their friends and so on. No server keeps it: everyone does, and tells their friends what's on theirs.
+// Whoever hears something new passes it on, so it reaches everyone, also if they're never online at the same time
+let treeSeen = new Set<string>(), treeDue = 0;
+const tellSoon = () => { treeDue = Math.min(treeDue, Date.now() + 4000 + Math.random() * 6000); };
+function treeChanged(tree: Tree) {
+    const seed = treeSeed(tree);
+    if (seed === settings.store.tree) return;
+    settings.store.tree = seed;
+    tellSoon();
 }
-// whoever put it up tells the ones who come later, and everyone now and then in case something got lost
-let treeSeen = new Set<string>(), toldTree = 0;
+function gotTree(theirs: Tree) {
+    const mine = readTree(settings.store.tree), both = mine ? mergeTrees(mine, theirs) : theirs;
+    // (put away: it isn't on your screen, but it still gets passed on)
+    if (settings.store.treeAway) treeChanged(both); else cats?.showTree(both);
+    if (treeSeed(both) !== treeSeed(theirs)) tellSoon();   // they don't have everything yet
+}
 function tellAboutTree(ids: string[]) {
-    if (ids.some(id => !treeSeen.has(id))) toldTree = 0;
+    if (ids.some(id => !treeSeen.has(id))) treeDue = 0;
     treeSeen = new Set(ids);
-    const tree = cats?.treeUp;
-    if (!settings.store.treeMine || !tree || cats!.treeFalling || !ids.length || !quiet || emoting.length || Date.now() - toldTree < 60_000) return;
-    toldTree = Date.now();
+    const now = Date.now(), tree = readTree(settings.store.tree);
+    if (!tree || cats?.treeFalling || !ids.length || !quiet || emoting.length || now < treeDue) return;
+    treeDue = now + 300_000;   // and now and then anyway, in case something got lost
     emoting.push({ name: "tree", with: [], seed: treeSeed(tree) });
+}
+
+// ---------- versions ----------
+const seenSince = new Map<string, number>();   // friends who are here, and since when
+let firstLook = 0, toldVersion = 0, saidBehind = false, updateTimer = 0, updated = false;
+function tellVersion(ids: string[]) {
+    const now = Date.now();
+    for (const id of seenSince.keys()) if (!ids.includes(id)) seenSince.delete(id);
+    for (const id of ids) if (!seenSince.has(id)) { seenSince.set(id, now); toldVersion = 0; }
+    if (!ids.length || !quiet || emoting.length || now - toldVersion < 600_000) return;
+    toldVersion = now;
+    emoting.push({ name: "version", with: [], seed: versionSeed() });
+}
+function gotVersion(from: string, seed: string) {
+    const v = readVersion(seed);
+    if (!v) return;
+    if (settings.store.versions?.[from] !== v) settings.store.versions = { ...settings.store.versions, [from]: v };
+    if (Date.now() - toldVersion > 30_000) toldVersion = 0;   // they may not have heard yours yet
+    if (v <= VERSION || saidBehind || updated) return;
+    saidBehind = true;
+    showToast({ text: `${nameOf(from) || "A friend"} has a newer MultiplayerOneko (v${v}) than you (v${VERSION})! !emote update gets it`, variant: "default" });
+}
+function versions() {
+    const known = settings.store.versions ?? {}, here = [...seenSince.keys()];
+    return versionList([...here, ...Object.keys(known).filter(id => !here.includes(id) && isPal(id))].map((id): FriendVersion => {
+        const isHere = seenSince.has(id), fresh = isHere && Date.now() - seenSince.get(id)! < 25_000;
+        return { name: nameOf(id) || "Someone", here: isHere, version: known[id], fresh };
+    }));
+}
+const AGAIN = "Run the install command again to update (it's in the README on GitHub), and then fully restart Discord.";
+/** quiet: it did this by itself, so only speak up when it worked and our plugins changed */
+async function getUpdate(quietly = false, news = true) {
+    if (!quietly) showToast({ text: "Downloading the new version...", variant: "default" });
+    const wrong = await Native.installUpdate().catch(String);
+    if (wrong) { if (!quietly) showToast({ text: `Couldn't update: ${wrong}`, variant: "critical" }); return; }
+    updated = true;
+    if (!news) return;
+    showNotification({ title: "MultiplayerOneko is updated!", body: "Click here to restart Discord now, or do it later.", permanent: true, onClick: relaunch });
+}
+/** asked: you typed !emote update, so it always says something */
+async function lookForUpdate(asked = false) {
+    const how = settings.store.updates;
+    if (!asked && (how === "off" || updated)) return;
+    const say = (text: string) => { if (asked) showToast({ text, variant: "default" }); };
+    if (updated) return say("The new version is already there. Fully restart Discord to use it!");
+    // (an older main half, from before this existed, doesn't have it)
+    const found = await Native.checkUpdate?.().catch(() => undefined);
+    if (!found || !found.able) return say(AGAIN);
+    if (found.error) return say(`Couldn't look for updates: ${found.error}`);
+    if (!found.found) return say("You have the newest version!");
+    if (asked) return getUpdate();
+    if (how === "auto") return getUpdate(true, found.plugins);
+    if (found.plugins) showNotification({ title: "There's a new version of the plugins!", body: "Click here to get it.", permanent: true, onClick: () => void getUpdate() });
 }
 
 // letters you sent that didn't arrive yet, and the ones you got
@@ -636,7 +710,7 @@ async function update(current: number) {
         if (current !== run) return;
         const pets = [...petted].slice(0, 10);
         petted.clear();
-        emote = gaming.shift() ?? emoting.shift();
+        emote = gaming.shift() ?? nextEmote();
         const res = await Native.sync(serverUrl, { userId, token: myToken() || undefined, x, y, coat, rooms, pets, emote });
         if (res.token) saveToken(res.token);
         if (current !== run || !cats) return;
@@ -654,6 +728,7 @@ async function update(current: number) {
                 for (const c of here) if (!c.hears) deaf.add(c.id);
                 tellAboutBox(here.map(c => c.id));
                 tellAboutTree(here.map(c => c.id));
+                tellVersion(here.map(c => c.id));
                 for (const e of res.emotes ?? []) if (isPal(e.id)) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
@@ -779,14 +854,18 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
         "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
-        "**`!emote tree`**: a Christmas tree to decorate with your friends",
+        "**`!emote tree`**: one Christmas tree for your whole friend group",
         "**`!emote shop`**: spend your pretend coins on hats, ornaments and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
+        "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one",
         "**`!pet @friend`**: gives their animal hearts",
         "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
         "Rub your mouse on any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
     ].join("\n"));
+    const about = msg.content.match(VERSIONS)?.[1].toLowerCase();
+    if (about === "update") { void lookForUpdate(true); return { cancel: true }; }
+    if (about) return say(versions());
     const tankCmd = msg.content.match(TANK);
     if (tankCmd) {
         const what = tankCmd[1]?.toLowerCase();
@@ -800,7 +879,6 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     if (xmas) {
         if (xmas[1]?.toLowerCase() === "off") {
             settings.store.treeAway = true;
-            settings.store.treeMine = false;
             cats?.hideTree();
             return { cancel: true };
         }
@@ -915,7 +993,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
-            "**Christmas tree:** `tree` (one for everyone here. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `climb` (please don't. If it falls over, yours has to put everything back)",
+            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `climb` (please don't. If it falls over, yours has to put everything back)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
             "**Coins:** `shop` (hats, ornaments and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
@@ -1043,9 +1121,10 @@ export default definePlugin({
         aquarium.start(!!settings.store.tankOpen);
         cats.treeAt = settings.store.treeAt ?? undefined;
         cats.onTreeMoved = at => { settings.store.treeAt = at; };
-        cats.onTreeChange = tree => { if (settings.store.treeMine) settings.store.tree = treeSeed(tree); };
+        cats.onTreeChange = treeChanged;
+        cats.onTempted = () => { const seed = cats?.climbSeed(); if (seed) doAndTell("climb", [], seed); };
         cats.onTree = () => { if (!hangOne() && !cats?.treeFalling) showToast({ text: cleaning() ?? "The tree is full! Now it only has to stay up...", variant: "default" }); };
-        if (settings.store.treeMine && !settings.store.treeAway) cats.showTree(readTree(settings.store.tree));
+        if (!settings.store.treeAway && readTree(settings.store.tree)) cats.showTree(readTree(settings.store.tree));
         cats.onPet = id => petted.add(id);
         cats.onMenu = (x, y) => picker.toggle(x, y);
         cats.onMelt = id => doAndTell("melt", id === "me" ? [] : [id], newSeed());
@@ -1100,8 +1179,10 @@ export default definePlugin({
         document.addEventListener("visibilitychange", refresh);
         document.addEventListener("keydown", onKey, true);
         window.addEventListener("keydown", onSecret, true);
-        ufoTimer = window.setInterval(() => { maybeUfo(); maybeClimb(); awaitMidnight(); }, 60_000);
+        ufoTimer = window.setInterval(() => { maybeUfo(); awaitMidnight(); }, 60_000);
         awaitMidnight();
+        firstLook = window.setTimeout(() => void lookForUpdate(), 60_000);
+        updateTimer = window.setInterval(() => void lookForUpdate(), 6 * 3_600_000);
         window.addEventListener("focus", wakeUp);
         window.addEventListener("blur", wakeUp);
         refresh();
@@ -1124,7 +1205,11 @@ export default definePlugin({
         seenBy.clear();
         toldBox = 0;
         treeSeen.clear();
-        toldTree = 0;
+        seenSince.clear();
+        toldVersion = 0;
+        clearInterval(updateTimer);
+        clearTimeout(firstLook);
+        treeDue = 0;
         letters.forEach(l => clearTimeout(l.timer));
         letters.clear();
         payments.forEach(p => clearTimeout(p.timer));

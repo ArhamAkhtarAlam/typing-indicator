@@ -48,9 +48,8 @@ export function readTree(seed: unknown): Tree | undefined {
     if (typeof seed !== "string" || !/^[0-9a-z]{2}[0-9a-z]{13}[01]$/.test(seed)) return undefined;
     return { round: parseInt(seed.slice(0, 2), 36), hung: [...seed.slice(2)].map(c => parseInt(c, 36)) };
 }
-/** everyone's tree ends up the same, also when two friends hang something at the same time */
-export const mergeTrees = (a: Tree, b: Tree): Tree => isNewer(b.round, a.round) ? b : isNewer(a.round, b.round) ? a
-    : { round: a.round, hung: a.hung.map((k, i) => Math.max(k, b.hung[i])) };
+/** everything from both. In whatever order friends tell each other, everyone's tree ends up the same, and nothing gets lost */
+export const mergeTrees = (a: Tree, b: Tree): Tree => ({ round: isNewer(b.round, a.round) ? b.round : a.round, hung: a.hung.map((k, i) => Math.max(k, b.hung[i])) });
 
 /** a random thing on a random empty spot, and the star when everything else is there. Nothing back = it's full. extra: the ones you bought */
 export function hangSeed(t: Tree, extra: number[] = []) {
