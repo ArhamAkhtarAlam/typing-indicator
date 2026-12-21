@@ -25,6 +25,7 @@ interface Options {
     book(): Record<string, number>;   // how many of each fish you caught
     caught(fish: number, book: Record<string, number>): void;   // a new one (saved)
     showOff(fish: number): void;      // your animal holds it up, for everyone
+    keep(fish: number): boolean;      // into your aquarium. False if it's full
 }
 interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
@@ -66,7 +67,7 @@ const CSS = `
 @keyframes vc-cat-card { from { transform: translateY(14px); opacity: 0; } }
 .vc-cat-card b { display: block; font-weight: 700; overflow-wrap: anywhere; }
 .vc-cat-card p { margin: 4px 0 0; min-height: 19px; overflow-wrap: anywhere; }
-.vc-cat-buttons { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+.vc-cat-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
 .vc-cat-card button { padding: 7px 14px; border: 2px solid #000; border-radius: 8px; background: #4a4d57; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .vc-cat-card button:hover { filter: brightness(1.15); }
 .vc-cat-card button:active { transform: translateY(2px); }
@@ -327,7 +328,12 @@ export class Games {
             big.className = "vc-cat-catch";
             big.textContent = emoji;
             card.show(big);
-            const [show] = card.buttons(["Show friends", "vc-cat-yes", () => { this.o.showOff(n); show.disabled = true; show.textContent = "Shown!"; }], ["Again!", "", cast], ["Stop", "", stop]);
+            const [show, keep] = card.buttons(["Show friends", "vc-cat-yes", () => { this.o.showOff(n); show.disabled = true; show.textContent = "Shown!"; }],
+                ["Keep", "", () => {
+                    keep.disabled = true;
+                    if (this.o.keep(n)) keep.textContent = "In your tank!";
+                    else card.say("Your aquarium is full! Let one go there first (click a fish in it).");
+                }, "Put it in your aquarium"], ["Again!", "", cast], ["Stop", "", stop]);
             show.focus();
         };
         const book = () => {

@@ -36,6 +36,7 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore,
 
 import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
+import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
 type SentEmote = import("./native").SentEmote;
@@ -67,6 +68,8 @@ const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!oneko", "!oneko help" or "!help oneko": everything in one list. (Not "!help" alone: that one belongs to bots in servers)
 const HELP = /^\s*!(?:oneko(?:\s+help)?|help\s+oneko)\s*$/i;
 const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
+// "!emote tank" shows or puts away your aquarium, "!emote tank show" shows it to friends
+const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
 const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
 // what you write -> what your animal does
@@ -149,6 +152,9 @@ const settings = definePluginSettings({
     },
     dodgeBest: { type: OptionType.CUSTOM, default: 0 },
     raceBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your fastest race alone, in tenths of a second
+    tank: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) the fish in your aquarium
+    tankAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },   // (not shown) where you dragged it
+    tankOpen: { type: OptionType.CUSTOM, default: false },
     fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
@@ -222,6 +228,20 @@ const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipSto
 
 const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face);
 const LOOK_KEYS = ["animal", "coat", "pattern", "patternColour", "wears", "skin", "outfit", "hair", "face"] as const;
+const aquarium = new Aquarium({
+    fish: () => [...(settings.store.tank ?? [])],
+    save(fish) { settings.store.tank = fish.slice(0, TANK_SIZE); },
+    at: () => settings.store.tankAt ?? undefined,
+    move(at) { settings.store.tankAt = at; },
+    showFriends: () => showTank(),
+    opened(open) { settings.store.tankOpen = open; },
+});
+function showTank() {
+    if (!settings.store.tank?.length) return showToast({ text: "Your aquarium is empty! Catch some fish first with !emote fish", variant: "default" });
+    if (settings.store.multiplayer === "off") return showToast({ text: "Showing it needs multiplayer, and you turned that off in the settings.", variant: "default" });
+    doAndTell("tank", [], tankSeed(settings.store.tank));
+    showToast({ text: "Your friends here can see your aquarium now!", variant: "success" });
+}
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
     set(key, value) { (settings.store as any)[key] = value; showMine(); },
@@ -254,6 +274,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
     else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
+    else if (name === "tank") { if (whose !== "me") aquarium.visit(whose, nameOf(whose), readTank(seed)); }
     else if (name === "found") { if (/^\d{1,4}$/.test(seed)) cats?.found(whose, friends[0] ?? whose, +seed); }
     else if (name === "fish") { const fish = /^\d{1,3}$/.test(seed) && fishName(+seed); if (fish) cats?.showFish(whose, fish); }
     else if (name === "unflower") cats?.takeFlower(whose);
@@ -311,6 +332,7 @@ function hide(ms: number) {
     hiding = ms > 0;
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
+    aquarium.hide(ms > 0);
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -449,6 +471,7 @@ export default definePlugin({
         cats = new Cats();
         cats.start();
         cats.touching = settings.store.touch;
+        aquarium.start(!!settings.store.tankOpen);
         cats.onPet = id => petted.add(id);
         cats.onFound = (hider, tenths) => doAndTell("found", [hider], `${tenths}`);
         cats.onPhoto = (shots, ids) => {
@@ -481,6 +504,7 @@ export default definePlugin({
             book: () => ({ ...settings.store.fishBook }),
             caught: (_, book) => { settings.store.fishBook = book; },
             showOff: fish => doAndTell("fish", [], `${fish}`),
+            keep: fish => { const ok = aquarium.keep(fish); if (ok) settings.store.tankOpen = true; return ok; },
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
@@ -522,6 +546,7 @@ export default definePlugin({
         cats?.stop();
         cats = undefined;
         wardrobe.close();
+        aquarium.stop();
     },
 
     onBeforeMessageSend(channelId: string, msg: { content: string; }) {
@@ -533,10 +558,20 @@ export default definePlugin({
             "**`!emote`**: the list of everything your animal can do. Like `!emote dance`, `!emote hug @friend`, `!emote outfit`, `!emote photo`, `!emote box 20m`",
             "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
             "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
+            "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
             "**`!pet @friend`**: gives their animal hearts",
             "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
             "You can also click any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
         ].join("\n"));
+        const tankCmd = msg.content.match(TANK);
+        if (tankCmd) {
+            const what = tankCmd[1]?.toLowerCase();
+            if (what === "show") { showTank(); return { cancel: true }; }
+            const open = what === "on" || what !== "off" && !aquarium.open;
+            settings.store.tankOpen = open;
+            if (open) { hide(0); aquarium.show(); } else aquarium.close();
+            return { cancel: true };
+        }
         const dress = msg.content.match(DRESSUP);
         if (dress) {
             if (!dress[1]) { wardrobe.show(); return { cancel: true }; }
@@ -585,7 +620,7 @@ export default definePlugin({
                 `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`)",
-                "**More games:** `fish` (a pond just for you: reel in when something bites, keep a fish book, and show friends what you caught), `seek @friend` (their animal hides behind a button somewhere, find it and click it! Alone, yours hides)",
+                "**More games:** `fish` (a pond just for you: reel in when something bites, keep a fish book, and show friends what you caught), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (their animal hides behind a button somewhere, find it and click it! Alone, yours hides)",
                 "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
                 "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out), `knock @friend` (on their box)",
                 "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
