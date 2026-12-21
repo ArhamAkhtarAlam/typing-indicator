@@ -3,6 +3,7 @@
  * Every button does exactly what typing the command does.
  */
 
+import { lunarTime } from "./newyear";
 import { pixelate, PIXEL_CSS } from "./pixel";
 
 /** needs: how many friends you have to pick. 0 = also works alone, -1 = only alone */
@@ -27,7 +28,14 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
         ["box", "box", -1], ["blanket fort", "fort", -1], ["climb in", "box", 1], ["nap inside", "box sleep", -1], ["knock", "knock", 1], ["get out", "box off", -1]]],
     ["Xmas", "One tree for you and your friends. When it's full, someone is going to climb it", [
         ["tree", "tree", -1], ["hang", "hang", -1], ["climb it", "climb", -1], ["tree away", "tree off", -1]]],
+    ["New Year", "Happy New Year! At midnight on New Year's Eve the countdown starts by itself", [
+        ["countdown", "countdown", -1], ["fireworks", "fireworks", -1]]],
+    ["Lunar", "Happy Lunar New Year! The envelope has 8 lucky coins in it", [
+        ["red envelope", "envelope", 1], ["dragon dance", "dragon", 1], ["lanterns", "lanterns", -1]]],
 ];
+
+/** (it has to stay the last one: it isn't there until New Year's is over) */
+const tabs = () => lunarTime() ? TABS : TABS.filter(([name]) => name !== "Lunar");
 
 interface Options {
     friends(): { id: string; name: string; }[];   // the ones whose animals are here
@@ -105,7 +113,7 @@ export class EmotePicker {
     private say(text: string) { this.root!.querySelector(".vc-emo-note")!.textContent = text.replace(/\s*[\p{Extended_Pictographic}\uFE0F\u200D]+/gu, ""); }
 
     private draw() {
-        const root = this.root!, friends = this.o.friends(), [, hint, items] = TABS[this.tab];
+        const root = this.root!, friends = this.o.friends(), [, hint, items] = tabs()[this.tab];
         this.shown = this.who();
         for (const id of this.picked) if (!friends.some(f => f.id === id)) this.picked.delete(id);
         const button = (label: string, click: () => void) => {
@@ -115,7 +123,7 @@ export class EmotePicker {
         };
         // (drawing again makes new buttons, so the one you were on gets the focus back)
         const again = (row: string, n: number) => { this.draw(); root.querySelectorAll<HTMLElement>(`${row} button`)[n]?.focus(); };
-        root.querySelector(".vc-emo-tabs")!.replaceChildren(...TABS.map(([name], n) => {
+        root.querySelector(".vc-emo-tabs")!.replaceChildren(...tabs().map(([name], n) => {
             const b = button(name, () => { this.tab = n; again(".vc-emo-tabs", n); });
             b.setAttribute("role", "tab");
             b.setAttribute("aria-selected", `${n === this.tab}`);

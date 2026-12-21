@@ -61,6 +61,10 @@ FLOPPY = dict(E1=[(22, 9, -170)], E2=[(23.5, 13, -170)], NE1=[(17, 6, -160)], NE
 ROUND = dict(N1=[(10, 4.5, -30), (21, 4.5, 30)], N2=[(10, 4.5, -30), (21, 4.5, 30)], wallN1=[(10, 6.5, -30), (21, 6.5, 30)], wallN2=[(10, 6.5, -30), (21, 6.5, 30)],
              S1=[(9.5, 17.5, -35), (22.5, 17.5, 35)], S2=[(9.5, 17.5, -35), (22.5, 17.5, 35)], wallS1=[(9.5, 17.5, -35), (22.5, 17.5, 35)], wallS2=[(9.5, 17.5, -35), (22.5, 17.5, 35)],
              SE1=[(19, 15, -25), (27.5, 15, 10)], SE2=[(19.5, 14, -25), (27.5, 13.5, 10)], idle=[(11, 9, -20), (21, 9, 20)], alert=[(11, 9, -20), (21, 9, 20)], tired=[(11, 9, -20), (21, 9, 20)])
+# and these stick out sideways, under the horns
+SIDEWAYS = {name: [(x, y + 1, 112 if d > 0 else -112) for x, y, d in at] for name, at in FLOPPY.items()}
+SIDEWAYS |= {name: [(10, 10, -108), (22, 10, 108)] for name in ("idle", "alert", "tired")}
+SIDEWAYS |= {name: [(9.5, 18.5, -108), (22.5, 18.5, 108)] for name in ("S1", "S2", "wallS1", "wallS2")}
 BACK = ("N1", "N2", "wallN1", "wallN2", "NE1", "NE2")   # from behind you don't see the inside of an ear
 
 # shapes: how wide (to each side) something is `u` pixels from where it's attached, and what it's filled with
@@ -87,12 +91,24 @@ def fox_tail(u, v):
 def mouse_tail(u, v):
     return "#" if -1 <= u <= 11 and abs(v - 1.5 * math.sin(u / 2)) < .62 else None
 
+def goat_ear(u, v):    # sticks out to the side and hangs a little
+    w = 1.7 * math.sin(math.pi * min(1, max(0, (u + 1.6) / 8.2)))
+    return None if not -1 <= u <= 6 or abs(v) > w else "s"
+def goat_tail(u, v):   # short and up
+    return None if not -1 <= u <= 4 or abs(v) > 1.7 - u * .3 else "o"
+def horn(u, v):        # curved back, with rings
+    v -= .085 * max(0, u) ** 2
+    return None if not -1 <= u <= 6.8 or abs(v) > 1.5 * (1 - u / 10) else "2" if int(u) % 3 == 2 else "1"
+def beard(u, v):
+    return None if not -1 <= u <= 3.6 or abs(v) > 1.7 * (1 - u / 4.6) else "s"
+
 ANIMALS = {
     "dog": dict(ear=dog_ear, tail=dog_tail, nose=["###", ".#."], ears="floppy"),
     "fox": dict(ear=fox_ear, tail=fox_tail, nose=["###"], ears="pointy"),
     "bunny": dict(ear=bunny_ear, tail=blob(2.7, 1), nose=["#.#", ".#."], ears="pointy"),
     "bear": dict(ear=blob(3, 1.6, "s"), tail=blob(1.9, .6), nose=["###", "###"], ears="round"),
     "mouse": dict(ear=blob(4.1, 2.8, "s"), tail=mouse_tail, nose=["#"], ears="round"),
+    "goat": dict(ear=goat_ear, tail=goat_tail, nose=["#.#", ".#."], ears="side", horns=True),
 }
 
 def stamp(grid, shape, x, y, degrees, flip=False, behind=False):
@@ -148,14 +164,18 @@ def frame(name, animal):
     if f.get("tail"):
         x, y, d = f["tail"]
         tail_at = stamp(g, a["tail"], x, y, d, flip=d < 0, behind=not f.get("tail_front"))
-    ears = {"floppy": FLOPPY, "round": ROUND}.get(a["ears"], {}).get(name, f["ears"])
+    ears = {"floppy": FLOPPY, "round": ROUND, "side": SIDEWAYS}.get(a["ears"], {}).get(name, f["ears"])
     ear = a["ear"] if a["ears"] == "floppy" or name not in BACK else lambda u, v: "o" if a["ear"](u, v) == "s" else a["ear"](u, v)
     for i, (x, y, d) in enumerate(ears):
         side = -1 if d < 0 else 1
-        if a["ears"] == "floppy":
+        if a["ears"] == "side" and name in ("E1", "E2", "NE1", "NE2"): ear_at |= stamp(g, ear, x, y, d, flip=side < 0)
+        elif a["ears"] == "floppy":
             if name not in FLOPPY: x, d = x + side * 2, side * 162
             ear_at |= stamp(g, ear, x, y, d, flip=side < 0)
         else: ear_at |= stamp(g, ear, x, y, d, flip=side < 0, behind=not f.get("front"))
+    if a.get("horns"):
+        for x, y, d in f["ears"]: stamp(g, horn, x, y, d * .6, flip=d < 0, behind=not f.get("front"))
+        if f.get("nose"): stamp(g, beard, f["nose"][0], f["nose"][1] + 3, 180)
     if f.get("sparks"):
         for x, y in sparks: g[y][x] = "#"
     return g, ear_at, tail_at - ear_at
@@ -184,7 +204,7 @@ def marks_sheet(animal):
             if name in MIRROR: out[MIRROR[name][1] * 32 + y][MIRROR[name][0] * 32 + 31 - x] = c
     return out
 
-COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255),
+COLOURS = {".": (0, 0, 0, 0), "1": (0xD8, 0xBC, 0x8C, 255), "2": (0xA8, 0x86, 0x58, 255), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY, 255), "#": (0, 0, 0, 255),
            **{c: (*bytes.fromhex(v[1:]), 255) for c, v in people.COLOURS.items()}}
 EVERYONE = [*ANIMALS, "protogen"]   # the others on two legs are in parts
 

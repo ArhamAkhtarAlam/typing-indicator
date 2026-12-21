@@ -5,6 +5,10 @@
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { CAT_CSS, COATS, coatName, FACE_OPTIONS, HAIR_OPTIONS, isPerson, KINDS, lookOf, Mannequin, OUTFIT_OPTIONS, PATTERN_OPTIONS, settingsOf, SKIN_OPTIONS, SKINS } from "./cats";
 import { HAT_OPTIONS } from "./things";
+import { lunarTime } from "./newyear";
+
+/** the goat comes with Lunar New Year */
+const kinds = () => KINDS.filter(k => k !== "goat" || lunarTime());
 
 export interface Look { animal: string; coat: string; pattern: string; patternColour: string; wears: string; skin: string; outfit: string; hair: string; face: string; }
 type Key = keyof Look;
@@ -119,7 +123,7 @@ export class Wardrobe {
 
     private choices(key: Key, look: Look): Choice[] {
         switch (key) {
-            case "animal": return KINDS.map(k => ({ value: k, label: `${this.o.icon(k)} ${k[0].toUpperCase()}${k.slice(1)}`.trim() }));
+            case "animal": return kinds().map(k => ({ value: k, label: `${this.o.icon(k)} ${k[0].toUpperCase()}${k.slice(1)}`.trim() }));
             case "coat": return Object.keys(COATS).map(c => ({ value: c, label: coatName(c), swatch: swatch(c) }));
             case "pattern": return PATTERN_OPTIONS.map(p => ({ ...p, label: p.value === "none" ? "None" : p.label.replace(/ \(.*\)$/, "") }));
             case "patternColour": return look.pattern === "none" ? [] : [{ value: "auto", label: "Automatic", swatch: "conic-gradient(#fff 0 25%, #333339 0 50%, #f0953f 0 75%, #fff 0)" }, ...Object.keys(COATS).filter(c => c !== "rainbow").map(c => ({ value: c, label: coatName(c), swatch: swatch(c) }))];
@@ -237,7 +241,7 @@ export class Wardrobe {
 
     private surprise() {
         const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
-        const animal = pick(KINDS), look: Look = {
+        const animal = pick(kinds()), look: Look = {
             animal, coat: pick(Object.keys(COATS)), pattern: Math.random() < .4 ? pick(PATTERN_OPTIONS).value : "none", patternColour: "auto",
             wears: Math.random() < .7 ? pick(HAT_OPTIONS.slice(1).filter(h => !this.o.price?.(h.value))).value : "none", skin: pick(SKIN_OPTIONS).value,
             outfit: pick(OUTFIT_OPTIONS).value, hair: pick(HAIR_OPTIONS).value, face: pick(FACE_OPTIONS).value,

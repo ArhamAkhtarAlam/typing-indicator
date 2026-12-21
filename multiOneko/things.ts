@@ -178,6 +178,7 @@ export const SNACKS: Record<string, string[]> = {
     mouse: [".......####..", "....###yyy#..", "..##yyyyyyy#.", "#############", "#yyyfyyyyyyy#", "#yfyyyyyfyyy#", "#############"],   // cheese
     bear: ["..#########..", "..#yyyyyyy#..", "...#######...", "..#nyynnnn#..", ".#nnnynnnnn#.", ".#nnnnnnnnn#.", "..#########.."],   // honey
     fox: ["....####.....", "..##nnnn#....", ".#nnfnnnn#...", ".#nnnnnnn###.", ".#nnnnnn##oo#", "..##nn##.#oo#", "....##....##."],   // drumstick
+    goat: ["..#######..", ".#aaaaaaa#.", "#aAAAAAAAa#", "#raaaaaaar#", "#rrrooorrr#", "#rrooooorr#", "#rrrooorrr#", ".#aaaaaaa#.", "..#######.."],   // a tin can
 };
 
 // ---------- toys ----------
