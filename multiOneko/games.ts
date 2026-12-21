@@ -1,19 +1,20 @@
 /*
- * Games you really play: tug of war, rock paper scissors, dodging lasers and a race. (Fishing is in fishing.ts.) The little windows with buttons, and who's winning.
+ * Games you really play: tug of war, rock paper scissors, dodging lasers, a race, and baking a cake together. (Fishing is in fishing.ts.) The little windows with buttons, and who's winning.
  * Like cats.ts: no Discord or Vencord code in here. The animals act it out (Cats.showGame).
  *
  * Messages go through the server like emotes: a game's code (6 letters) and then what happened.
  *   a<kind> asks, y = yes, n = no, s<kind> = it starts (with whoever said yes first), q = left
  *   c<n> = pulled n times so far (or dodged for n tenths of a second, or ran n steps), f<n> = and that was all (in a race: got there after n tenths of a second). p<round><r|p|s> = picked that
+ *   Baking: p<step><0|1|2> = how well that step went (missed, good, perfect)
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
 import { pixelate, PIXEL_CSS } from "./pixel";
 
-export type Kind = "t" | "r" | "d" | "k";
+export type Kind = "t" | "r" | "d" | "k" | "b";
 type Throw = "r" | "p" | "s";
 /** what the animals act out */
-export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; pulls?: Record<string, number>; }
+export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; pulls?: Record<string, number>; round?: number; marks?: [number, number]; cake?: 0 | 1 | 2; }
 interface Options {
     send(to: string[], seed: string, instead?: string): void;   // instead: drop unsent ones that start with this
     name(id: string): string;
@@ -28,12 +29,20 @@ interface Options {
 interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
     pulls: Record<string, number>; done: Record<string, boolean>;
-    picks: Record<string, Record<number, Throw>>; round: number; score: Record<string, number>; times: Record<string, number>;
+    picks: Record<string, Record<number, Throw>>; baked: Record<string, Record<number, number>>; round: number; score: Record<string, number>; times: Record<string, number>;
     text?: string; card?: Card; timers: Set<number>; draw?: () => void;
 }
 
-export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k" };
-const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint" };
+export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b" };
+const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking" };
+const doing = (kind: Kind) => kind === "b" ? "bake a cake" : `play ${TITLES[kind]}`;
+/** baking: stop the marker in the green part. lap: ms from one side to the other. once: it doesn't come back */
+const STEPS: { say: string; button: string; lap: number; zone: number; once?: boolean; }[] = [
+    { say: "Crack the eggs in the green part!", button: "CRACK!", lap: 1300, zone: .24 },
+    { say: "Now stir! Same thing, a bit faster", button: "STIR!", lap: 950, zone: .22 },
+    { say: "It's in the oven! Take it out when it's golden", button: "TAKE IT OUT!", lap: 5000, zone: .2, once: true },
+];
+const BAKE_TIME = 10_000, GOLDEN = .66;
 /** steps to the flag, and the longest a race can take (tenths of a second) */
 export const RACE_STEPS = 60;
 const RACE_LONGEST = 300;
@@ -79,6 +88,13 @@ const CSS = `
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
+.vc-cat-bake { position: relative; height: 18px; margin: 10px 4px 0; background: #171222; box-shadow: 0 0 0 2px #120d1c; }
+.vc-cat-bake.vc-cat-oven { background: linear-gradient(90deg, #fff0c9 0 30%, #f7d58c 30% 56%, #e9a640 56% 76%, #8a4b22 76% 88%, #2a1a14 88%); }
+.vc-cat-bake u { position: absolute; top: 0; bottom: 0; background: #4fae5c; }
+.vc-cat-bake u + u { background: #b6f08c; }
+.vc-cat-oven u { background: none; box-shadow: inset 0 0 0 2px #fff; }
+.vc-cat-oven u + u { box-shadow: none; background: #fff6; }
+.vc-cat-bake i { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 2px #120d1c; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
 
@@ -243,7 +259,7 @@ export class Games {
     ask(kind: Kind, friends: string[]) {
         const id = Array.from({ length: 6 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
         const names = friends.map(this.o.name).join(", ");
-        const card = new Card(this.root, `Asking ${names} to play ${TITLES[kind]}...`, friends.length > 1 ? "Whoever says yes first plays" : "");
+        const card = new Card(this.root, `Asking ${names} to ${doing(kind)}...`, friends.length > 1 ? "Whoever says yes first plays" : "");
         const timer = window.setTimeout(() => {
             this.cancelAsk();
             this.note(`${names} didn't answer`, "If they never saw it, they may need to update the plugins");
@@ -268,12 +284,12 @@ export class Games {
             // you asked each other at the same time: that's a yes. The one with the first code counts
             if (both.id < id) return;
             this.closeAsk();
-            this.invite = { id, kind, from, card: new Card(this.root, `${TITLES[kind]} vs ${this.o.name(from)}`), yes: false, timer: 0 };
+            this.invite = { id, kind, from, card: new Card(this.root, `${TITLES[kind]} ${kind === "b" ? "with" : "vs"} ${this.o.name(from)}`), yes: false, timer: 0 };
             return this.answer(true);
         }
         if (this.hidden || this.o.mode() === "off" || this.busy) return this.o.send([from], `${id}n`);
         if (this.invite) this.answer(false);
-        const card = new Card(this.root, `${this.o.name(from)} wants to play ${TITLES[kind]}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!" }[kind]);
+        const card = new Card(this.root, `${this.o.name(from)} wants to ${doing(kind)}${kind === "b" ? " with you" : ""}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!", b: "Three steps, and you both have to click at the right time. Don't burn it!" }[kind]);
         card.buttons(["Yes!", "vc-cat-yes", () => this.answer(true)], ["No", "", () => this.answer(false)]);
         this.invite = { id, kind, from, card, yes: false, timer: window.setTimeout(() => this.answer(false), ANSWER_TIME) };
     }
@@ -326,12 +342,13 @@ export class Games {
         if (!g || g.over || (from !== g.a && from !== g.b)) return;
         if (what === "q") return this.finish(g, undefined, `${this.o.name(from)} left`);
         if (what === "p") {
-            const pick = rest.match(/^(\d{1,2})([rps])$/);
+            const pick = rest.match(/^(\d{1,2})([rps])$/), mark = rest.match(/^([123])([012])$/);
+            if (mark && g.kind === "b") { g.baked[from][+mark[1]] ??= +mark[2]; this.taste(g); }
             if (pick && g.kind === "r") { g.picks[from][+pick[1]] ??= pick[2] as Throw; this.reveal(g); }
             return;
         }
         const n = parseInt(rest, 10);
-        if (g.kind === "r" || !(n >= 0 && n < 10_000)) return;
+        if (g.kind === "r" || g.kind === "b" || !(n >= 0 && n < 10_000)) return;
         if (g.kind === "k") {
             if (what === "f") { g.times[from] = Math.min(n, RACE_LONGEST); g.done[from] = true; g.pulls[from] = RACE_STEPS; }
             else g.pulls[from] = Math.min(RACE_STEPS - 1, Math.max(g.pulls[from], n));
@@ -346,12 +363,12 @@ export class Games {
     private begin(id: string, kind: Kind, a: string, b: string) {
         const mine = a === "me" || b === "me", mode = this.o.mode();
         if (!mine && (this.hidden || mode === "mine" || mode === "off")) return;
-        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, timers: new Set() };
+        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, baked: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, timers: new Set() };
         this.games.set(id, g);
         this.later(g, 240_000, () => this.end(g));   // whatever happens
         if (mine) return this.start(g);
         if (mode === "watch") return this.watch(g);
-        g.card = new Card(this.root, `${this.o.name(a)} and ${this.o.name(b)} are playing ${TITLES[kind]}`, "Want to see it?");
+        g.card = new Card(this.root, `${this.o.name(a)} and ${this.o.name(b)} are ${kind === "b" ? "baking a cake" : `playing ${TITLES[kind]}`}`, "Want to see it?");
         g.card.buttons(["Watch", "vc-cat-yes", () => this.watch(g)], ["No thanks", "", () => this.end(g)]);
         this.later(g, 12_000, () => { if (!g.watching) this.end(g); });
     }
@@ -371,10 +388,11 @@ export class Games {
     private watch(g: Game) {
         g.watching = true;
         g.card?.close();
-        g.card = new Card(this.root, `${this.o.name(g.a)} vs ${this.o.name(g.b)}`);
+        g.card = new Card(this.root, `${this.o.name(g.a)} ${g.kind === "b" ? "+" : "vs"} ${this.o.name(g.b)}`);
         g.card.buttons(["Stop watching", "", () => this.end(g)]);
         if (g.kind === "t") this.rope(g); else if (g.kind === "r") g.draw = () => g.card?.say(`${g.score[g.a]} : ${g.score[g.b]}`);
         else if (g.kind === "k") g.draw = () => g.card?.say(`${this.o.name(g.a)} ${Math.round(g.pulls[g.a] / RACE_STEPS * 100)}%  ·  ${this.o.name(g.b)} ${Math.round(g.pulls[g.b] / RACE_STEPS * 100)}%`);
+        else if (g.kind === "b") g.draw = () => g.card?.say(["Cracking eggs...", "Stirring...", "It's in the oven..."][g.round - 1]);
         g.draw?.();
         this.o.show(g);
         if (g.over) this.result(g);
@@ -391,9 +409,10 @@ export class Games {
     }
 
     private start(g: Game) {
-        const them = g.a === "me" ? g.b : g.a, card = g.card = new Card(this.root, `${TITLES[g.kind]}${them ? ` vs ${this.o.name(them)}` : ""}`.replace(/^./, c => c.toUpperCase()));
+        const them = g.a === "me" ? g.b : g.a, card = g.card = new Card(this.root, `${TITLES[g.kind]}${them ? ` ${g.kind === "b" ? "with" : "vs"} ${this.o.name(them)}` : ""}`.replace(/^./, c => c.toUpperCase()));
         this.o.show(g);
         if (g.kind === "r") return this.pick(g, them);
+        if (g.kind === "b") return this.bake(g, them);
         if (g.kind === "d") return this.dodge(g, them);
         if (g.kind === "k") return this.race(g, them);
         this.rope(g);
@@ -512,6 +531,64 @@ export class Games {
         });
     }
 
+    /** one step: a marker goes over the bar, and you stop it */
+    private bake(g: Game, them: string) {
+        const { round } = g, step = STEPS[round - 1], card = g.card!, bar = document.createElement("div"), good = document.createElement("u"), best = document.createElement("u"), mark = document.createElement("i");
+        const middle = step.once ? GOLDEN : .25 + Math.random() * .5, began = Date.now() + (round === 1 ? 1200 : 700);
+        const where = () => { const t = Math.max(0, Date.now() - began) / step.lap; return step.once ? Math.min(1, t) : t % 2 < 1 ? t % 2 : 2 - t % 2; };
+        bar.className = `vc-cat-bake${step.once ? " vc-cat-oven" : ""}`;
+        for (const [el, wide] of [[good, step.zone], [best, step.zone / 3]] as const) { el.style.left = `${(middle - wide / 2) * 100}%`; el.style.width = `${wide * 100}%`; }
+        mark.style.left = "0%";
+        bar.append(good, best, mark);
+        card.show(bar);
+        card.say(step.say);
+        const stop = (late = false) => {
+            if (g.over || g.baked.me[round] !== undefined || Date.now() < began) return;
+            const at = where(), off = Math.abs(at - middle), how = late || off > step.zone / 2 ? 0 : off <= step.zone / 6 ? 2 : 1;
+            mark.style.left = `${at * 100}%`;
+            g.baked.me[round] = how;
+            button.disabled = true;
+            card.say(`${["Oops...", "Nice!", "Perfect!! ✨"][how]}  ·  Waiting for ${this.o.name(them)}...`);
+            this.o.send([them], `${g.id}p${round}${how}`);
+            this.later(g, BAKE_TIME + 14_000, () => { if (!g.over && g.round === round && !g.marks) this.finish(g, undefined, `${this.o.name(them)} left`); });
+            this.taste(g);
+        };
+        const [button] = card.buttons([step.button, "vc-cat-yes vc-cat-pull", () => stop()]);
+        button.focus();
+        const tick = () => {
+            if (g.over || g.baked.me[round] !== undefined) return;
+            const now = Date.now();
+            if (now > began + (step.once ? step.lap : BAKE_TIME)) return stop(true);   // way too late
+            mark.style.left = `${where() * 100}%`;
+            this.later(g, 30, tick);
+        };
+        tick();
+    }
+    /** you both did this step: how did it go, and then the next one */
+    private taste(g: Game) {
+        const a = g.baked[g.a][g.round], b = g.baked[g.b][g.round];
+        if (a === undefined || b === undefined || g.marks || g.over) return;
+        g.marks = [a, b];
+        if (g.watching) {
+            const them = g.a === "me" ? g.b : g.a, missed = [g.a, g.b].filter((_, n) => !g.marks![n]);
+            g.card?.show();
+            g.card?.buttons(...(g.mine ? [] : [["Stop watching", "", () => this.end(g)] as [string, string, () => void]]));
+            g.card?.say(missed.length === 2 ? "Oops, flour everywhere!" : missed.length ? `${missed[0] === "me" ? "You" : this.o.name(missed[0])} missed!` : a + b === 4 ? "Perfect, both of you! ✨" : g.mine ? `Good teamwork with ${this.o.name(them)}!` : "Good teamwork!");
+        }
+        this.later(g, SHOW_TIME, () => {
+            g.marks = undefined;
+            if (g.round >= STEPS.length) {
+                const all = [g.a, g.b].flatMap(id => [1, 2, 3].map(n => g.baked[id][n])), stars = all.reduce((x, y) => x + y, 0);
+                // nobody took it out in time: burnt, no matter how well you stirred
+                g.cake = !a && !b || stars < 5 ? 0 : stars < 9 ? 1 : 2;
+                return this.finish(g, undefined, `${"⭐".repeat(Math.ceil(stars / 2))}${stars ? "  ·  " : ""}${stars} of 12`);
+            }
+            g.round++;
+            if (g.mine) this.bake(g, g.a === "me" ? g.b : g.a); else if (g.watching) g.draw?.();
+            this.taste(g);   // (the other one may be done with this step already)
+        });
+    }
+
     private pulled(g: Game) {
         if (g.kind === "k") {
             g.draw?.();
@@ -598,7 +675,8 @@ export class Games {
     }
     private result(g: Game) {
         const card = g.card!, them = g.a === "me" ? g.b : g.a, text = g.text ?? "", left = / left$/.test(text);
-        card.head(left ? text : !g.b && g.kind === "k" ? g.winner ? "Made it! 🏁" : "Out of breath! 😮‍💨" : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
+        card.show();
+        card.head(left ? text : g.kind === "b" ? ["It's burnt! 🔥 And there's flour everywhere", "You baked a cake! 🍰", "The most beautiful cake ever! 🎂"][g.cake ?? 0].replace("You", g.mine ? "You" : "They") : !g.b && g.kind === "k" ? g.winner ? "Made it! 🏁" : "Out of breath! 😮‍💨" : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
         card.say(left ? "" : text);
         const close = () => this.end(g);
         if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them]); else this.solo(g.kind); }], ["Close", "", close]);

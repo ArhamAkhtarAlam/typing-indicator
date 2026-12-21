@@ -380,3 +380,39 @@ export function bed(front: boolean) {
     }).join(""));
     return picture(rows, { "#": "#000", c: "#fff1dc", m: "#7f8fd9", d: "#5f6fba" });
 }
+
+// ---------- baking ----------
+export const table = () => picture(["#".repeat(50), `#${"orrooo".repeat(8)}#`, `#${"rooorr".repeat(8)}#`, "#".repeat(50), ...Array.from({ length: 11 }, () => `..#nn#${".".repeat(38)}#nn#..`), `..####${".".repeat(38)}####..`]);
+export const bowl = () => picture(["......##..##........", "....##oy##yo##......", "..##yyyyyyyyyy####..", ".#yydyyyyyydyyyyyy#.", "####################", "#bbbbbbbbbbbbbbbbbb#", "#boobbbbbbbbbbbbbNb#", ".#bobbbbbbbbbbbbNb#.", ".#bbbbbbbbbbbbbbNb#.", "..#bbbbbbbbbbbbNb#..", "...##bbbbbbbbbb##...", ".....##########....."]);
+export const spoon = () => picture([".##.", "#nn#", "#nn#", ...Array.from({ length: 9 }, () => ".#n#"), ".###"]);
+/** the cake glows inside */
+export const oven = () => picture([
+    "#".repeat(38), `#${"w".repeat(36)}#`, `#ww#r#ww#r#${"w".repeat(17)}#k#k#www#`.slice(0, 37).padEnd(37, "w") + "#", `#${"w".repeat(36)}#`, "#".repeat(38), `#ggg${"k".repeat(30)}ggg#`,
+    ...Array.from({ length: 15 }, (_, y) => `#gg#${Array.from({ length: 30 }, (_, x) => y > 6 && y < 13 && x > 7 && x < 22 ? y === 7 ? "d" : "n" : y === 13 && x > 4 && x < 25 ? "k" : (x + y) % 9 === 0 ? "y" : "f").join("")}#gg#`),
+    `#ggg${"k".repeat(30)}ggg#`, `#${"g".repeat(36)}#`, "#".repeat(38), "..###" + ".".repeat(28) + "###..",
+]);
+/** 0: burnt. 1: a cake! 2: the most beautiful one ever */
+export function cake(how: number) {
+    const w = 40, h = 38, rows = Array.from({ length: h }, () => Array<string>(w).fill("."));
+    const put = (x: number, y: number, c: string) => { if (c !== "." && rows[y]?.[x]) rows[y][x] = c; };
+    const layer = (wide: number, tall: number, bottom: number, body: string, icing: string) => {
+        for (let y = 0; y < tall; y++) for (let x = 0; x < wide; x++) {
+            const edge = !y || y === tall - 1 || !x || x === wide - 1;
+            put((w - wide) / 2 + x, bottom - tall + y, edge ? "#" : icing && y < 3 + (x % 6 < 3 ? 2 : 0) ? icing : (x * 3 + y * 5) % 13 === 0 && !icing ? "g" : body);
+        }
+    };
+    const stamp = (art: string[], x: number, y: number) => art.forEach((row, dy) => [...row].forEach((c, dx) => put(x + dx, y + dy, c)));
+    if (how === 0) { layer(26, 11, 36, "k", ""); layer(16, 5, 26, "k", ""); }
+    else if (how === 1) { layer(28, 13, 36, "d", "o"); stamp(["...e.", "..e..", ".###.", "#rpr#", "#rrr#", ".###."], 18, 18); }
+    else {
+        layer(32, 12, 36, "d", "p"); layer(24, 10, 25, "d", "o"); layer(16, 8, 16, "d", "p");
+        for (const x of [14, 19, 24]) stamp([".y.", ".f.", "#b#", "#o#", "#b#"], x - 1, 4);
+        for (const x of [8, 15, 22, 29]) stamp(["r"], x, 32);
+        for (const x of [12, 19, 26]) stamp(["b"], x, 22);
+    }
+    stamp([`.${"#".repeat(38)}.`, `..${"#".repeat(36)}..`], 0, 36);   // the plate
+    for (let x = 3; x < 37; x++) put(x, 36, "w");
+    return picture(rows.map(r => r.join("")));
+}
+/** smoke, or flour */
+export const puff = (flour: boolean) => picture(["...####...", ".##oooo##.", "#oooooooo#", "#oooooooo#", "#ooooowww#", ".##wwww##.", "...####..."], { "#": flour ? "#cfc6ba" : "#3a3a40", o: flour ? "#fffdf6" : "#77777f", w: flour ? "#eee6d8" : "#5b5b62" });
