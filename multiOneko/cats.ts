@@ -586,6 +586,7 @@ export const CAT_CSS = `
     background: #000a; color: #fff; font: 10px/1.5 VcPixel, var(--font-primary, sans-serif); -webkit-font-smoothing: none; white-space: nowrap; text-overflow: ellipsis; }
 #vc-cats > .vc-pond, .vc-pond-gear { position: absolute; left: 0; top: 0; }
 .vc-pond canvas, .vc-pond-gear canvas { display: block; image-rendering: pixelated; }
+#vc-cats > .vc-pond-gear { transform-origin: 0 0; }
 .vc-pond-gear i { position: absolute; left: 39px; top: 26px; animation: vc-pond-calm 1.8s steps(2) infinite; }
 .vc-pond-gear[data-bob=nibble] i { animation: vc-pond-nibble .24s steps(2) infinite; }
 .vc-pond-gear[data-bob=bite] i { animation: none; transform: translateY(4px); clip-path: inset(0 0 4px); }
