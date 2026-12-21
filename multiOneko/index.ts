@@ -4,7 +4,7 @@
  *
  * oneko (the cat that chases your mouse), but your friends' cats are there too, chasing their mice.
  *
- * - You see the cat of every friend who has this plugin and the same chat open (or any chat, in the settings).
+ * - You see the cat of every friend who has this plugin open in any chat (or only the same chat as you, in the settings).
  * - Only friends: for each friend in the chat, the plugin makes a code from the chat, you and that friend. The server
  *   pairs up people who sent the same code. It doesn't get your friend list or which chat it is as readable text.
  * - What's sent: your user ID, those codes, your mouse position in the Discord window, and your animal and its colour. The
@@ -36,10 +36,12 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore,
 
 import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
+import { coins, fishCoins, IDLE_A_DAY, itemOf, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { pixelEmoji } from "./pixel";
+import { DECOS, decoSeed, DISHES, readDecos } from "./things";
 import { mergeTrees, emptyTree, readTree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
@@ -86,6 +88,9 @@ const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
 const TREE_THINGS = /^\s*!emote\s+(hang|climb)\s*$/i;
+// "!emote shop", "!emote coins", "!emote pay @friend 20"
+const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
+const PAY = /^\s*!emote\s+pay\b([\s\S]*)$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
 const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
 // what you write -> what your animal does
@@ -140,8 +145,8 @@ const settings = definePluginSettings({
         type: OptionType.SELECT,
         description: "Whose cats are here. It goes both ways: the friends whose cats you see can also see yours",
         options: [
-            { label: "Friends who have the same chat open", value: "chat", default: true },
-            { label: "Friends in any chat (who picked this too), and the same chat", value: "anywhere" },
+            { label: "Friends who have the same chat open", value: "chat" },
+            { label: "Friends in any chat (who picked this too), and the same chat", value: "anywhere", default: true },
             { label: "Nobody, just my cat (nothing is sent)", value: "off" },
         ],
         onChange: () => refresh(),
@@ -177,6 +182,11 @@ const settings = definePluginSettings({
     treeAway: { type: OptionType.CUSTOM, default: false },
     treeAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },
     fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
+    // (not shown) your pretend coins, what you bought with them, which of that is at your pond, and how many you got from idle fishing today
+    coins: { type: OptionType.CUSTOM, default: START_COINS },
+    bought: { type: OptionType.CUSTOM, default: [] as string[] },
+    pondDecos: { type: OptionType.CUSTOM, default: [] as string[] },
+    idleCoins: { type: OptionType.CUSTOM, default: { day: "", n: 0 } },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -263,6 +273,49 @@ function showTank() {
     doAndTell("tank", [], tankSeed(settings.store.tank));
     showToast({ text: "Your friends here can see your aquarium now!", variant: "success" });
 }
+// ---------- coins ----------
+const purse = () => Math.max(0, Math.floor(settings.store.coins ?? START_COINS) || 0);
+function earn(n: number) {
+    settings.store.coins = Math.max(0, Math.min(purse() + n, MAX_COINS));
+    shop.refresh();
+}
+const bought = () => settings.store.bought ?? [];
+const price = (hat: string) => { const item = itemOf(hat); return item && !bought().includes(hat) ? item.price : undefined; };
+const shop: Shop = new Shop({
+    coins: purse,
+    bought,
+    buy(item) {
+        if (bought().includes(item.id) || purse() < item.price) return false;
+        earn(-item.price);
+        settings.store.bought = [...bought(), item.id];
+        if (item.section === "Pond") this.use(item, true);
+        return true;
+    },
+    using: item => item.section === "Hats" ? settings.store.wears === item.id : (settings.store.pondDecos ?? []).includes(item.id),
+    use(item, on) {
+        if (item.section === "Hats") { settings.store.wears = on ? item.id : "none"; showMine(); }
+        if (item.section !== "Pond") return;
+        settings.store.pondDecos = [...(settings.store.pondDecos ?? []).filter(id => id !== item.id), ...(on ? [item.id] : [])];
+        if (!fishing.open) return;
+        cats?.startPond("me", undefined, undefined, myDecos());
+        tellPond("pond");
+    },
+    look: hat => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, hat, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face),
+});
+const myDecos = () => (settings.store.pondDecos ?? []).filter(id => id in DECOS);
+/** a fish. By itself it only brings in a bit, and not all day long */
+function sellFish(weight: number, idle: boolean) {
+    let n = fishCoins(weight);
+    if (idle) {
+        const day = new Date().toDateString(), today = settings.store.idleCoins?.day === day ? settings.store.idleCoins.n : 0;
+        n = Math.min(1, IDLE_A_DAY - today);
+        if (n <= 0) return 0;
+        settings.store.idleCoins = { day, n: today + n };
+    }
+    earn(n);
+    return n;
+}
+
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
     set(key, value) { (settings.store as any)[key] = value; showMine(); },
@@ -270,6 +323,8 @@ const wardrobe = new Wardrobe({
     saved: () => [...(settings.store.savedLooks ?? [])],
     save(list) { settings.store.savedLooks = list.slice(0, MAX_SAVED); },
     copy: text => copyWithToast(text, "Copied the code!"),
+    price,
+    shop: () => shop.show("Hats"),
 });
 /** like typing it, but what it says about it comes back instead of going in the chat */
 function runCommand(command: string) {
@@ -281,14 +336,15 @@ const picker = new EmotePicker({
     friends: () => (cats?.here ?? []).filter(id => id !== "me").map(id => ({ id, name: nameOf(id) || "Someone" })),
     run: runCommand,
     dressUp: () => wardrobe.show(),
+    shop: () => shop.show(),
 });
 
 // your friends see you sitting there too. They forget it after a while, so it's told again now and then
 let pondTimer = 0;
-const tellPond = (name: string) => { if (quiet && settings.store.multiplayer !== "off") emoting.push({ name, with: name === "pond" ? cats?.pondWith("me") ?? [] : [], seed: newSeed() }); };
+const tellPond = (name: string) => { if (quiet && settings.store.multiplayer !== "off") emoting.push({ name, with: name === "pond" ? cats?.pondWith("me") ?? [] : [], seed: name === "pond" && myDecos().length ? decoSeed(myDecos()) : newSeed() }); };
 const fishing = new Fishing({
     begin(host) {
-        if (!cats?.startPond("me", undefined, host)) return false;
+        if (!cats?.startPond("me", undefined, host, myDecos())) return false;
         tellPond("pond");
         clearInterval(pondTimer);
         pondTimer = window.setInterval(() => tellPond("pond"), 60_000);
@@ -304,6 +360,7 @@ const fishing = new Fishing({
     caught: book => { settings.store.fishBook = book; },
     showOff: fish => doAndTell("fish", [], `${fish}`),
     keep: fish => { const ok = aquarium.keep(fish); if (ok) settings.store.tankOpen = true; return ok; },
+    earn: sellFish,
 });
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
@@ -381,7 +438,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
-    else if (name === "pond") { if (whose !== "me") cats?.startPond(whose, 600_000, friends[0]); }
+    else if (name === "pond") { if (whose !== "me") cats?.startPond(whose, 600_000, friends[0], readDecos(seed)); }
+    else if (name === "pay") { const n = readPay(seed); if (n && friends[0]) cats?.pay(whose, friends[0], n); }
+    else if (name === "paid") { if (friends.includes("me")) paid(seed); }
     else if (name === "gold") cats?.gold(whose);
     else if (name === "melt") cats?.melt(friends[0] ?? whose);
     else if (name === "ufo") cats?.abduct(whose, seed);
@@ -418,7 +477,7 @@ function putUpTree() {
     toldTree = 0;
 }
 function hangOne() {
-    const seed = cats?.nextHang();
+    const seed = cats?.nextHang(ownOrnaments(bought()));
     if (seed) doAndTell("hang", [], seed);
     return !!seed;
 }
@@ -470,6 +529,41 @@ function gotLetter(from: string, seed: string, text: string) {
     games?.letter(from, text.slice(0, MAX_LETTER));
 }
 
+// coins you gave that didn't arrive yet. Whoever gets them says so ("paid"), and if nobody does, you get them back
+const payments = new Map<string, { to: string; n: number; timer: number; back?: boolean; }>();
+const received = new Set<string>();
+function pay(to: string, n: number) {
+    const seed = paySeed(n, newSeed());
+    earn(-n);
+    perform("me", "pay", [to], seed);
+    gaming.push({ name: "pay", with: [to], seed });
+    const p = {
+        to, n, back: false, timer: window.setTimeout(() => {
+            p.back = true;
+            earn(n);
+            showToast({ text: `Your ${coins(n)} for ${nameOf(to) || "your friend"} didn't arrive, so you got them back. They may need to update the plugins.`, variant: "critical" });
+        }, 40_000),
+    };
+    payments.set(seed, p);
+}
+function paid(seed: string) {
+    const p = payments.get(seed);
+    if (!p) return;
+    clearTimeout(p.timer);
+    payments.delete(seed);
+    if (p.back) earn(-p.n);   // it took a while, but it did arrive
+    showToast({ text: `${nameOf(p.to) || "Your friend"} got your ${coins(p.n)}!`, variant: "success" });
+}
+function gotPaid(from: string, seed: string) {
+    const n = readPay(seed);
+    if (!n) return;
+    gaming.push({ name: "paid", with: [from], seed });
+    if (received.has(`${from} ${seed}`)) return;   // sent twice
+    received.add(`${from} ${seed}`);
+    earn(n);
+    showToast({ text: `${nameOf(from) || "A friend"} gave you ${coins(n)}! You have ${purse()} now`, variant: "success" });
+}
+
 /** hides everything on your screen for this many ms. 0 = show it again */
 function hide(ms: number) {
     clearTimeout(hideTimer);
@@ -503,7 +597,7 @@ async function leave() {
     if (userId && myToken()) await Native.sync(settings.store.serverUrl, { userId, token: myToken(), x: 0, y: 0, coat: "white", leave: true }).catch(() => { });
 }
 
-const first = (e: SentEmote) => e.name === "game" || e.name.startsWith("letter");   // these can't get lost
+const first = (e: SentEmote) => e.name === "game" || e.name === "pay" || e.name === "paid" || e.name.startsWith("letter");   // these can't get lost
 const again = (e: SentEmote) => { (first(e) ? gaming : emoting).unshift(e); };
 
 async function update(current: number) {
@@ -545,6 +639,7 @@ async function update(current: number) {
                 for (const e of res.emotes ?? []) if (isPal(e.id)) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
+                    if (e.name === "pay" && e.with.includes(userId)) gotPaid(e.id, e.seed);
                 }
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
@@ -653,6 +748,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
         "**`!emote tree`**: a Christmas tree to decorate with your friends",
+        "**`!emote shop`**: spend your pretend coins on hats, ornaments and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!pet @friend`**: gives their animal hearts",
         "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
         "Rub your mouse on any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
@@ -687,10 +783,28 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         const said = waitForTurn("climb", () => { const seed = cats?.climbSeed(); if (seed) doAndTell("climb", [], seed); });
         return said ? say(said) : { cancel: true };
     }
+    const shopping = msg.content.match(SHOPPING);
+    if (shopping) {
+        if (shopping[1]) { shop.show(); return { cancel: true }; }
+        return say(`You have ${coins(purse())}. You get more for fishing, baking and games, and \`!emote shop\` is where you spend them.`);
+    }
+    const paying = msg.content.match(PAY);
+    if (paying) {
+        const to = paying[1].match(/<@!?(\d+)>/)?.[1], amount = paying[1].replace(/<@!?\d+>/, "").trim(), n = /^\d{1,7}$/.test(amount) ? +amount : 0;
+        if (!to || to === AuthenticationStore.getId() || !n) return say("Like this: `!emote pay @friend 20`");
+        if (n > MAX_PAY) return say(`You can give ${MAX_PAY} at once.`);
+        if (n > purse()) return say(`You only have ${coins(purse())}.`);
+        if (settings.store.multiplayer === "off") return say("Giving coins needs multiplayer, and you turned that off in the settings.");
+        if (!cats?.has(to)) return say("Their animal isn't on your screen right now, so yours can't give them anything.");
+        if (!quiet || deaf.has(to)) return say("They can't get coins yet: they need to update the plugins and fully restart Discord.");
+        pay(to, n);
+        return { cancel: true };
+    }
     const dress = msg.content.match(DRESSUP);
     if (dress) {
         if (!dress[1]) { wardrobe.show(); return { cancel: true }; }
-        return say(wardrobe.wear(dress[1]) ? "You're wearing that look now! Your old one is still there if you saved it in `!dressup` → Codes." : "That isn't a look code. You can find yours in `!dressup` → Codes, it looks like `oneko-xbjaz...`");
+        const worn = wardrobe.wear(dress[1]);
+        return say(worn === "shop" ? "You're wearing that look now, but without the hat: that one is in `!emote shop`." : worn ? "You're wearing that look now! Your old one is still there if you saved it in `!dressup` → Codes." : "That isn't a look code. You can find yours in `!dressup` → Codes, it looks like `oneko-xbjaz...`");
     }
     const away = msg.content.match(HIDE);
     if (away?.[3] || UNHIDE.test(msg.content)) {
@@ -718,7 +832,9 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (text) sendLetter(to, text); else games?.write(to);
         return { cancel: true };
     }
-    const m = readEmote(msg.content);
+    // "!emote bake pizza @friend"
+    const dish = /^\s*!emote\b.*\bbake\b/i.test(msg.content) ? msg.content.match(new RegExp(`\\b(${DISHES.map(d => d.replace(/s$/, "s?")).join("|")})\\b`, "i"))?.[0] : undefined;
+    const m = readEmote(dish ? msg.content.replace(dish, " ") : msg.content);
     if (!m) return;
     const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
     const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
@@ -739,13 +855,14 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
             `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
             `**With two friends:** ${list(TRIOS)}`,
-            "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`), `bake` (make a cake together: click at the right time, or it burns)",
+            "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`), `bake` (make something together: click at the right moment. A surprise, or pick: `bake pizza @friend`. There's cake, cookies, pizza, bread, cupcakes and gingerbread)",
             "**More games:** `fish` (a pond on your screen: your animal sits down there, and you click the water when the bobber goes under. `fish idle` lets it fish by itself, also while Discord is minimised, `fish off` stops. Friends see it, and `fish @friend` or the Join sign at their pond lets you sit down with them), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (they choose where to hide on their screen, and then you look for them on yours: only the top of their head peeks out. Click it to find them), `hide @friend` (the other way around: you choose a spot, they look for you), `seek` alone (your own hides somewhere random)",
             "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
             "**Christmas tree:** `tree` (one for everyone here. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `climb` (please don't)",
+            "**Coins:** `shop` (hats, ornaments and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
@@ -764,7 +881,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!here.length) return say("Their animal isn't on your screen right now, so they can't play.");
         if (!quiet || here.every(id => deaf.has(id))) return say("They can't play yet: they need to update the plugins and fully restart Discord.");
         hide(0);
-        games?.ask(GAMES[m.name], here.slice(0, 8));
+        games?.ask(GAMES[m.name], here.slice(0, 8), dish ? DISHES.findIndex(d => d.startsWith(dish.toLowerCase())) : undefined);
         return { cancel: true };
     }
     if (isDuo(m.name) && TRIOS.includes(m.name)) {
@@ -877,7 +994,10 @@ export default definePlugin({
         cats.onMenu = (x, y) => picker.toggle(x, y);
         cats.onMelt = id => doAndTell("melt", id === "me" ? [] : [id], newSeed());
         cats.onJoin = id => { const said = runCommand(`!emote fish <@${id}>`); if (said) showToast({ text: said, variant: "default" }); };
-        cats.onFound = (hider, tenths) => doAndTell("found", [hider], `${tenths}`);
+        cats.onFound = (hider, tenths) => {
+            doAndTell("found", [hider], `${tenths}`);
+            if (hider !== "me") { earn(5); showToast({ text: "Found them! +5 coins", variant: "success" }); }
+        };
         cats.onPhoto = (shots, ids) => {
             if (!ids.includes("me")) return;   // only for whoever is on it
             // (not your own nicknames for them: the photo may end up in a chat)
@@ -905,6 +1025,7 @@ export default definePlugin({
             },
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
             fastest: tenths => settings.store.raceBest = tenths && (!settings.store.raceBest || tenths < settings.store.raceBest) ? tenths : settings.store.raceBest || 0,
+            earn,
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
@@ -947,6 +1068,8 @@ export default definePlugin({
         toldTree = 0;
         letters.forEach(l => clearTimeout(l.timer));
         letters.clear();
+        payments.forEach(p => clearTimeout(p.timer));
+        payments.clear();
         fishing.stop();
         picker.close();
         hidingPicker.close();
@@ -961,6 +1084,7 @@ export default definePlugin({
         cats?.stop();
         cats = undefined;
         wardrobe.close();
+        shop.close();
         aquarium.stop();
     },
 

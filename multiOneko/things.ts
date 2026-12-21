@@ -72,6 +72,7 @@ const BOW: Piece = { on: "hat", at: [6, 5], art: ["###.......###", "#pp##...##pp
 const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########."];
 const same = (p: Piece): Record<View, Piece> => ({ front: p, side: p, back: p });
 const FLOWER = ["..##...", ".#pp##.", "#pp#pp#", "#p#y#p#", "#pp#pp#", ".##pp#.", "...##..", "...e...", "..ee...", "...e...", "...e..."];
+const DUCK = ["...####.....", "..#yyyy#....", "..#ykyy#....", ".#ffyyy#..#.", "#fffyyy#.#y#", ".###yyy##yy#", "..#yyyyyyyy#", "..#yyddyyyy#", "...#yyyyyy#.", "....######.."];
 export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     santa: same(SANTA),
     bow: same(BOW),
@@ -133,6 +134,13 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
         front: { on: "eyes", at: [6, 1], art: ["#############", ".#wkk#.#wkk#.", ".#kkk#.#kkk#.", "..###...###.."] },
         side: { on: "eyes", at: [5, 1], art: ["########", "...#wkk#", "...#kkk#", "....###."] },
     },
+    // from the shop
+    duck: same({ on: "hat", at: [6, 9], art: DUCK }),
+    mushroom: same({ on: "hat", at: [7, 6], art: [".....#####.....", "...##rrrrr##...", "..#roorrrroo#..", ".#rroorrrroor#.", ".#rrrrroorrrr#.", "#orrrrroorrrro#", "#oorrrrrrrrroo#", "###############"] }),
+    strawberry: same({ on: "hat", at: [6, 7], art: ["......#......", "..##.#e#.##..", ".#ee##e##ee#.", "..#eeeeeee#..", ".#rreereerr#.", "#rrrrrrrrrrr#", "#ryrrryrrryr#", "#rrrryrrryrr#", "#############"] }),
+    antlers: same({ on: "hat", at: [9, 7], art: ["#.....#.....#.....#", "n#...#n#...#n#...#n", "#n#.#n#.....#n#.#n#", ".#n##n#.....#n##n#.", "..#nnn#.....#nnn#..", "...#nn#.....#nn#...", "....#nn#####nn#....", ".....#nnn#nnn#....."] }),
+    horns: same({ on: "hat", at: [7, 5], art: ["#.............#", "#r#.........#r#", "#rr#.......#rr#", "#rrr#.....#rrr#", ".#rrr#...#rrr#.", "..#rrr#.#rrr#..", "...####.####..."] }),
+    diamonds: same({ on: "hat", at: [7, 5], art: ["...#...#...#...", "..#b#.#b#.#b#..", ".#bob#bob#bob#.", ".#bbbbbbbbbbb#.", ".#bwbbpopbbwb#.", ".#aaaaaaaaaaa#.", ".#############."] }),
     // not in the settings: these go on by themselves in a voice chat
     headphones: {
         front: { on: "hat", at: [9, 1], art: ["...#############...", "..#kkkkkkkkkkkkk#..", ".#k#...........#k#.", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", ".##.............##."] },
@@ -157,10 +165,10 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret", "helmet", "sailorcap", "froghood", "nightcap", "tricorn", "chefhat"];
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret", "helmet", "sailorcap", "froghood", "nightcap", "tricorn", "chefhat", "duck", "mushroom", "strawberry", "antlers", "horns", "diamonds"];
 /** outfit -> what goes with it */
 export const MATCHING: Record<string, string> = { catgirl: "maidcap", catboy: "cap", foxboy: "mask", foxgirl: "ornament", dogboy: "propeller", doggirl: "straw", bunnyboy: "beret", bunnygirl: "bow", furry: "cowboy", wizard: "wizard", knight: "helmet", sailor: "sailorcap", frog: "froghood", pyjamas: "nightcap", pirate: "tricorn", chef: "chefhat", santa: "santa" };
-export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"], ["helmet", "Knight's helmet"], ["sailorcap", "Sailor hat"], ["froghood", "Frog hood"], ["nightcap", "Nightcap"], ["tricorn", "Pirate hat"], ["chefhat", "Chef's hat"]].map(([value, label]) => ({ value, label }));
+export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"], ["helmet", "Knight's helmet"], ["sailorcap", "Sailor hat"], ["froghood", "Frog hood"], ["nightcap", "Nightcap"], ["tricorn", "Pirate hat"], ["chefhat", "Chef's hat"], ["duck", "Rubber duck"], ["mushroom", "Mushroom"], ["strawberry", "Strawberry"], ["antlers", "Antlers"], ["horns", "Devil horns"], ["diamonds", "Diamond crown"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {
@@ -289,6 +297,25 @@ export function pond() {
         : lily(x, y) || (y % 5 === 1 && (x + y * 7) % 19 < 5 ? "4" : y < 21 ? "2" : "3"))).join(""));
     return picture(rows, { ...COLOURS, E: "#3d8a44", 1: "#245c94", 2: "#3f8fd0", 3: "#58ade6", 4: "#a8e0fb" });
 }
+/** from the shop: what can be at a pond, and where (from its top left). The place in this list goes to friends, so only ever add new ones at the end */
+export const DECOS: Record<string, [x: number, y: number, art: string[]][]> = {
+    lotus: [[17, 33, ["......#......", "...#.#p#.#...", "..#p#ppp#p#..", "..#pp#p#pp#..", "...#ppypp#...", ".eeee###eeee.", "..EEEEEEEEE.."]]],
+    ducks: [[13, 13, DUCK], [27, 17, [".###....", "#yky#.#.", "ffyy##y#", ".#yyyyy#", "..#####."]], [36, 14, [".###....", "#yky#.#.", "ffyy##y#", ".#yyyyy#", "..#####."]]],
+    gnome: [[33, -9, ["....##.....", "...#rr#....", "...#rr#....", "..#rrrr#...", "..#rrrr#...", ".#rrrrrr#..", ".########..", ".#dkddkd#..", ".#oddddo#..", "#oooooooo#.", ".#oooooo#..", "#b#oooo#b#.", "#bb#oo#bb#.", "#bbb##bbb#.", ".#bbbbbb#..", ".#kk##kk#..", ".###..###.."]]],
+    koi: [[44, 31, ["..####..##", ".#foof##f#", "#kooffoof#", ".#fofo##f#", "..####..##"]]],
+    lanterns: [[-1, 27, ["....#....", "...#g#...", "..#ggg#..", ".#ggggg#.", "#########", ".#yyyyy#.", ".#yofoy#.", ".#yyyyy#.", ".#######.", "...#g#...", "...#g#...", "..#ggg#..", ".#######."]], [68, 27, ["....#....", "...#g#...", "..#ggg#..", ".#ggggg#.", "#########", ".#yyyyy#.", ".#yofoy#.", ".#yyyyy#.", ".#######.", "...#g#...", "...#g#...", "..#ggg#..", ".#######."]]],
+};
+/** the numbers for friends: "deco" and then which ones. Nothing there = the usual pond */
+export const decoSeed = (names: string[]) => `deco${Object.keys(DECOS).reduce((n, name, i) => n + (names.includes(name) ? 2 ** i : 0), 0).toString(36)}`;
+export function readDecos(seed: unknown) {
+    const m = typeof seed === "string" && /^deco([0-9a-z]{1,4})$/.exec(seed), n = m ? parseInt(m[1], 36) : 0;
+    return Object.keys(DECOS).filter((_, i) => n >> i & 1);
+}
+/** a picture of it, for the shop */
+export const deco = (name: string) => picture(DECOS[name][0][2]);
+export const decoBits = (name: string) => DECOS[name].map(([x, y, art]) => ({ x, y, el: picture(art) }));
+export const coin = () => picture(["..####..", ".#yyyy#.", "#yoyyyd#", "#yoyddy#", "#yyyddy#", "#yyyyyd#", ".#dddd#.", "..####.."], { ...COLOURS, d: "#e09a1a" });
+
 /** the fishing rod, up from its paws and over the water, with the line hanging down */
 export function rod() {
     const rows = Array.from({ length: 40 }, () => Array(46).fill("."));
@@ -414,5 +441,54 @@ export function cake(how: number) {
     for (let x = 3; x < 37; x++) put(x, 36, "w");
     return picture(rows.map(r => r.join("")));
 }
+/** what you can bake. The place in this list goes to friends, so only ever add new ones at the end */
+export const DISHES = ["cake", "cookies", "pizza", "bread", "cupcakes", "gingerbread"];
+const COOKIE = ["..#####..", ".#ddndd#.", "#dnddddn#", "#ddddndd#", "#dnddddd#", ".#ddndd#.", "..#####.."], ICED = ["..#####..", ".#ppbpp#.", "#pypppep#", "#pppyppb#", "#pbppppp#", ".#ppepp#.", "..#####.."];
+const CUPCAKE = ["....###....", "....#r#....", "..##ppp##..", ".#pppwppp#.", "#ppwppppbp#", "#pppppwppp#", ".#########.", ".#bobobob#.", ".#bobobob#.", "..#bobob#..", "..#######.."], GINGER_MAN = ["...#####...", "..#nnnnn#..", "..#nonon#..", "..#nooon#..", ".###nnn###.", "#nnnnrnnnn#", "#onnnnnnno#", ".###nrn###.", "..#nnnnn#..", "..#nnrnn#..", ".#nnn#nnn#.", ".#nnn#nnn#.", ".#ooo#ooo#.", "..###.###.."];
+/** something that came out of the oven, on a plate. how: 0 burnt, 1 good, 2 the best ever */
+export function treat(dish: number, how: number) {
+    const name = DISHES[dish] ?? "cake";
+    if (name === "cake") return cake(how);
+    const w = 40, h = 40, floor = h - 2, best = how === 2, rows = Array.from({ length: h }, () => Array<string>(w).fill("."));
+    const put = (x: number, y: number, c: string) => { if (c !== "." && rows[y]?.[x]) rows[y][x] = c; };
+    const stamp = (art: string[], x: number, bottom: number, swap: Record<string, string> = {}) => art.forEach((row, dy) => [...row].forEach((c, dx) => put(x + dx, bottom - art.length + dy, swap[c] ?? c)));
+    /** a filled shape with an outline */
+    const shape = (inside: (x: number, y: number) => boolean, colour: (x: number, y: number) => string) => {
+        for (let y = 0; y < floor; y++) for (let x = 0; x < w; x++) if (inside(x, y))
+            put(x, y, inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1) && y < floor - 1 ? colour(x, y) : "#");
+    };
+    const oval = (cx: number, cy: number, rx: number, ry: number) => (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+    if (name === "cookies") {
+        for (const [x, up] of best ? [[2, 0], [15, 0], [28, 0], [8, 6], [21, 6], [15, 12]] : [[3, 0], [15, 0], [27, 0]]) stamp(best && (x + up) % 4 !== 3 ? ICED : COOKIE, x, floor - up);
+    } else if (name === "cupcakes") {
+        if (best) stamp(CUPCAKE, 14, floor - 11, { p: "y", w: "o", b: "r" });
+        for (const [x, frosting] of best ? [[1, "p"], [14, "l"], [27, "t"]] as const : [[6, "p"], [22, "o"]] as const) stamp(CUPCAKE, x, floor, { p: frosting });
+    } else if (name === "bread") {
+        const loaf = (cx: number, cy: number, rx: number, ry: number) => shape((x, y) => oval(cx, cy, rx, ry)(x, y) && y <= cy + ry * .6, (x, y) => (x - Math.round(cy - y) + 60) % 8 < 2 && y < cy + 2 ? "d" : y > cy + 1 ? "n" : "D");
+        if (best) loaf(19.5, floor - 17, 12, 7);
+        loaf(19.5, floor - 6, best ? 18 : 15, 9);
+    } else if (name === "pizza") {
+        const cy = floor - 8, rx = best ? 19 : 16, ry = best ? 7.5 : 6.5, on = [[-10, -1], [-4, 3], [-2, -3], [4, 1], [9, -2], [11, 2]];
+        shape((x, y) => oval(19.5, cy, rx, ry)(x, y) || oval(19.5, cy + 2, rx, ry)(x, y), (x, y) => !oval(19.5, cy, rx - 1, ry - 1)(x, y) ? "n" : !oval(19.5, cy, rx - 3, ry - 2)(x, y) ? "D"
+            : on.some(([a, b]) => Math.abs(x - 19.5 - a) < 2.2 && Math.abs(y - cy - b) < 1.3) ? "r" : best && (x * 5 + y * 7) % 17 === 0 ? "e" : best && (x * 3 + y * 11) % 19 === 0 ? "o" : "y");
+        if (best) for (const x of [12, 20, 28]) for (let i = 0; i < 7; i++) put(x + Math.round(Math.sin(i * 1.3)), cy - 11 - i, "w");   // steam
+    } else if (best) {   // a whole gingerbread house
+        const peak = 6, wall = (x: number, y: number) => y >= 18 && x >= 7 && x <= 32 || y >= peak + 4 && Math.abs(x - 19.5) <= (y - peak - 2) * 1.05 && y < 19;
+        shape(wall, () => "n");
+        for (let i = 0; i <= 17; i++) for (const side of [-1, 1]) {
+            const x = Math.round(19.5 + side * (i + .5)), y = peak + Math.round(i * .9);
+            for (let t = 0; t < 4; t++) put(x, y + t, t === 0 || t === 3 ? "#" : "o");
+            if (i % 5 === 2) { put(x, y - 1, "#"); put(x, y, "reb"[i % 3]); put(x, y + 1, "reb"[i % 3]); }
+        }
+        stamp(["..####..", ".#rrrr#.", "#rrrrrr#", "#rrrrrr#", "#rrrrry#", "#rrrrrr#", "#rrrrrr#", "#rrrrrr#", "#rrrrrr#"], 16, floor);
+        for (const x of [9, 26]) stamp(["ooooo", "oy#yo", "o###o", "oy#yo", "ooooo"], x, floor - 5);
+        stamp([".#.#.", "#r#r#", "#rrr#", ".#r#.", "..#.."], 17, 24);
+    } else for (const x of [7, 21]) stamp(GINGER_MAN, x, floor);
+    if (how === 0) rows.forEach((row, y) => row.forEach((c, x) => { if (c !== "." && c !== "#") row[x] = (x * 3 + y * 5) % 13 === 0 ? "g" : "k"; }));
+    for (let x = 1; x < w - 1; x++) { put(x, floor, x > 2 && x < w - 3 ? "w" : "#"); if (x > 1 && x < w - 2) put(x, floor + 1, "#"); }   // the plate
+    return picture(rows.map(r => r.join("")));
+}
+/** for a pizza, before it's one */
+export const dough = () => picture(["......########......", "...###dddddddd###...", ".##dddddddddddddd##.", "#ddddoddddddddddddd#", "#dddddddddddddodddd#", ".##dddddddddddddd##.", "...###dddddddd###...", "......########......"], { ...COLOURS, d: "#fbe7b8" });
 /** smoke, or flour */
 export const puff = (flour: boolean) => picture(["...####...", ".##oooo##.", "#oooooooo#", "#oooooooo#", "#ooooowww#", ".##wwww##.", "...####..."], { "#": flour ? "#cfc6ba" : "#3a3a40", o: flour ? "#fffdf6" : "#77777f", w: flour ? "#eee6d8" : "#5b5b62" });

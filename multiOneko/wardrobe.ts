@@ -9,11 +9,13 @@ import { HAT_OPTIONS } from "./things";
 export interface Look { animal: string; coat: string; pattern: string; patternColour: string; wears: string; skin: string; outfit: string; hair: string; face: string; }
 type Key = keyof Look;
 export interface Saved { name: string; code: string; }
-interface Options { get(): Look; set(key: Key, value: string): void; icon(kind: string): string; saved(): Saved[]; save(list: Saved[]): void; copy(text: string): void; }
+interface Options { get(): Look; set(key: Key, value: string): void; icon(kind: string): string; saved(): Saved[]; save(list: Saved[]): void; copy(text: string): void;
+    price?(hat: string): number | undefined;   // it's in the shop, and you don't have it yet
+    shop?(): void; }
 export const MAX_SAVED = 30;
 /** what you share: the same word your friends' plugins get anyway */
 export const codeOf = (word: string) => `oneko-${word}`;
-interface Choice { value: string; label: string; swatch?: string; }
+interface Choice { value: string; label: string; swatch?: string; price?: number; }
 
 const TABS: { name: string; keys: Key[]; for?: (animal: string) => boolean; }[] = [
     { name: "Animal", keys: ["animal"] },
@@ -125,17 +127,19 @@ export class Wardrobe {
             case "hair": return HAIR_OPTIONS;
             case "face": return FACE_OPTIONS;
             case "skin": return SKIN_OPTIONS.map(s => ({ ...s, swatch: SKINS[+s.value][0] }));
-            case "wears": return HAT_OPTIONS;
+            case "wears": return HAT_OPTIONS.map(h => ({ ...h, price: this.o.price?.(h.value) })).map(h => h.price ? { ...h, label: `${h.label}: ${h.price} coins` } : h);
         }
     }
 
-    /** wears a code. False if it isn't one */
-    wear(code: string) {
-        const look = settingsOf(code);
+    /** wears a code. False if it isn't one, "shop" if you don't have the hat (then you get the rest) */
+    wear(code: string): boolean | "shop" {
+        const look = settingsOf(code), shop = !!look && !!this.o.price?.(look.wears);
         if (!look) return false;
+        if (shop) look.wears = "none";
         for (const key of Object.keys(look) as Key[]) this.o.set(key, look[key]);
         if (this.root) this.draw();
-        return true;
+        if (shop && this.root) this.root.querySelector(".vc-dress-grid [role=status]")!.textContent = "The hat isn't yours yet. It's in the shop!";
+        return shop ? "shop" : true;
     }
 
     private codes(grid: Element, look: Look) {
@@ -204,7 +208,7 @@ export class Wardrobe {
             wrap.setAttribute("role", "group");
             wrap.setAttribute("aria-label", HEADINGS[key] ?? tab.name);
             for (const c of list) {
-                const b = button("", () => { this.o.set(key, c.value); this.draw(); this.root?.querySelector<HTMLElement>(`[data-key="${key}"][data-value="${c.value}"]`)?.focus(); });
+                const b = button("", () => { if (c.price) { this.close(); this.o.shop?.(); return; } this.o.set(key, c.value); this.draw(); this.root?.querySelector<HTMLElement>(`[data-key="${key}"][data-value="${c.value}"]`)?.focus(); });
                 b.dataset.key = key;
                 b.dataset.value = c.value;
                 b.title = c.label;
@@ -235,7 +239,7 @@ export class Wardrobe {
         const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
         const animal = pick(KINDS), look: Look = {
             animal, coat: pick(Object.keys(COATS)), pattern: Math.random() < .4 ? pick(PATTERN_OPTIONS).value : "none", patternColour: "auto",
-            wears: Math.random() < .7 ? pick(HAT_OPTIONS.slice(1)).value : "none", skin: pick(SKIN_OPTIONS).value,
+            wears: Math.random() < .7 ? pick(HAT_OPTIONS.slice(1).filter(h => !this.o.price?.(h.value))).value : "none", skin: pick(SKIN_OPTIONS).value,
             outfit: pick(OUTFIT_OPTIONS).value, hair: pick(HAIR_OPTIONS).value, face: pick(FACE_OPTIONS).value,
         };
         for (const key of Object.keys(look) as Key[]) this.o.set(key, look[key]);

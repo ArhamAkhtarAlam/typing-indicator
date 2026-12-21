@@ -14,13 +14,15 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
     ["Emotes", "Alone, or pick friends to do it together", solo("dance spin jump love laugh cry angry confused shock sparkle nap think idea purr scratch bonk zoomies").concat([["stop", "stop", -1]])],
     ["Friends", "Pick a friend first. The last two need two friends", [
         ...duo("hug kiss highfive boop pat cuddle nuzzle scarf waltz leapfrog picnic flower letter senpai chase snowball pillow fight beam stack potato"),
-        ["rain", "rain", 0], ["pyramid", "pyramid", 2], ["conga", "conga", 2]]],
+        ["rain", "rain", 0], ["pay 10", "pay 10", 1], ["pyramid", "pyramid", 2], ["conga", "conga", 2]]],
     ["Play", "Some work alone, some need a friend", [
         ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1], ["trip", "trip", 0],
         ["power up", "powerup", -1], ["clones", "clones", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0],
-        ["stargaze", "stargaze", -1], ["flower off", "flower off", -1]]],
+        ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1]]],
     ["Games", "Your friend has to click Yes first", [
-        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["bake a cake", "bake", 1], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
+        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
+    ["Bake", "Your friend has to click Yes first. Then you make it together", [
+        ["surprise", "bake", 1], ["cake", "bake cake", 1], ["cookies", "bake cookies", 1], ["pizza", "bake pizza", 1], ["bread", "bake bread", 1], ["cupcakes", "bake cupcakes", 1], ["gingerbread", "bake gingerbread", 1]]],
     ["Cozy", "Boxes and blanket forts", [
         ["box", "box", -1], ["blanket fort", "fort", -1], ["climb in", "box", 1], ["nap inside", "box sleep", -1], ["knock", "knock", 1], ["get out", "box off", -1]]],
     ["Xmas", "One tree for you and your friends. When it's full, someone is going to climb it", [
@@ -31,6 +33,7 @@ interface Options {
     friends(): { id: string; name: string; }[];   // the ones whose animals are here
     run(command: string): string | undefined;     // what it has to say about it, if anything
     dressUp(): void;
+    shop(): void;
 }
 
 export class EmotePicker {
@@ -54,13 +57,14 @@ export class EmotePicker {
         el.className = "vc-px vc-emo";
         el.setAttribute("role", "dialog");
         el.setAttribute("aria-label", "Emotes");
-        el.innerHTML = `<div class="vc-px-window"><div class="vc-px-head"><b>Emotes</b><button type="button" data-do="dress">Dress up</button><button type="button" data-do="close" aria-label="Close">✕</button></div>
+        el.innerHTML = `<div class="vc-px-window"><div class="vc-px-head"><b>Emotes</b><button type="button" data-do="shop">Shop</button><button type="button" data-do="dress">Dress up</button><button type="button" data-do="close" aria-label="Close">✕</button></div>
             <div class="vc-emo-tabs" role="tablist"></div><div class="vc-emo-friends" role="group" aria-label="With who"></div>
             <div class="vc-emo-grid" role="tabpanel"></div><p class="vc-emo-note" role="status" aria-live="polite"></p></div>`;
         // keys are for this window, not for the chat behind it
         el.addEventListener("keydown", e => { e.stopPropagation(); if (e.key === "Escape") this.close(); });
         el.querySelector<HTMLElement>("[data-do=close]")!.onclick = () => this.close();
         el.querySelector<HTMLElement>("[data-do=dress]")!.onclick = () => { this.close(); this.o.dressUp(); };
+        el.querySelector<HTMLElement>("[data-do=shop]")!.onclick = () => { this.close(); this.o.shop(); };
         this.drag(el.querySelector(".vc-px-head")!);
         document.body.append(el);
         this.draw();

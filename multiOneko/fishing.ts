@@ -19,6 +19,7 @@ interface Options {
     caught(book: Record<string, number>): void;
     showOff(fish: number): void;      // your animal holds it up, for everyone
     keep(fish: number): boolean;      // into your aquarium. False if it's full
+    earn?(weight: number, idle: boolean): number;   // coins for it (from how rare it is). Tells how many you got
 }
 const BITE = 1300;
 /** idle: how often one that bites isn't lost, how long one takes, and how often it looks at the clock while you're away */
@@ -112,22 +113,22 @@ export class Fishing {
     };
 
     // minimised: nothing to see, and the browser makes timers slow and late. So then it only looks at how much time went by
-    private away?: { last: number; time: number; next: number; got: Record<string, number>; fresh: number; };
+    private away?: { last: number; time: number; next: number; got: Record<string, number>; fresh: number; coins: number; };
     private onAway = () => {
         if (document.hidden) {
             if (!this.idle || this.away) return;
             this.biting = false;
-            this.away = { last: Date.now(), time: 0, next: wait(), got: {}, fresh: 0 };
+            this.away = { last: Date.now(), time: 0, next: wait(), got: {}, fresh: 0, coins: 0 };
             return this.later(AWAY_CHECK, this.catchUp);
         }
         if (!this.away) return;
         this.catchUp();
-        const { got, fresh } = this.away, n = Object.values(got).reduce((a, b) => a + b, 0);
+        const { got, fresh, coins } = this.away, n = Object.values(got).reduce((a, b) => a + b, 0);
         this.away = undefined;
         this.cast();
         if (!n) return;
         const text = document.createElement("p");
-        text.textContent = `While you were away: caught ${n}!${fresh ? ` ${fresh} new!` : ""}`;
+        text.textContent = `While you were away: caught ${n}!${fresh ? ` ${fresh} new!` : ""}${coins ? ` +${coins} coin${coins === 1 ? "" : "s"}` : ""}`;
         this.show(20_000, text, grid(FISH.filter(f => got[f[0]]), got));
     };
     private catchUp = () => {
@@ -142,10 +143,11 @@ export class Fishing {
         for (; a.time >= a.next; a.next = wait()) {
             a.time -= a.next;
             if (Math.random() >= LUCK) continue;
-            const [emoji] = FISH[pick()];
+            const [emoji, , weight] = FISH[pick()];
             if (!book[emoji]) a.fresh++;
             book[emoji] = (book[emoji] ?? 0) + 1;
             a.got[emoji] = (a.got[emoji] ?? 0) + 1;
+            a.coins += this.o.earn?.(weight, true) ?? 0;
             this.count++;
             any = true;
         }
@@ -199,11 +201,12 @@ export class Fishing {
         const i = pick(), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
         got[emoji] = (got[emoji] ?? 0) + 1;
         this.o.caught(got);
+        const coins = this.o.earn?.(weight, this.idle) ?? 0;
         this.o.bob("out");
         this.o.leap(emoji);
         this.say("Got one!");
         const text = document.createElement("p"), row = document.createElement("div");
-        text.textContent = `${fishName(n)}  ·  ${rarity(weight)}${fresh ? "  ·  NEW!" : ""}`;
+        text.textContent = `${fishName(n)}  ·  ${rarity(weight)}${fresh ? "  ·  NEW!" : ""}${coins ? `  ·  +${coins} coin${coins === 1 ? "" : "s"}` : ""}`;
         const button = (label: string, click: (b: HTMLButtonElement) => void) => {
             const b = document.createElement("button");
             b.type = "button"; b.textContent = label; b.onclick = () => click(b);

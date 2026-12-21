@@ -11,7 +11,7 @@ import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
 import { loadFont } from "./pixel";
 import { climbSeed, emptyTree, hangSeed, isFull, isNewer, mergeTrees, nextRound, ornament, readClimb, readHang, SPOTS, Tree, TREE, treeLights, treePicture } from "./tree";
-import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, rod, bobber, ufo, beamLight, bowl, cake, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = [...Object.keys(SHEETS).filter(k => !PEOPLE.includes(k)), ...PEOPLE];
@@ -223,6 +223,7 @@ const ICONS = {
     rock: [".........", "..####...", ".#gggg##.", "#ggoggggs", "#gggggggs", "#gggggggs", ".#gggggs.", "..#####.."].map(l => l.replace(/s/g, "#")),
     paper: [".######..", ".#oooo##.", ".#obbo##.", ".#ooooo#.", ".#obbbo#.", ".#ooooo#.", ".#obbbo#.", ".#######."],
     scissors: ["#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", ".rr#.#rr.", "r..r.r..r", ".rr...rr."],
+    coin: ["...###...", "..#yyy#..", ".#yoyyd#.", ".#yoydy#.", ".#yyydy#.", ".#yyyyd#.", "..#ddd#..", "...###..."],
     fish: [".........", "..####..#", ".#bbbb###", "#bobbbbb#", "#bbbbbbb#", ".#bbbb###", "..####..#", "........."],
     bonk: ["....#....", ".##.#.##.", ".#y#y#y#.", "..#yyy#..", "##yyyyy##", "..#yyy#..", ".#y#y#y#.", ".##.#.##."],
 };
@@ -603,6 +604,12 @@ export const CAT_CSS = `
 .vc-pond canvas, .vc-pond-gear canvas { display: block; image-rendering: pixelated; }
 #vc-cats > .vc-pond-gear { transform-origin: 0 0; }
 .vc-pond-gear i { position: absolute; left: 39px; top: 26px; animation: vc-pond-calm 1.8s steps(2) infinite; }
+.vc-pond-deco { position: absolute; }
+.vc-pond-deco[data-deco=ducks] { animation: vc-pond-calm 1.4s steps(2) infinite alternate; }
+.vc-pond-deco[data-deco=koi] { opacity: .75; animation: vc-pond-koi 14s linear infinite; }
+.vc-pond-deco[data-deco=lanterns] { filter: drop-shadow(0 0 4px #ffd23f); animation: vc-pond-glow 2.6s steps(3) infinite alternate; }
+@keyframes vc-pond-koi { 0% { transform: translateX(0); } 48% { transform: translateX(-28px); } 50% { transform: translateX(-28px) scaleX(-1); } 98% { transform: scaleX(-1); } 100% { transform: translateX(0); } }
+@keyframes vc-pond-glow { from { filter: drop-shadow(0 0 2px #ffd23f); } to { filter: drop-shadow(0 0 6px #ffd23f); } }
 .vc-pond-gear[data-bob=nibble] i { animation: vc-pond-nibble .24s steps(2) infinite; }
 .vc-pond-gear[data-bob=bite] i { animation: none; transform: translateY(4px); clip-path: inset(0 0 4px); }
 .vc-pond-gear[data-bob=bite] > canvas { animation: vc-pond-nibble .16s steps(2) infinite; }
@@ -615,7 +622,7 @@ export const CAT_CSS = `
 @keyframes vc-pond-calm { to { transform: translateY(2px); } }
 @keyframes vc-pond-nibble { to { transform: translateY(2px); } }
 @keyframes vc-pond-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .vc-pond-gear i, .vc-pond-gear > canvas, .vc-pond-gear s { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .vc-pond-gear i, .vc-pond-gear > canvas, .vc-pond-gear s, .vc-pond-deco { animation: none !important; } }
 .vc-cat-heart { left: 12px; top: -4px; animation: vc-cat-heart 1.2s ease-out forwards; }
 @keyframes vc-cat-heart { from { opacity: 1; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), -38px) scale(1.15); } }
 #oneko { display: none !important; }
@@ -1612,7 +1619,7 @@ class Props {
     }
 }
 
-interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; }>; }
+interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; decos: string[]; }>; }
 /** where they sit around a pond: x, y, and how high the rod is held (so everyone's bobber is in its own spot in the water) */
 const SEATS: [x: number, y: number, rod: number][] = [[-58, 0, 22], [58, 0, 22], [-40, -22, 12], [40, -22, 12]];
 const CLICKS = ["mousedown", "mouseup", "click", "auxclick", "contextmenu"] as const;
@@ -1718,9 +1725,11 @@ export class Cats {
         const baking = () => !show.over && show.round === 3, done = (how: number) => () => show.over && show.cake === how;
         when(table(), () => !baking(), () => ({ x, y: y + 12 }));
         when(oven(), baking, i => ({ x: x + (i % 8 < 1 ? 1 : 0), y: y + 4 }));
-        when(spoon(), () => !show.over && show.round === 2, i => ({ x: x + Math.sin(i * .9) * 5, y: y - 11, turn: Math.sin(i * .9) * 14 }));
-        when(bowl(), () => !show.over && show.round! < 3, i => ({ x: x + (show.round === 2 && i % 4 < 2 ? 1 : 0), y: y - 1 }));
-        for (const how of [0, 1, 2]) when(cake(how), done(how), () => ({ x, y: y - 13 - Math.max(0, 6 - game.over) * 3 }));
+        const pizza = DISHES[show.dish ?? 0] === "pizza";
+        if (pizza) when(dough(), () => !show.over && show.round === 2, i => ({ x: x + Math.sin(i / 7) * 3, y: y - 8 - Math.abs(Math.sin(i / 7)) * 34, turn: i * 24 }));   // up in the air
+        else when(spoon(), () => !show.over && show.round === 2, i => ({ x: x + Math.sin(i * .9) * 5, y: y - 11, turn: Math.sin(i * .9) * 14 }));
+        when(bowl(), () => !show.over && show.round! < (pizza ? 2 : 3), i => ({ x: x + (show.round === 2 && i % 4 < 2 ? 1 : 0), y: y - 1 }));
+        for (const how of [0, 1, 2]) { const el = treat(show.dish ?? 0, how), up = el.height / 2 - 6; when(el, done(how), () => ({ x, y: y - up - Math.max(0, 6 - game.over) * 3 })); }
         for (let n = 0; n < 6; n++) {
             const up = (i: number) => (i + n * 6) % 36;
             when(puff(false), () => done(0)() || baking() && !!show.marks?.includes(0), i => ({ x: x + (n % 3 - 1) * 8 + Math.sin(up(i) / 4) * 4, y: y - 26 - up(i) }));
@@ -1805,13 +1814,13 @@ export class Cats {
     private ponds = new Set<Pond>();
     onJoin?: (id: string) => void;   // you clicked Join at this friend's pond
     private pondOf(id: string) { return [...this.ponds].find(p => p.fishers.has(id)); }
-    /** a pond next to it (or the one of a friend, if there's still room), and it sits down there with a fishing rod. ms: for friends', in case we never hear that they stopped */
-    startPond(id: string, ms = Infinity, host?: string) {
+    /** a pond next to it (or the one of a friend, if there's still room), and it sits down there with a fishing rod. ms: for friends', in case we never hear that they stopped. decos: what they bought for it */
+    startPond(id: string, ms = Infinity, host?: string, decos: string[] = []) {
         const cat = this.cats.get(id), until = Date.now() + ms, old = this.pondOf(id);
         if (!cat || !this.root) return false;
         const theirs = host === undefined || host === id ? undefined : this.pondOf(host);
         let p = theirs && theirs !== old && this.pondRoom(host!) ? theirs : old;
-        if (p && p === old) { p.fishers.get(id)!.until = until; return true; }
+        if (p && p === old) { Object.assign(p.fishers.get(id)!, { until, decos }); this.dressPond(p); return true; }
         if (old) this.endPond(id);
         if (!p) {
             const x = Math.round(Math.min(Math.max(124, cat.x + 74), Math.max(124, wide() - 90))), y = Math.round(Math.min(Math.max(110, cat.y), high() - 190 / scale));
@@ -1839,7 +1848,8 @@ export class Cats {
         // from the right side it's the other way around
         gear.style.transform = `translate(${p.x + dx + (dx < 0 ? 8 : -8)}px, ${p.y + dy - up}px)${dx < 0 ? "" : " scaleX(-1)"}`;
         this.root.append(gear);
-        p.fishers.set(id, { gear, seat, seen: 0, until });
+        p.fishers.set(id, { gear, seat, seen: 0, until, decos });
+        this.dressPond(p);
         this.signs();
         return true;
     }
@@ -1851,7 +1861,21 @@ export class Cats {
         const cat = this.cats.get(id);
         if (cat) cat.dozing = false;
         if (!p.fishers.size) { p.el.remove(); p.sign.remove(); this.ponds.delete(p); }
+        else this.dressPond(p);
         this.signs();
+    }
+    /** what everyone who's fishing there bought, together */
+    private dressPond(p: Pond) {
+        const names = [...new Set([...p.fishers.values()].flatMap(f => f.decos))].sort();
+        if (p.el.dataset.decos === names.join()) return;
+        p.el.dataset.decos = names.join();
+        p.el.querySelectorAll(".vc-pond-deco").forEach(el => el.remove());
+        for (const name of names) for (const { x, y, el } of decoBits(name)) {
+            el.classList.add("vc-pond-deco");
+            el.dataset.deco = name;
+            el.style.left = `${x}px`; el.style.top = `${y}px`;
+            p.el.append(el);
+        }
     }
     pondRoom(id: string) { return (this.pondOf(id)?.fishers.size ?? SEATS.length) < SEATS.length; }
     /** everyone else at the same pond */
@@ -1989,7 +2013,7 @@ export class Cats {
     }
 
     /** what to hang on it next. Nothing back = it's full */
-    nextHang() { return this.tree && !this.tree.fall ? hangSeed(this.tree.state) : undefined; }
+    nextHang(extra?: number[]) { return this.tree && !this.tree.fall ? hangSeed(this.tree.state, extra) : undefined; }
     /** it brings something to the tree and jumps up to hang it there */
     hang(id: string, seed: string) {
         const h = readHang(seed), t = this.tree, cat = this.cats.get(id);
@@ -2226,6 +2250,17 @@ export class Cats {
         });
     }
 
+    /** coins fly from one to the other */
+    pay(from: string, to: string, n: number) {
+        const a = this.cats.get(from), b = this.cats.get(to), many = n < 5 ? n : n < 50 ? 5 : 8;
+        if (!a || !b || a === b || this.hidden) return;
+        a.cheer("coin", `-${n}`);
+        for (let c = 0; c < many; c++) this.play(coin(), i => {
+            const t = (i - 6 - c * 2) / 12;
+            return t > 1 ? undefined : t < 0 ? { x: -99, y: -99 } : { x: a.x + (b.x - a.x) * t, y: a.y - 14 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 46, turn: i % 4 * 90 };
+        });
+        setTimeout(() => this.cats.get(to) === b && b.cheer("coin", `+${n} coin${n === 1 ? "" : "s"}!`), 1800);
+    }
     /** someone caught a fish and holds it up */
     showFish(id: string, name: string) { this.cats.get(id)?.cheer("fish", name); }
 

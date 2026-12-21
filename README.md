@@ -213,7 +213,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 
 ## Bonus plugin: MultiplayerOneko
 
-[oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin and the same chat open run around on your screen too, each chasing their own mouse.
+[oneko](https://github.com/adryd325/oneko.js) (the cat that chases your mouse, also in Vencord as *oneko*), but multiplayer 🐈🐈. Friends who have this plugin run around on your screen too, each chasing their own mouse.
 
 - **Pet them:** rub your mouse on a cat. It gets hearts on both screens, and its owner sees who did it. `!pet @friend` in chat works too.
 - **Pick your animal:** cat, dog, fox, bunny, bear or mouse. Or a catboy, catgirl, foxboy, foxgirl, dogboy, doggirl, bunnyboy, bunnygirl, furry or protogen (each with their own clothes, hair and eyes, but you can swap the outfit and hairstyle and pick a skin colour in the settings). They come in 28 colours: light and dark ones, and rainbow 🌈. Friends see your pick too.
@@ -252,7 +252,9 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Stargazing:** `!emote stargaze` and everyone on your screen sits together looking up at twinkling stars (with a moon at night). When a shooting star goes by they make a wish, and at the end they fall asleep.
 - **One scarf for two:** `!emote scarf @friend` wraps your animals up in one long striped scarf for a little walk together.
 - **Christmas tree:** `!emote tree` puts up a little tree on your screen and your friends' screens. Click it (or `!emote hang`) and your animal brings an ornament and hangs it up. You all decorate the same tree, and the star comes last. Then it lights up... until someone climbs it and the whole thing falls over, and you can start again. `!emote climb` if you can't wait. Drag it to move it, and `!emote tree off` puts it away on your screen.
-- **Baking:** `!emote bake @friend` and you make a cake together. Crack the eggs, stir, and take it out of the oven: you both click at the right time in every step. Do it well and you get a cake with three layers. Miss too often and it's burnt, and you're both covered in flour.
+- **Baking:** `!emote bake @friend` and you bake a surprise together, or pick what: `!emote bake pizza @friend`. There's cake, cookies, pizza, bread, cupcakes and gingerbread. You both click at the right time in every step, and the last one is taking it out of the oven. Do it well and you get a special one, like a cake with three layers or a whole gingerbread house. Miss too often and it's burnt, and you're both covered in flour.
+- **Coins:** you get pretend coins for fishing (rare fish are worth more), baking and playing games, and everyone starts with 50. `!emote coins` says how many you have. `!emote pay @friend 20` gives some away: they fly over to your friend's animal. They're only for fun, there's no real money anywhere, and nobody can steal them. Idle fishing brings in up to 100 a day.
+- **Shop:** `!emote shop` sells new hats, ornaments for the Christmas tree and decorations for your pond, like a gnome or a family of ducks. Friends see all of it (once they have this version). Everything you could already wear stays free.
 - **Picnic:** `!emote picnic @friend`. There's always one sandwich left, and someone always steals it.
 - **Blanket:** when two or more animals nap in the bed, they shuffle together under one blanket.
 - **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
@@ -268,13 +270,13 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Emotes for three:** `!emote pyramid @friend @friend` (they carry you) and `!emote conga @friend @friend` (works with more friends too).
 - **Feelings:** your animal reacts to what you write, like `lol`, 😭 or ❤️. You can turn that off.
 - **Naps:** minimize Discord and your cat falls asleep on your friends' screens. Two cats resting next to each other get hearts.
-- **Settings:** your animal and its colour, how big everyone is on your screen, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (both of you need to pick that), or nobody.
+- **Settings:** your animal and its colour, how big everyone is on your screen, touching and feelings on or off, names on or off, and whose cats you see: friends in the same chat, friends in any chat (the default for new installs, and both of you need to have it on), or nobody.
 
 The other animals are drawn by [`tools/oneko/draw.py`](tools/oneko/draw.py), starting from oneko's cat, and the ones on two legs by [`people.py`](tools/oneko/people.py). Friends with an older version see them as a white cat.
 
 Cats never block clicks. It hides the normal oneko's cat, so you don't get two.
 
-**What gets shared:** only friends can see your cat, but they can tell you have the same chat open. The plugin sends your user ID, your mouse position inside the Discord window, your animal and its colour, your emotes, and one scrambled code per friend in the chat to the TypingVerbs server, which keeps it in memory for 10 seconds (70 while your cat sleeps) and never saves it. Set *multiplayer* to *Nobody* to send nothing.
+**What gets shared:** only friends can see your cat, but they can tell that you have Discord open (or, if you pick *the same chat*, that you have that chat open). The plugin sends your user ID, your mouse position inside the Discord window, your animal and its colour, your emotes, and one scrambled code per friend (or per friend in the chat) to the TypingVerbs server, which keeps it in memory for 10 seconds (70 while your cat sleeps) and never saves it. Set *multiplayer* to *Nobody* to send nothing.
 
 Windows, this plugin only:
 

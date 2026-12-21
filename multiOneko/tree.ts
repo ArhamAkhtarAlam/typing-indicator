@@ -24,7 +24,14 @@ const ORNAMENTS = [
     [".##.##.", "#pr#rr#", "#rrrrr#", ".#rrr#.", "..#r#..", "...#..."],
     [".####.##", "#obbb#b#", "#b#bbbb#", "#bbbb#b#", ".####.##"],
     ["#####..", "#ooo#..", "#rrr#..", "#rrr##.", "#rrrrr#", ".#####."],
+    // from the shop
+    ["#.....#", "##...##", "#o###o#", "#ooooo#", "#okoko#", "#oopoo#", ".#####."],
+    ["..####..", ".#ppyp#.", "#pb##pp#", "#pp##bp#", ".#yppp#.", ".#dddd#.", "..####.."],
+    ["..kkk..", "..kkk..", ".kkkkk.", ".#ooo#.", "#okoko#", ".#ofo#.", "#rrrrr#", "#ooooo#", "#ookoo#", ".#####."],
+    ["..###..", ".#wbw#.", "#wpwow#", "#bwyww#", "#wowbp#", ".#wpw#.", "..###.."],
 ];
+/** the ones everyone has. (Friends can have newer ones than you: those look like the first one) */
+const FREE = 12;
 const STAR_ART = [".....#.....", "....#y#....", "....#y#....", "#####y#####", "#yyyoyyyyy#", ".#yyyyyyy#.", "..#yyyyy#..", "..#yyyyy#..", ".#yyy#yyy#.", ".#y##.##y#.", ".##.....##."];
 /** what an animal carries to the tree */
 export const ornament = (spot: number, kind: number) => picture(spot === STAR ? STAR_ART : ORNAMENTS[kind - 1] ?? ORNAMENTS[0]);
@@ -38,22 +45,23 @@ export const isNewer = (a: number, b: number) => a !== b && (a - b + ROUNDS) % R
 const two = (n: number) => n.toString(36).padStart(2, "0");
 export const treeSeed = (t: Tree) => two(t.round) + t.hung.map(k => k.toString(36)).join("");
 export function readTree(seed: unknown): Tree | undefined {
-    if (typeof seed !== "string" || !/^[0-9a-z]{2}[0-9a-c]{13}[01]$/.test(seed)) return undefined;
+    if (typeof seed !== "string" || !/^[0-9a-z]{2}[0-9a-z]{13}[01]$/.test(seed)) return undefined;
     return { round: parseInt(seed.slice(0, 2), 36), hung: [...seed.slice(2)].map(c => parseInt(c, 36)) };
 }
 /** everyone's tree ends up the same, also when two friends hang something at the same time */
 export const mergeTrees = (a: Tree, b: Tree): Tree => isNewer(b.round, a.round) ? b : isNewer(a.round, b.round) ? a
     : { round: a.round, hung: a.hung.map((k, i) => Math.max(k, b.hung[i])) };
 
-/** a random thing on a random empty spot, and the star when everything else is there. Nothing back = it's full */
-export function hangSeed(t: Tree) {
+/** a random thing on a random empty spot, and the star when everything else is there. Nothing back = it's full. extra: the ones you bought */
+export function hangSeed(t: Tree, extra: number[] = []) {
     const empty = t.hung.flatMap((k, i) => k || i === STAR ? [] : [i]);
     if (!empty.length && t.hung[STAR]) return undefined;
     const spot = empty.length ? empty[Math.floor(Math.random() * empty.length)] : STAR;
-    return two(t.round) + spot.toString(36) + (spot === STAR ? 1 : 1 + Math.floor(Math.random() * ORNAMENTS.length)).toString(36);
+    const kind = spot === STAR ? 1 : extra.length && Math.random() < .5 ? extra[Math.floor(Math.random() * extra.length)] : 1 + Math.floor(Math.random() * FREE);
+    return two(t.round) + spot.toString(36) + kind.toString(36);
 }
 export function readHang(seed: string) {
-    const m = /^([0-9a-z]{2})([0-9a-d])([1-9a-c])$/.exec(seed), spot = m ? parseInt(m[2], 36) : 0;
+    const m = /^([0-9a-z]{2})([0-9a-d])([1-9a-z])$/.exec(seed), spot = m ? parseInt(m[2], 36) : 0;
     return m ? { round: parseInt(m[1], 36), spot, kind: spot === STAR ? 1 : parseInt(m[3], 36) } : undefined;
 }
 /** (the letters are there so the ID of a message is never one of these) */
