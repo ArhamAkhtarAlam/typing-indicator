@@ -37,6 +37,7 @@ OWN = {
     "santa": dict(c="#d8343f", C="#a8232f", h="#f0666f", b="#d8343f", B="#a8232f", t="#33293d", g="#f2bf4a", u="#fefefe", y="#33293d", z="#33293d"),
 }
 MORE = list(OWN)[10:]   # (those)
+COLOURS.update(R="#ff4d6d", W="#8fdcff")
 COLOURS.update(x="#96403f", i="#2f86e6", t="#e8476a", q="#4b5fa8", Q="#36457f")
 # in the pictures every letter can only be one colour, so these get a letter of their own
 LETTER = {(kind, c): chr(0xE000 + 16 * n + m) for n, (kind, own) in enumerate(OWN.items()) for m, c in enumerate(own)}
@@ -545,9 +546,34 @@ R["sleep1"] = R["sleep2"] = dict(view="sleep")
 
 HX, HY = 8, 6   # where heads normally are
 
-def eyes(g, x, y, kind, visor, side=False, turn=0):
+# faces you can pick: eyes (front, side) and a mouth (front, side). None = like normal. cats.ts sends the place in this list (+1), so only add at the end
+FACES_ = {
+    "sparkly": (["eee", "eww", "eiw"], ["ee", "ww", "iw"], None, None),
+    "sleepy": (["...", "eee", "eii"], ["..", "ee", "ii"], [".xx.", ".xx."], None),
+    "cat": (["eee", "iei", "iei"], ["ee", "ie", "ie"], ["xxxx", ".w.."], ["xx", ".w"]),
+    "happy": ([".e.", "e.e", "..."], [".e.", "e.e"], [".xx.", "xRRx"], ["xx", "RR"]),
+    "wink": (["eee", "ewi", "eii"], ["ee", "we", "ii"], ["xxxx", ".RR."], ["xx", ".R"]),
+    "smug": (["...", "eee", "ewi"], ["..", "ee", "we"], ["...x", "xxx."], ["x.", ".x"]),
+    "teary": (["eee", "eww", "eii"], ["ee", "ww", "ii"], [".xx.", "x..x"], ["xx"]),
+    "hearts": (["R.R", "RRR", ".R."], ["R.", "RR", "R."], [".xx.", "xRRx"], ["xx", "RR"]),
+    "dots": (["...", "ee.", "ee."], ["..", "ee", "ee"], ["x..x", ".xx."], ["xx"]),
+    "calm": (["...", "...", "eee"], ["..", "..", "ee"], ["x..x", ".xx."], ["xx"]),
+    "derp": (["eee", "ewi", "eii"], ["ee", "we", "ii"], ["xxxx", "..RR"], ["xx", ".R"]),
+}
+FACE_NAMES = list(FACES_)
+
+def eyes(g, x, y, kind, visor, side=False, turn=0, style=None):
     """x, y: the head's top left corner"""
     top = y + 7
+    look = FACES_.get(style)
+    if look and not visor and kind != "shut" and (kind != "wide" or style in ("happy", "hearts")):
+        for n, ex in enumerate([11] if side else [4 + turn // 2, 9 + turn // 2]):
+            rows = look[1] if side else look[0]
+            if not side and n == 1 and style == "wink": rows = [".e.", "e.e", "..."]
+            if not side and n == 1 and style == "derp": rows = ["...", ".e.", "..."]
+            put(g, rows, x + ex, top - 1)
+            if style == "teary": put(g, ["W"] if side else ["..W"], x + ex, top + 2)
+        return
     if visor:
         for n, ex in enumerate([11] if side else [4 + turn // 2, 10 + turn // 2]):
             ex += x
@@ -564,15 +590,16 @@ def eyes(g, x, y, kind, visor, side=False, turn=0):
         else: put(g, ["eee", "ewi", "eii"], ex, top)
 
 MOUTHS = {"cat": ["x..x", ".xx."], "fox": [".xxx", "..w."], "dog": ["xxxx", ".pp."], "bunny": [".xx.", ".ww."]}
-def face(L, x, y, animal, side=False, turn=0):
+def face(L, x, y, animal, side=False, turn=0, style=None):
     """blush and a mouth"""
     def on(rows, px, py):
         for j, row in enumerate(rows):
             for i, c in enumerate(row):
                 if c != "." and 0 <= px + i < 32 and L["soft"][py + j][px + i] == ".": L["soft"][py + j][px + i] = c
-    if side: on(["pp"], x + 9, y + 9); on(["xx"], x + 12, y + 11); return
+    mouth = FACES_.get(style, (0, 0, None, None))
+    if side: on(["pp"], x + 9, y + 9); on(mouth[3] or ["xx"], x + 12, y + 11); return
     L["head"][y + 11] = ["k" if c == "d" else c for c in L["head"][y + 11]]
-    on(MOUTHS[animal], x + 6 + turn // 2, y + 10)
+    on(mouth[2] or MOUTHS[animal], x + 6 + turn // 2, y + 10)
     on(["pp"], x + 3 + turn // 2, y + 9); on(["pp"], x + 11 + turn // 2, y + 9)
 
 def headband(g, x, y, side):
@@ -598,11 +625,11 @@ def stack(layers, fur):
                 top[y][x] = layer
     return g, top
 
-def draw(name, kind, stamp, wear=None):
+def draw(name, kind, stamp, wear=None, style=None):
     """Returns (its pixels, which ones are ears, which are the tail, where the head is)"""
-    return draw_layers(name, kind, stamp, wear)[:4]
+    return draw_layers(name, kind, stamp, wear, style)[:4]
 
-def draw_layers(name, kind, stamp, wear=None):
+def draw_layers(name, kind, stamp, wear=None, style=None):
     """wear: whose outfit, or one of MORE. Nothing = its own"""
     wear = wear or kind
     who, r = PEOPLE[kind], R[name]
@@ -632,7 +659,7 @@ def draw_layers(name, kind, stamp, wear=None):
         head = art(VISOR if visor else FUR if fur else heads[0])[:14]
         put(L["head"], head, hx, hy)
         eyes(L["eyes"], hx, hy, "shut", visor)
-        if not fur: face(L, hx, hy, animal)
+        if not fur: face(L, hx, hy, animal, style=style)
         if wear == "catgirl": headband(L["band"], hx, hy, False)
         ears = [(hx + 3.5, hy + 2, -16), (hx + 11.5, hy + 2, 16)]
         tail_at = stamp(L["under"], TAILS[animal], 25, 23, -20 if breathe else -28, behind=True)
@@ -675,8 +702,8 @@ def draw_layers(name, kind, stamp, wear=None):
                 if not inside: continue
                 lo, hi = min(inside), max(inside)
                 for x in range(lo, hi + 1): g[y][x] = row[max(lo, x - turn)] if x - turn >= lo else row[lo]
-        if not back: eyes(L["eyes"], hx, hy, r.get("eyes"), visor, side, turn * 2 if turn else 0)
-        if not fur and not back: face(L, hx, hy, animal, side, turn * 2 if turn else 0)
+        if not back: eyes(L["eyes"], hx, hy, r.get("eyes"), visor, side, turn * 2 if turn else 0, style)
+        if not fur and not back: face(L, hx, hy, animal, side, turn * 2 if turn else 0, style)
         if wear == "catgirl": headband(L["band"], hx, hy, side)
         hangs(view, hx, hy)
         # arms that are in front of everything

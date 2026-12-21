@@ -5,7 +5,7 @@
  * Vencord's oneko plugin runs. Copyright (c) 2022 adryd, MIT License. Changed here to have more than one cat.
  */
 
-import { ANIMALS, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
+import { ANIMALS, FACE_NAMES, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
 import type { Show } from "./games";
 import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
@@ -20,6 +20,8 @@ const OUTFITS = Object.keys(PARTS.outfit), DRESSED = Object.keys(PARTS.hair), ST
 const OUTFIT_NAMES: Record<string, string> = { catboy: "Teal hoodie", catgirl: "Maid dress and headband", foxboy: "Purple kimono", foxgirl: "Shrine outfit", dogboy: "Striped sweater", doggirl: "Overalls", bunnyboy: "Lilac sweater and bow tie", bunnygirl: "Pink dress", furry: "Green top and bandana", wizard: "Wizard robe", knight: "Knight's armour", sailor: "Sailor uniform", frog: "Frog onesie", pyjamas: "Pyjamas", pirate: "Pirate", chef: "Chef", santa: "Santa" };
 const HAIR_NAMES: Record<string, string> = { catboy: "Messy and spiky", catgirl: "Twintails", foxboy: "Swept to the side, ponytail", foxgirl: "Long, straight bangs", dogboy: "Fluffy", doggirl: "Bob with a hairpin", bunnyboy: "Parted in the middle", bunnygirl: "Braids" };
 const options = (names: string[], labels: Record<string, string>) => [{ label: "Their own", value: "own" }, ...names.map(value => ({ label: labels[value], value }))];
+const FACE_LABELS: Record<string, string> = { sparkly: "Sparkly eyes", sleepy: "Sleepy", cat: "Cat eyes and a fang", happy: "Happy ^^", wink: "Wink", smug: "Smug", teary: "Teary", hearts: "Heart eyes", dots: "Dot eyes", calm: "Calm", derp: "Derp" };
+export const FACE_OPTIONS = options([...FACE_NAMES], FACE_LABELS);
 export const OUTFIT_OPTIONS = options(OUTFITS, OUTFIT_NAMES), HAIR_OPTIONS = options(STYLED, HAIR_NAMES);
 /** a catboy is a cat when it comes to dogs, snacks and so on */
 const species = (kind: string) => kind === "furry" ? "dog" : kind.replace(/(boy|girl)$/, "");
@@ -77,23 +79,37 @@ const COAT_NAMES = Object.keys(COATS);
 const ONE_LETTER = 25, HIDE = 40;
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
-export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own") {
+// the face is one more letter at the end. (Older versions show those as a white cat, so it only goes there when you picked one)
+export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own", face = "own") {
     if (hat === "match") hat = isPerson(animal) && MATCHING[outfit !== "own" && DRESSED.includes(animal) ? outfit : animal] || "none";
     const p = PATTERN_NAMES.indexOf(pattern as any), worn = HATS.indexOf(hat), far = Math.max(0, worn - ONE_LETTER + 1), h = far ? ONE_LETTER : worn;
     if (p < 0 && h < 0 && !isPerson(animal)) return (animal === "cat" ? "" : animal) + coat;
     const o = outfit === animal || !DRESSED.includes(animal) ? -1 : OUTFITS.indexOf(outfit), s = hair === animal || !STYLED.includes(animal) ? -1 : STYLED.indexOf(hair);
-    const swapped = o < 0 && s < 0 ? "" : [o, s].map(i => i < 0 ? "z" : letters(i)[1]).join("");
+    const f = DRESSED.includes(animal) ? FACE_NAMES.indexOf(face) : -1;
+    const swapped = (o < 0 && s < 0 && f < 0 ? "" : [o, s].map(i => i < 0 ? "z" : letters(i)[1]).join("")) + (f < 0 ? "" : letters(f)[1]);
     return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1 + far * HIDE) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] + swapped : h < 0 ? "" : letters(h)[1]);
 }
-function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; outfit?: string; hair?: string; } {
-    if (/^x[a-z]{6,10}$/.test(look)) {
+function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; outfit?: string; hair?: string; face?: string; } {
+    if (/^x[a-z]{6,11}$/.test(look)) {
         const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
         const also = number(look.slice(5, 7)), far = Math.floor(also / HIDE);
         if (animal && coat && (PATTERN_NAMES[pattern] || pattern === 25))
-            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[also % HIDE - 1], hat: HATS[far ? ONE_LETTER - 1 + far : look[7] === "z" ? -1 : look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: OUTFITS[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97] };
+            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[also % HIDE - 1], hat: HATS[far ? ONE_LETTER - 1 + far : look[7] === "z" ? -1 : look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: OUTFITS[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97], face: FACE_NAMES[look.charCodeAt(11) - 97] };
     }
     const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
     return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1, skin: 0 };
+}
+
+/** a look code (the same word friends get) back into the settings it came from. Nothing if it isn't one */
+export function settingsOf(code: string) {
+    const word = code.trim().toLowerCase().replace(/^oneko[-:]?/, "");
+    if (!/^[a-z]{1,12}$/.test(word)) return;
+    const l = readLook(word);
+    if (!KINDS.includes(l.animal) || !(l.coat in COATS)) return;
+    return {
+        animal: l.animal, coat: l.coat, pattern: PATTERN_NAMES[l.pattern] ?? "none", patternColour: l.second ?? "auto", wears: l.hat ?? "none",
+        skin: `${l.skin}`, outfit: l.outfit ?? "own", hair: l.hair ?? "own", face: l.face ?? "own",
+    };
 }
 
 const RAINBOW_COLOURS = ["#ff7b7b", "#ffb55c", "#ffe55c", "#86e08f", "#7cc0ff", "#c19bff"];
@@ -110,8 +126,8 @@ async function pixels(url: string) {
 
 /** puts the parts of someone on two legs on top of each other: the picture, and where the fur patterns go */
 async function dressed(look: string) {
-    const { animal, outfit = animal, hair = animal } = readLook(look), furry = animal === "furry";
-    const from: Record<string, string> = { animal: PARTS.animal[furry ? "wolf" : species(animal)], outfit: PARTS.outfit[outfit], hair: PARTS.hair[furry ? animal : hair], face: PARTS.face[animal] };
+    const { animal, outfit = animal, hair = animal, face } = readLook(look), furry = animal === "furry";
+    const from: Record<string, string> = { animal: PARTS.animal[furry ? "wolf" : species(animal)], outfit: PARTS.outfit[outfit], hair: PARTS.hair[furry ? animal : hair], face: PARTS.face[face ? `${animal}:${face}` : animal] };
     const parts = Object.fromEntries(await Promise.all(Object.entries(from).map(async ([k, url]) => [k, (await pixels(url)).data.data] as const)));
     const el = document.createElement("canvas"), w = el.width = 256, h = el.height = 128, g = el.getContext("2d")!;
     const data = g.createImageData(w, h), d = data.data, marks = new Uint8ClampedArray(d.length), [light, shade] = SKINS[0].map(rgb);
@@ -176,8 +192,10 @@ function paint(look: string): Promise<string> {
         sheet.g.putImageData(sheet.data, 0, 0);
         return sheet.el.toDataURL();
     };
-    if (!painted.has(look)) painted.set(look, make());
-    return painted.get(look)!;
+    // (what it wears isn't in the picture, so that doesn't need a new one)
+    const key = JSON.stringify({ ...readLook(look), hat: 0 });
+    if (!painted.has(key)) painted.set(key, make());
+    return painted.get(key)!;
 }
 
 // how big everything is on this screen. The whole thing is zoomed, so in here the screen is bigger or smaller instead
@@ -498,7 +516,7 @@ function cloud() {
     return picture(rows.map(row => row.join("")));
 }
 
-const CSS = `
+export const CAT_CSS = `
 #vc-cats { position: fixed; inset: 0; z-index: 9998; overflow: hidden; pointer-events: none; }
 .vc-cat { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transform-origin: 16px 28px; transition: opacity .4s; }
 .vc-cat-body { width: 32px; height: 32px; image-rendering: pixelated; background-image: url(${SPRITE}); background-blend-mode: multiply; mask-image: url(${SPRITE}); }
@@ -698,6 +716,9 @@ class Cat {
         this.cell = `${x},${y}`;
         this.body.style.backgroundPosition = this.body.style.maskPosition = `${-x * 32}px ${-y * 32}px`;
     }
+
+    /** for the dress-up room: stands still like this */
+    pose(name: string, frame: number) { this.sprite(name, frame); this.dress(); }
 
     get napping() { return !!this.bedAt && this.napFrame > 0; }
     note(text: string) { this.label(text); }
@@ -1372,6 +1393,22 @@ async function develop(stills: Still[], width: number, height: number) {
     return el;
 }
 
+/** one that only stands there, zoomed, for the dress-up room */
+export class Mannequin {
+    readonly el = document.createElement("div");
+    private cat = new Cat(16, 16);
+    constructor(zoom: number) {
+        this.el.className = "vc-dress-man";
+        this.el.style.width = this.el.style.height = `${32 * zoom}px`;
+        const inner = document.createElement("div");
+        inner.style.transform = `scale(${zoom})`;
+        inner.append(this.cat.el);
+        this.el.append(inner);
+    }
+    look(look: string) { this.cat.look(look, ""); }
+    pose(name: string, frame: number) { this.cat.pose(name, frame); }
+}
+
 /** things they hold, drawn in front of them */
 class Props {
     readonly el = document.createElement("div");
@@ -1431,7 +1468,7 @@ export class Cats {
 
     start() {
         this.style = document.createElement("style");
-        this.style.textContent = CSS;
+        this.style.textContent = CAT_CSS;
         document.head.append(this.style);
         this.root = document.createElement("div");
         this.root.id = "vc-cats";

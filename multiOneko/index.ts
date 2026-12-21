@@ -26,15 +26,17 @@
 
 import { sendBotMessage } from "@api/Commands";
 import { definePluginSettings, Settings } from "@api/Settings";
+import { Button } from "@components/Button";
+import { copyWithToast } from "@utils/discord";
 import { Logger } from "@utils/Logger";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
 import { saveFile } from "@utils/web";
 import { Message } from "@vencord/discord-types";
-import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
+import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, React, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { Cats, coatName, COATS, DUO_NAMES, DuoName, EmoteName, EMOTES, HAIR_OPTIONS, KINDS, lookOf, OUTFIT_OPTIONS, PATTERN_OPTIONS, SKIN_OPTIONS, TRIOS } from "./cats";
+import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { GAMES, Games, MAX_LETTER } from "./games";
-import { HAT_OPTIONS } from "./things";
+import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
 type SentEmote = import("./native").SentEmote;
 const Native = VencordNative.pluginHelpers.MultiplayerOneko as PluginNative<typeof import("./native")>;
@@ -61,6 +63,10 @@ const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
+// "!dressup" opens the dress-up room, "!dressup oneko-xbjaz..." wears that look
+// "!oneko", "!oneko help" or "!help oneko": everything in one list. (Not "!help" alone: that one belongs to bots in servers)
+const HELP = /^\s*!(?:oneko(?:\s+help)?|help\s+oneko)\s*$/i;
+const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
 const HIDE = /^\s*!hide(?:\s+(?:(\d{1,4})\s*(s|m|h)?[a-z]*|(off|stop)))?\s*$/i;
 // what you write -> what your animal does
@@ -88,54 +94,21 @@ const FACES: Record<string, string> = {
 };
 
 const settings = definePluginSettings({
-    animal: {
-        type: OptionType.SELECT,
-        description: "Your animal (your friends see it too)",
-        options: KINDS.map((k, i) => ({ label: `${FACES[k] ?? ""} ${k[0].toUpperCase()}${k.slice(1)}`.trim(), value: k, default: i === 0 })),
-        onChange: () => showMine(),
+    // how it looks: all in the dress-up room (these are only where it's saved)
+    dressUp: {
+        type: OptionType.COMPONENT,
+        component: () => React.createElement(Button, { size: "small", onClick: () => wardrobe.show() }, "👗 Open the dress-up room"),
     },
-    coat: {
-        type: OptionType.SELECT,
-        description: "Its colour. On catboys and so on that's their hair, ears and tail (your friends see it too)",
-        options: Object.keys(COATS).map((c, i) => ({ label: coatName(c), value: c, default: i === 0 })),
-        onChange: () => showMine(),
-    },
-    pattern: {
-        type: OptionType.SELECT,
-        description: "Its fur pattern, like real cats have",
-        options: PATTERN_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
-        onChange: () => showMine(),
-    },
-    patternColour: {
-        type: OptionType.SELECT,
-        description: "The pattern's colour",
-        options: [{ label: "Automatic, like on a real cat", value: "auto", default: true }, ...Object.keys(COATS).filter(c => c !== "rainbow").map(c => ({ label: coatName(c), value: c }))],
-        onChange: () => showMine(),
-    },
-    wears: {
-        type: OptionType.SELECT,
-        description: "What it wears (your friends see it too)",
-        options: HAT_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
-        onChange: () => showMine(),
-    },
-    skin: {
-        type: OptionType.SELECT,
-        description: "Skin colour, for the ones with a face like yours: catboy, catgirl, foxboy and so on",
-        options: SKIN_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
-        onChange: () => showMine(),
-    },
-    outfit: {
-        type: OptionType.SELECT,
-        description: "Clothes, for catboys, catgirls and so on, and the furry",
-        options: OUTFIT_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
-        onChange: () => showMine(),
-    },
-    hair: {
-        type: OptionType.SELECT,
-        description: "Hairstyle, for catboys, catgirls and so on",
-        options: HAIR_OPTIONS.map((o, i) => ({ ...o, default: i === 0 })),
-        onChange: () => showMine(),
-    },
+    animal: { type: OptionType.CUSTOM, default: "cat" },
+    coat: { type: OptionType.CUSTOM, default: "white" },
+    pattern: { type: OptionType.CUSTOM, default: "none" },
+    patternColour: { type: OptionType.CUSTOM, default: "auto" },
+    wears: { type: OptionType.CUSTOM, default: "none" },
+    skin: { type: OptionType.CUSTOM, default: "0" },
+    outfit: { type: OptionType.CUSTOM, default: "own" },
+    hair: { type: OptionType.CUSTOM, default: "own" },
+    face: { type: OptionType.CUSTOM, default: "own" },
+    savedLooks: { type: OptionType.CUSTOM, default: [] as Saved[] },
     size: {
         type: OptionType.SLIDER,
         description: "How big all the animals are on your screen (1 = normal, friends have their own setting)",
@@ -245,7 +218,16 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair);
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face);
+const LOOK_KEYS = ["animal", "coat", "pattern", "patternColour", "wears", "skin", "outfit", "hair", "face"] as const;
+const wardrobe = new Wardrobe({
+    get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
+    set(key, value) { (settings.store as any)[key] = value; showMine(); },
+    icon: kind => FACES[kind] ?? "",
+    saved: () => [...(settings.store.savedLooks ?? [])],
+    save(list) { settings.store.savedLooks = list.slice(0, MAX_SAVED); },
+    copy: text => copyWithToast(text, "Copied the code!"),
+});
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
 function showVoices() {
@@ -523,10 +505,26 @@ export default definePlugin({
         leave();
         cats?.stop();
         cats = undefined;
+        wardrobe.close();
     },
 
     onBeforeMessageSend(channelId: string, msg: { content: string; }) {
         const say = (content: string) => { sendBotMessage(channelId, { content }); return { cancel: true }; };
+        if (HELP.test(msg.content)) return say([
+            "**🐱 MultiplayerOneko: all the commands** (only you see this, and none of these go out as a message)",
+            "**`!dressup`**: the dress-up room. Animal, colour, pattern, clothes, hair, face, skin and hat, with a preview",
+            "**`!dressup oneko-...`**: wear a look code a friend sent you. Your own code and saved looks are in `!dressup` → Codes",
+            "**`!emote`**: the list of everything your animal can do. Like `!emote dance`, `!emote hug @friend`, `!emote outfit`, `!emote photo`, `!emote box 20m`",
+            "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
+            "**`!pet @friend`**: gives their animal hearts",
+            "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
+            "You can also click any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
+        ].join("\n"));
+        const dress = msg.content.match(DRESSUP);
+        if (dress) {
+            if (!dress[1]) { wardrobe.show(); return { cancel: true }; }
+            return say(wardrobe.wear(dress[1]) ? "You're wearing that look now! Your old one is still there if you saved it in `!dressup` → Codes." : "That isn't a look code. You can find yours in `!dressup` → Codes, it looks like `oneko-xbjaz...`");
+        }
         const away = msg.content.match(HIDE);
         if (away?.[3] || UNHIDE.test(msg.content)) {
             const were = hiding;
@@ -569,7 +567,7 @@ export default definePlugin({
                 "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
                 "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
-                "Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
+                "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
             ].join("\n"));
         if (m.name && Object.hasOwn(GAMES, m.name)) {
             if (games?.busy) return say("Finish the other game first!");
@@ -593,7 +591,7 @@ export default definePlugin({
         if (m.name === "unbox" && !cats?.boxOf("me")) return say("Yours isn't in a box right now.");
         if ((m.name === "outfit" || m.name === "photo") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now.");
         if (m.name === "photo" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so it can't be on a photo.");
-        if (m.name === "outfit" && !cats?.hasJob("me") && !cats?.hasJob(friends[0])) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in the plugin's settings.");
+        if (m.name === "outfit" && !cats?.hasJob("me") && !cats?.hasJob(friends[0])) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in `!dressup`.");
         if (m.name === "knock") {
             if (!friends.length) return say("On whose box? Like this: `!emote knock @friend`");
             if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");

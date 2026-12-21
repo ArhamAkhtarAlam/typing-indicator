@@ -188,11 +188,11 @@ COLOURS = {".": (0, 0, 0, 0), "o": (255, 255, 255, 255), "s": (GREY, GREY, GREY,
            **{c: (*bytes.fromhex(v[1:]), 255) for c, v in people.COLOURS.items()}}
 EVERYONE = [*ANIMALS, "protogen"]   # the others on two legs are in parts
 
-def part(kind, layers):
+def part(kind, layers, style=None):
     """Those layers under each other, and next to each the fur patterns for it"""
     out = [[COLOURS["."]] * 512 for _ in range(128 * len(layers))]
     for name, at in AT.items():
-        _, _, tail, spot, L, ears, all_tail = people.draw_layers(name, kind if kind in people.PEOPLE else "catboy", stamp, kind)
+        _, _, tail, spot, L, ears, all_tail = people.draw_layers(name, kind if kind in people.PEOPLE else "catboy", stamp, kind, style)
         for n, layer in enumerate(layers):
             own = layer in ("under", "over")
             g, found = L[layer], people.marks(name, L[layer], ears if own else set(), tail, spot, all_tail if own else {None}, "oskd" if layer in ("body", "arms") else "os")
@@ -230,6 +230,10 @@ if __name__ == "__main__":
             px.write(tmp, part(k, layers))
             lines.append(f'        {people.PEOPLE[k]["animal"] if p == "animal" else k}: "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
             tmp.unlink()
+            for style in people.FACE_NAMES if p == "face" else []:
+                px.write(tmp, part(k, layers, style))
+                lines.append(f'        "{k}:{style}": "data:image/png;base64,{base64.b64encode(tmp.read_bytes()).decode()}",')
+                tmp.unlink()
         lines.append("    },")
     order = [[p, layers.index(layer), layer == "soft"] for layer in people.LAYERS for p, layers in people.PARTS.items() if layer in layers]
     lines += ["};", "// which part, which layer in it, and if it only goes on skin", f"export const LAYERS: [part: string, layer: number, onSkin: boolean][] = {json.dumps(order)}"]
@@ -237,7 +241,7 @@ if __name__ == "__main__":
     for name, (x, y) in AT.items():
         heads[f"{x},{y}"] = spot = {k: v for k, v in people.draw(name, "catboy", stamp)[3].items() if v}
         if name in MIRROR: heads["%d,%d" % MIRROR[name]] = {**spot, "mirrored": True}
-    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + [";", "", "// the ones on two legs, and where their heads are (like HEADS in things.ts)", f"export const PEOPLE: readonly string[] = {json.dumps([*people.PEOPLE])};", f"export const PEOPLE_HEADS: Record<string, any> = {json.dumps(heads)};", ""]))
+    (HERE / "../../multiOneko/animals.ts").write_text("\n".join(lines + [";", "", "// the ones on two legs, and where their heads are (like HEADS in things.ts)", f"export const PEOPLE: readonly string[] = {json.dumps([*people.PEOPLE])};", f"export const FACE_NAMES: readonly string[] = {json.dumps(people.FACE_NAMES)};", f"export const PEOPLE_HEADS: Record<string, any> = {json.dumps(heads)};", ""]))
     if "--preview" in sys.argv:
         only = sys.argv[sys.argv.index("--preview") + 2:] or list(sheets)
         k, rows = 6 if len(only) == 1 else 3, []

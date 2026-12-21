@@ -234,6 +234,10 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Letters:** `!emote letter @friend you're silly`. Your animal brings them an envelope, and only they can open it (and write back). Up to 300 characters.
 - **More outfits:** besides everyone's own clothes there's a wizard, knight, sailor uniform, frog onesie, pyjamas, pirate, chef and Santa, for all the ones on two legs except the protogen.
 - **Outfits do things:** when the ones on two legs are bored, they do what goes with their clothes. The maid sweeps or serves tea, the hoodie plays a game, the overalls water a flower, the frog tries to catch a fly... `!emote outfit` does it right away. With `!emote outfit @friend` they share it: tea for two, a campfire, a game against each other...
+- **Dress-up room:** `!dressup` (or the button in the plugin's settings) opens a window with everything about how your animal looks: animal, colour, pattern, clothes, hair, face, skin and hat, with a preview you can turn around and a 🎲 button.
+- **Faces:** sparkly, sleepy, cat eyes with a fang, happy ^^, wink, smug, teary, heart eyes, dot eyes, calm and derp, for everyone on two legs except the protogen. Friends need this version to see a face you picked, older ones show a white cat instead.
+- **Look codes:** in `!dressup` → Codes you get a code like `oneko-xbjaz...` for your look. Send it to a friend and they wear it with `!dressup oneko-xbjaz...` (or paste it in Codes). You can also save up to 30 looks there with a name and put them back on later.
+- **Help:** `!oneko` (or `!oneko help`) lists all the commands.
 - **Photo booth:** `!emote photo @friend` (or alone, or with up to 7 friends). Smile! You get three polaroids, to save or to put in the chat.
 - **Cardboard box:** with `!emote box` your animal sits in a box and peeks out, for 5 minutes or as long as you want (`!emote box 30s`, `20m` or `2h`, up to 24 hours). `!emote box off` gets it out sooner. After an emote or a game it goes back in, and friends who come later see it too. Friends can `!emote knock @friend`.
 - **Picnic:** `!emote picnic @friend`. There's always one sandwich left, and someone always steals it.
