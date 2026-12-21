@@ -255,7 +255,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Blanket:** when two or more animals nap in the bed, they shuffle together under one blanket.
 - **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
 - **Shrink and growth rays:** `!emote shrink @friend` or `!emote grow @friend` makes them tiny or huge for 20 seconds. Without a friend it hits you.
-- **Tripping:** now and then your animal trips over its own feet while it runs, and more often while it wears something it stole, so it's easier to catch. `!emote trip` does it on purpose, and `!emote trip @friend` makes theirs fall.
+- **Tripping:** when your animal runs past a friend's, theirs may stick out a paw and slip it. While it's on the floor, they have a 50% chance to run off with what it's wearing. That happens a lot more often while yours wears something it stole, and then they take that. (Turn off "touch" in the settings if you don't want this.) `!emote trip @friend` does it on purpose, and `!emote trip` alone makes yours fall over.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
 - **Litter box:** five snacks in a short time, and... yeah.
 - **Bed:** animals nap there when their owner does nothing for 45 seconds or minimizes Discord. Pick another corner, or no bed, in the settings.

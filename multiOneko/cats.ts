@@ -2556,23 +2556,76 @@ export class Cats {
     }
 
     sleepingNow(id: string) { return !!this.cats.get(id)?.sleeping; }
-    onTrip?: () => void;   // yours fell over by itself
-    /** over its own feet, or over someone else's: by is who did it */
-    trip(id: string, by?: string) {
+    onSlip?: (by: string) => void;                      // you ran past this friend's animal, and it stuck out a paw
+    onSnatched?: (by: string, back: boolean) => void;   // ...and it took something from you. back: it was theirs
+    /** by is who slips it. Without one it falls over its own feet. The seed decides if they also get what it's wearing */
+    trip(id: string, by?: string, seed = "") {
         const cat = this.cats.get(id), who = by !== undefined && by !== id ? this.cats.get(by) : undefined;
         if (!cat || cat.asleep || cat.dodging || by !== undefined && by !== id && (!who || who.asleep || who.dodging)) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat) && !(who && p.cats.includes(who)));
         if (!who) return this.fall(cat, cat.heading);
-        // they walk past, and there's a paw
-        const side = who.x < cat.x ? -1 : 1, a = { x: who.x, y: who.y }, b = { x: Math.min(Math.max(30, cat.x + side * 26), wide() - 30), y: cat.y };
-        const there = 4 + Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 18), to = direction(b.x - a.x, b.y - a.y);
+        const luck = ([...seed].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 0x01000193), 7) >>> 8) % 2 === 0;
         this.met.set([id, by!].sort().join(" "), Date.now() + 20_000);
+        let { x, y } = who, start = -1, side = 1, got = false;
         who.act(0, 0, i => {
-            if (i < there) return { sprite: [to, i], x: a.x + (b.x - a.x) * i / there, y: a.y + (b.y - a.y) * i / there };
-            if (i === there + 2 && !cat.asleep && cat.el.isConnected) this.later.push(() => this.fall(cat, -side as 1 | -1));
-            if (i < there + 8) return { sprite: [side < 0 ? "scratchWallE" : "scratchWallW", i >> 1], ...b };
-            return i >= there + 40 ? undefined : { sprite: ["alert", 0], ...b, hop: bounce(i, 6), icon: "laugh" };
+            if (start < 0) {
+                // runs after it, also when it's running itself
+                const dx = cat.x - x, dy = cat.y - y, far = Math.hypot(dx, dy);
+                if (cat.asleep || !cat.el.isConnected || i > 90) return undefined;
+                if (far > 30) {
+                    const step = Math.min(24, far - 26);
+                    x += dx / far * step; y += dy / far * step;
+                    return { sprite: [direction(dx, dy), i], x, y };
+                }
+                start = i;
+                side = dx < 0 ? -1 : 1;
+                this.later.push(() => this.fall(cat, cat.running || cat.sprinting ? cat.heading : side as 1 | -1));
+            }
+            const n = i - start, paws = side > 0 ? "scratchWallE" : "scratchWallW";
+            if (n < 9) return { sprite: [paws, n >> 1], x, y };
+            if (!luck || n > 14 && !got) return n >= 40 ? undefined : { sprite: ["alert", 0], x, y, hop: bounce(n, 6), icon: "laugh" };
+            if (n < 14) {   // it's on the floor: quick, before it gets up!
+                const dx = cat.x - side * 18 - x, dy = cat.y - y, far = Math.hypot(dx, dy) || 1, step = Math.min(14, far);
+                x += dx / far * step; y += dy / far * step;
+                return { sprite: [far > 4 ? direction(dx, dy) : paws, n], x, y };
+            }
+            if (n === 14) {
+                got = cat.fallen && this.snatch(who, cat, by!);
+                if (got) side = x < 230 ? 1 : x > wide() - 230 ? -1 : -side;
+                return { sprite: [paws, 0], x, y, icon: got ? "sparkle" : undefined };
+            }
+            if (n < 27) { x += side * 15; return { sprite: [side > 0 ? "E" : "W", n], x, y }; }
+            return n >= 48 ? undefined : { sprite: ["alert", 0], x, y, hop: bounce(n, 6), icon: "laugh" };
         });
+    }
+    /** what it stole goes first, and then its own */
+    private snatch(who: Cat, cat: Cat, by: string) {
+        const loot = [...this.robberies].find(([, r]) => r.thief === cat), own = cat.hatNow;
+        if (loot?.[0] === who) this.giveBack(cat);
+        else if (loot || own) {
+            if (who.stolen) this.giveBack(who);
+            const from = loot ? loot[0] : cat, quiet = loot?.[1].quiet;
+            who.stolen = loot ? cat.stolen : own;
+            if (loot) cat.stolen = undefined;
+            from.robbed = true;
+            this.robberies.set(from, { thief: who, until: quiet ? Infinity : Date.now() + 180_000, quiet });
+        } else return false;
+        if (cat.mine) this.onSnatched?.(by, loot?.[0] === who);
+        return true;
+    }
+    private near = new Set<string>();   // whose animals yours is running past right now
+    /** you run past a friend's animal: it may slip you. More often if you're wearing something you stole */
+    private slips() {
+        const my = this.cats.get("me");
+        if (!this.onSlip || !my || !this.touching || this.laser) return;
+        for (const [id, c] of this.cats) {
+            if (c === my) continue;
+            if (Math.hypot(c.x - my.x, c.y - my.y) > 50) { this.near.delete(id); continue; }
+            if (!my.sprinting || my.busy || this.near.has(id)) continue;
+            this.near.add(id);   // one try each time you come by
+            if (c.busy || c.sleeping || this.parties.some(p => p.cats.includes(c) || p.cats.includes(my))) continue;
+            if (Math.random() < (my.stolen ? .6 : .2)) return this.onSlip(id);
+        }
     }
     private fall(cat: Cat, dir: 1 | -1) {
         const x = Math.min(Math.max(50, cat.x), wide() - 50), flat = cat.isPerson ? 90 : 180, way = dir > 0 ? "E" : "W";   // people lie on their side, animals on their back
@@ -3060,9 +3113,7 @@ export class Cats {
         if (this.guests.size) this.checkGuests();
         for (const cat of this.cats.values()) { cat.needed = needed.has(cat); cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
-        // now and then it trips while it runs (every few minutes of running), and more often with someone else's hat on
-        const my = this.cats.get("me");
-        if (this.onTrip && my?.sprinting && !this.laser && Math.random() < (my.stolen ? 1 / 200 : 1 / 1800)) { this.trip("me"); this.onTrip(); }
+        this.slips();
         this.moveToys();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
         // (whoever is about to do an emote together is left alone)

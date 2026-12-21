@@ -341,7 +341,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     if (name === "throw") cats?.throwToy(whose, seed);
     else if (name === "laser") cats?.startLaser(whose);
     else if (name === "game") { if (whose !== "me") games?.receive(whose, friends, seed); }
-    else if (name === "trip") cats?.trip(friends[0] ?? whose, whose);
+    else if (name === "trip") cats?.trip(friends[0] ?? whose, whose, seed);
+    else if (name === "slip") { if (friends[0]) cats?.trip(whose, friends[0], seed); }   // you ran past them
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
@@ -673,7 +674,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
-            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` makes theirs fall), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
+            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
     if (m.name && Object.hasOwn(GAMES, m.name)) {
@@ -826,9 +827,8 @@ export default definePlugin({
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
         };
-        cats.onTrip = () => {
-            if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "trip", with: [], seed: newSeed() });
-        };
+        cats.onSlip = by => doAndTell("slip", [by], newSeed());
+        cats.onSnatched = (by, back) => showToast({ text: `${nameOf(by) || "Someone"} slipped you and ${back ? "took their stuff back" : "stole your stuff! Catch them to get it back"}`, variant: "default" });
         cats.onRobbed = thief => showToast({ text: `${nameOf(thief) || "Someone"} stole your stuff while you were napping! Catch them to get it back`, variant: "default" });
         cats.onCaught = thief => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "caught", with: [thief], seed: newSeed() });
