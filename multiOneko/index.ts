@@ -54,13 +54,13 @@ const boxTime = (seed: string) => /^0[0-9a-z]{15}$/.test(seed) ? Math.min(parseI
 function readEmote(text: string) {
     const box = text.match(BOX);
     if (box) return { name: "box", friends: [], seconds: Math.min(Math.max(10, +box[2] * { s: 1, m: 60, h: 3600 }[(box[3] ?? "m").toLowerCase() as "s" | "m" | "h"]), 86_400) };
-    const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").replace(/^(\s*!emote\s+)box\s+off\s*$/i, "$1unbox").match(EMOTE);
+    const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").replace(/^(\s*!emote\s+)box\s+off\s*$/i, "$1unbox").replace(/^(\s*!emote\s+)box\s+(?:sleep|nap)\s*$/i, "$1boxnap").match(EMOTE);
     const name = m?.[2]?.toLowerCase();
     return m && { name: name === "thinking" ? "think" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]), seconds: 0 };
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["seek", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo"].includes(name!);
+const isPlay = (name?: string) => ["seek", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo", "joinbox", "boxnap"].includes(name!);
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
@@ -274,6 +274,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
     else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
+    else if (name === "joinbox") { if (friends[0]) cats?.joinBox(whose, friends[0]); }
+    else if (name === "boxnap") cats?.boxNap(whose);
     else if (name === "tank") { if (whose !== "me") aquarium.visit(whose, nameOf(whose), readTank(seed)); }
     else if (name === "found") { if (/^\d{1,4}$/.test(seed)) cats?.found(whose, friends[0] ?? whose, +seed); }
     else if (name === "fish") { const fish = /^\d{1,3}$/.test(seed) && fishName(+seed); if (fish) cats?.showFish(whose, fish); }
@@ -622,7 +624,7 @@ export default definePlugin({
                 "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`)",
                 "**More games:** `fish` (a pond just for you: reel in when something bites, keep a fish book, and show friends what you caught), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (their animal hides behind a button somewhere, find it and click it! Alone, yours hides)",
                 "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
-                "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out), `knock @friend` (on their box)",
+                "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `knock @friend` (on their box)",
                 "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
                 "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
                 "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
@@ -651,7 +653,13 @@ export default definePlugin({
         }
         if (isDuo(m.name) && !friends.length && m.name !== "rain") return say(`With who? Like this: \`!emote ${m.name} @friend\``);
         if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
-        if (m.name === "unbox" && !cats?.boxOf("me")) return say("Yours isn't in a box right now.");
+        if (m.name === "unbox" && !cats?.boxOf("me") && !cats?.isGuest("me")) return say("Yours isn't in a box right now.");
+        if (m.name === "boxnap" && !cats?.inBox("me") && !cats?.isGuest("me")) return say("Yours isn't in a box right now. Get in one with `!emote box`, or a friend's with `!emote box @friend`.");
+        if (m.name === "box" && friends.length) {
+            if (!cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to climb in.");
+            if (!cats.has(friends[0])) return say("Their animal isn't on your screen right now.");
+            if (!cats.inBox(friends[0])) return say("They aren't in a box right now. They can get in one with `!emote box`.");
+        }
         if ((m.name === "outfit" || m.name === "photo") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now.");
         if (m.name === "seek" && friends.length && !cats?.has(friends[0])) return say("Their animal isn't on your screen right now, so it can't hide.");
         if (m.name === "seek" && !friends.length && !cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to hide.");
@@ -682,7 +690,7 @@ export default definePlugin({
             if (fresh.length) say(`Sent as a normal message, so ${fresh.map(nameOf).join(", ")} can see it too. It stays hidden once they update the plugins and fully restart Discord.`);
             return;
         }
-        const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds ? boxSeed(m.seconds) : newSeed();
+        const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && friends.length ? "joinbox" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds ? boxSeed(m.seconds) : newSeed();
         perform("me", name, friends, seed);
         if (settings.store.multiplayer !== "off") {
             emoting = emoting.filter(e => e.name !== "rage").slice(-4);

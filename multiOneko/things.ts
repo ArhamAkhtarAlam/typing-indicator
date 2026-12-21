@@ -213,11 +213,30 @@ export const basket = () => picture(["....#######....", "...#n.....n#...", "..#n
 export const sandwich = (bites = 0) => picture(["....###....", "..##fff##..", ".#fffffff#.", "#eeeeeeeee#", "#yyyrryyyy#", "#fffffffff#", ".#########."].map(row => row.slice(0, 11 - bites * 3).padEnd(11, ".")));
 export const envelope = () => picture(["#############", "##ooooooooo##", "#o##ooooo##o#", "#ooo##r##ooo#", "#oooorrroooo#", "#oooorrrooow#", "#ooooooooowww", "#############"].map(row => row.slice(0, 12) + "#"), { ...COLOURS, r: "#c0392b" });
 /** a cardboard box to sit in: what's behind whoever is in it, and what's in front */
-export const boxBack = () => picture(["..##..............................##..", ".#nn##..........................##nn#.", "#nnnnn##########################nnnnn#", "##nnnnnkkkkkkkkkkkkkkkkkkkkkkkknnnnn##", "..####kkkkkkkkkkkkkkkkkkkkkkkkkk####.."], { ...COLOURS, n: "#b98350", k: "#6b4727" });
-export const boxFront = () => picture([
-    "....##############################....", ...Array.from({ length: 17 }, (_, y) => "....#" + Array.from({ length: 28 }, (_, x) => x > 11 && x < 16 ? y < 6 ? "t" : "n"
-        : ([".h.h.", "hhhhh", "hhhhh", ".hhh.", "..h.."][y - 6]?.[x - 19] === "h") ? "r" : y > 14 || x > 25 ? "d" : "n").join("") + "#...."), "....##############################....",
-], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a" });
+/** the inside and the flaps at the back. Wider for friends who join (16 more for each) */
+export const boxBack = (slots = 1) => {
+    const w = 38 + 16 * (slots - 1);
+    return picture([
+        "..##" + ".".repeat(w - 8) + "##..", ".#nn##" + ".".repeat(w - 12) + "##nn#.", "#nnnnn" + "#".repeat(w - 12) + "nnnnn#",
+        "##nnnnn" + "k".repeat(w - 14) + "nnnnn##", "..####" + "k".repeat(w - 12) + "####..", ...Array.from({ length: 18 }, () => "....#" + "k".repeat(w - 10) + "#...."),
+    ], { ...COLOURS, n: "#b98350", k: "#4a3019" });
+};
+/** with a hole in the front for each one inside, to look through */
+export const boxFront = (slots = 1) => {
+    const inner = 28 + 16 * (slots - 1), mid = Math.floor(inner / 2);
+    const hole = (x: number, y: number) => Array.from({ length: slots }).some((_, k) => {
+        const dx = Math.abs(x - 13.5 - 16 * k);
+        return y === 7 ? dx < 6 : (y === 6 || y === 8) && dx < 4;
+    });
+    const edge = (x: number, y: number) => hole(x, y - 1) || hole(x, y + 1) || hole(x - 1, y) || hole(x + 1, y);
+    const heart = (x: number, y: number) => [".h.h.", "hhhhh", "hhhhh", ".hhh.", "..h.."][y - 10]?.[x - inner + 9] === "h";
+    return picture([
+        "...." + "#".repeat(inner + 2) + "....",
+        ...Array.from({ length: 17 }, (_, y) => "....#" + Array.from({ length: inner }, (_, x) => hole(x, y) ? "." : edge(x, y) ? "k"
+            : x >= mid - 2 && x <= mid + 1 && y < 6 ? "t" : heart(x, y) ? "r" : y > 14 || x > inner - 3 ? "d" : "n").join("") + "#...."),
+        "...." + "#".repeat(inner + 2) + "....",
+    ], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a", k: "#6b4727" });
+};
 export const raindrop = () => picture(["b", "b", "l"], { b: "#4aa8ff", l: "#a8dcff" });
 export const splash = () => picture(["b...b", ".b.b."], { b: "#7cc0ff" });
 /** with a little face: grumpy while it rains, happy after */

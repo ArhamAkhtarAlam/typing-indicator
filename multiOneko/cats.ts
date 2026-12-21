@@ -288,7 +288,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -651,7 +651,8 @@ class Cat {
     private wasCell = "";        // the bell swings for a moment after it moved
     private swings = 0;
     private back = document.createElement("div");   // what it wears behind it
-    private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; };
+    private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; slots: number; napping: boolean; };
+    inside?: Cat;                                // in a friend's box: drawn inside theirs
     private napFrame = 0;
     private jobs: Job[] = [];                    // what it does in its outfit when it's bored...
     private job?: { what: Job; i: number; luck: number; props: Props; at: number; };   // ...and now
@@ -714,7 +715,7 @@ class Cat {
         this.tag.style.display = text && (note || this.noteUntil || !this.napping) ? "" : "none";   // (names would cover each other in the bed)
     }
 
-    private move() { this.el.style.transform = `translate(${Math.round(this.x - 16)}px, ${Math.round(this.y - 16)}px)${this.size === 1 ? "" : ` scale(${this.size.toFixed(2)})`}`; }
+    private move() { this.el.style.transform = `translate(${Math.round(this.x - 16 - (this.inside ? this.inside.x - 16 : 0))}px, ${Math.round(this.y - 16 - (this.inside ? this.inside.y - 16 : 0))}px)${this.size === 1 ? "" : ` scale(${this.size.toFixed(2)})`}`; }
 
     /** tiny or huge, for 20 seconds */
     zapped(grow: boolean) {
@@ -816,7 +817,7 @@ class Cat {
         this.move();
         this.el.prepend(behind);
         this.wear.after(front);
-        this.box = { i: 0, depth: 0, want: 18, next: 30, front, behind, knocked: 0 };
+        this.box = { i: 0, depth: 0, want: 18, next: 30, front, behind, knocked: 0, slots: 1, napping: false };
     }
 
     leaveBox() {
@@ -830,6 +831,25 @@ class Cat {
         this.lift(0);
     }
 
+    /** how far down it is so its eyes are at the hole in the front */
+    get hole() { return 26 - ((this.person ? PEOPLE_HEADS : HEADS)["3,3"].eyes?.[1] ?? 10); }
+    /** the same, lying down asleep */
+    get napHole() { return 26 - ((this.person ? PEOPLE_HEADS : HEADS)["2,0"].eyes?.[1] ?? 22); }
+    get boxDepth() { return this.box?.depth ?? 0; }
+    get boxNapping() { return !!this.box && (this.box.napping || this.asleep); }
+    toggleNap() { if (this.box) this.box.napping = !this.box.napping; }
+    /** room for friends next to it */
+    setSlots(n: number) {
+        const box = this.box;
+        if (!box || box.slots === n) return;
+        const front = boxFront(n), behind = boxBack(n);
+        front.className = box.front.className; behind.className = box.behind.className;
+        front.style.transform = box.front.style.transform; behind.style.transform = box.behind.style.transform;
+        box.front.replaceWith(front); box.behind.replaceWith(behind);
+        Object.assign(box, { front, behind, slots: n });
+    }
+    get front() { return this.box?.front; }
+
     /** someone's at the door */
     knock() { if (this.box) this.box.knocked = 46; }
 
@@ -838,26 +858,27 @@ class Cat {
         if (!this.boxLeft) { this.boxUntil = 0; this.leaveBox(); return this.emote("jump"); }
         if (this.out) { this.out = 0; this.dropKeyboard(); }
         let icon: Icon | undefined;
-        const fall = Math.max(0, 6 - i) * 14, peek = 2;   // only the eyes
+        const fall = Math.max(0, 6 - i) * 14, peek = 2, hole = this.hole;   // peek: only the eyes over the edge. hole: through the hole
         if (i < 6) box.want = box.depth = 0;
         else if (this.held > 0) { this.held--; box.want = -3; box.next = i + 20; }
         else if (box.knocked > 0) {
             const k = 46 - box.knocked--;
-            box.want = k < 16 ? 18 : k < 22 ? peek : -3;   // hides, looks who it is, and comes out
+            box.want = k < 16 ? 18 : k < 24 ? hole : -3;   // hides, looks through the hole who it is, and comes out
             icon = k < 3 ? undefined : k < 16 ? "shock" : k < 24 ? "confused" : "love";
             if (k === 24) this.hearts(2);
             box.next = i + 20;
-        } else if (this.asleep) {   // Discord is minimized: it naps in there
-            box.want = -3; box.next = i + 10;
+        } else if (this.asleep || box.napping) {   // Discord is minimized, or you said so: it naps in there
+            box.want = this.napHole; box.next = i + 10;
             icon = "sleepy";
         } else if (i >= box.next) {
-            box.want = box.want > 14 ? pick([peek, peek, -3]) : pick([18, 18, peek]);
-            box.next = i + (box.want > 14 ? 20 : 25) + Math.floor(Math.random() * 35);
+            box.want = box.want >= hole ? pick([peek, peek, -3]) : pick([hole, hole, 18, peek]);
+            box.next = i + (box.want >= hole ? 20 : 25) + Math.floor(Math.random() * 35);
         }
         box.depth += Math.sign(box.want - box.depth) * Math.min(3, Math.abs(box.want - box.depth));
         const rattle = box.knocked > 30 ? (box.knocked >> 1) % 2 * 2 - 1 : 0;
         box.front.style.transform = box.behind.style.transform = `translate(${rattle}px, ${-fall}px)`;
-        this.sprite(this.held > 0 || icon === "sleepy" ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
+        if (icon === "sleepy") this.sprite("sleeping", i >> 3);
+        else this.sprite(this.held > 0 ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
         this.lift(i < 6 ? bounce(i, 10, 6) : -box.depth);
         // nothing sticks out at the bottom
         for (const el of [this.body, this.wear, this.back]) el.style.clipPath = i < 6 ? "" : `inset(-40px -20px ${Math.max(0, box.depth + 2)}px -20px)`;
@@ -988,8 +1009,9 @@ class Cat {
         this.x = Math.min(Math.max(16, scene!.x + p.x), wide() - 16);
         this.y = p.peek ? scene!.y + (p.y ?? 0) : Math.min(Math.max(16, scene!.y + (p.y ?? 0)), high() - 16);
         this.hideBehind(p.peek ?? 0, !!p.tap);
+        if (p.sink !== undefined || this.sunk) this.sinkIn(p.sink);
         this.move();
-        this.lift(p.hop ?? 0);
+        this.lift(p.sink !== undefined ? -p.sink : p.hop ?? 0);
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
         if (p.feathers) this.fluff?.(this.x + (p.swing ?? 0) / 5, this.y, p.feathers);
         this.extra = p.wears;
@@ -1154,6 +1176,12 @@ class Cat {
         else if (this.raging) { this.raging = false; this.say(); this.lift(0); }
     }
 
+    private sunk = false;
+    /** down in a box: nothing sticks out at the bottom */
+    private sinkIn(depth?: number) {
+        this.sunk = depth !== undefined;
+        for (const el of [this.body, this.wear, this.back]) el.style.clipPath = this.sunk ? `inset(-40px -20px ${Math.max(0, depth! + 2)}px -20px)` : "";
+    }
     private peeking = 0;
     /** only the top `rows` of it show, and you can click on it */
     private hideBehind(rows: number, tap: boolean) {
@@ -1176,6 +1204,7 @@ class Cat {
 
     private endEmote() {
         this.hideBehind(0, false);
+        if (this.sunk) this.sinkIn();
         this.emoting = null;
         this.scene = undefined;
         this.cloud?.remove();
@@ -1890,6 +1919,7 @@ export class Cats {
     toggleBox(id: string, out?: boolean, ms?: number) {
         const cat = this.cats.get(id);
         if (!cat) return;
+        if (this.guests.has(cat)) { cat.reset(); this.checkGuests(); if (out) return; }
         if (!out && (ms || !cat.boxLeft)) return cat.getInBox(ms);
         cat.since = Date.now();
         cat.noBox();
@@ -1897,6 +1927,55 @@ export class Cats {
         cat.leaveBox();
         cat.emote("jump");
     }
+    private guests = new Map<Cat, { home: Cat; slot: number; }>();   // in (or on the way to) someone else's box
+    isGuest(id: string) { const c = this.cats.get(id); return !!c && this.guests.has(c); }
+    private fit(home: Cat) {
+        const inside = [...this.guests].filter(([g, v]) => v.home === home && g.inside).map(([, v]) => v.slot);
+        home.setSlots(1 + Math.max(0, ...inside));
+    }
+
+    /** climbs into a friend's box, next to them (two can join) */
+    joinBox(id: string, at: string) {
+        const guest = this.cats.get(id), home = this.cats.get(at);
+        if (!guest || !home?.boxed || guest === home || guest.asleep || this.guests.has(guest)) return;
+        const taken = [...this.guests.values()].filter(v => v.home === home).map(v => v.slot), slot = [1, 2].find(n => !taken.includes(n));
+        if (!slot) return guest.emote("cry");   // full
+        if (guest.boxed || guest.boxLeft) { guest.noBox(); guest.leaveBox(); }
+        this.parties = this.parties.filter(p => !p.cats.includes(guest));
+        guest.since = home.since = Date.now();
+        const from = { x: guest.x, y: guest.y }, to = { x: home.x + 16 * slot, y: home.y };
+        const there = 4 + Math.ceil(Math.hypot(from.x - to.x, from.y - to.y) / 18);
+        let i0 = 0;
+        guest.act(0, 0, i => {
+            if (i < there) return { sprite: [direction(to.x - from.x, to.y - from.y), i], x: from.x + (to.x - from.x) * i / there, y: from.y + (to.y - from.y) * i / there };
+            const k = i - there;
+            if (!home.boxed || !home.el.isConnected) return undefined;
+            if (k < 6) return { sprite: ["alert", 0], ...to, y: to.y - 18 * Math.sin(k / 6 * Math.PI) - k * 2 };   // hop in
+            if (k === 6) { guest.inside = home; home.front?.before(guest.el); this.fit(home); i0 = i; }
+            if (!guest.inside) return undefined;
+            const nap = home.boxNapping, d = nap ? guest.napHole : home.boxDepth === home.hole ? guest.hole : Math.max(home.boxDepth, -2), j = i - i0;
+            return { sprite: nap ? ["sleeping", j >> 3] : [j % 40 < 3 ? "tired" : "idle", 0], ...to, sink: d, icon: nap ? "sleepy" : j < 20 ? "love" : undefined };
+        });
+        this.guests.set(guest, { home, slot });
+    }
+    /** they nap in their box (and whoever is in it with them), or wake up */
+    boxNap(id: string) {
+        const cat = this.cats.get(id), home = cat && (this.guests.get(cat)?.home ?? cat);
+        home?.toggleNap();
+    }
+    /** out of a box they left, or were never really in */
+    private checkGuests() {
+        for (const [guest, { home }] of this.guests) {
+            const gone = ![...this.cats.values()].includes(guest);
+            if (!gone && guest.playing && home.boxed && home.el.isConnected) continue;
+            this.guests.delete(guest);
+            const was = !!guest.inside;
+            guest.inside = undefined;
+            if (!gone && was) { this.root?.append(guest.el); guest.place(guest.x, guest.y); if (guest.playing) guest.reset(); guest.emote("jump"); }
+            this.fit(home);
+        }
+    }
+
     /** how much longer it has one */
     boxOf(id: string) { return this.cats.get(id)?.boxLeft ?? 0; }
     /** and it isn't out for an emote */
@@ -2553,6 +2632,7 @@ export class Cats {
         this.dodgeLasers();
         // on the way to an emote together, or a hat to get back: not back in the box yet
         const needed = new Set([...this.parties.flatMap(p => p.cats), ...[...this.robberies].flatMap(([from, { thief }]) => [from, thief])]);
+        if (this.guests.size) this.checkGuests();
         for (const cat of this.cats.values()) { cat.needed = needed.has(cat); cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
         this.moveToys();

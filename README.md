@@ -244,6 +244,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Help:** `!oneko` (or `!oneko help`) lists all the commands.
 - **Photo booth:** `!emote photo @friend` (or alone, or with up to 7 friends). Smile! You get three polaroids, to save or to put in the chat.
 - **Cardboard box:** with `!emote box` your animal sits in a box and peeks out, for 5 minutes or as long as you want (`!emote box 30s`, `20m` or `2h`, up to 24 hours). `!emote box off` gets it out sooner. After an emote or a game it goes back in, and friends who come later see it too. Friends can `!emote knock @friend`.
+- **Box with friends:** the box has a little hole in the front, so you can see their eyes while they hide. `!emote box @friend` climbs into their box with them (two friends fit, it gets wider), and `!emote box sleep` makes everyone in it take a nap. Again to wake them up.
 - **Picnic:** `!emote picnic @friend`. There's always one sandwich left, and someone always steals it.
 - **Blanket:** when two or more animals nap in the bed, they shuffle together under one blanket.
 - **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
