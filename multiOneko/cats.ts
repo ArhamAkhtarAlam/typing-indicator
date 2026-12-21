@@ -6,7 +6,7 @@
  */
 
 import { ANIMALS, FACE_NAMES, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPLE_HEADS } from "./animals";
-import type { Show } from "./games";
+import { RACE_STEPS, type Show } from "./games";
 import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
 import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
@@ -221,9 +221,29 @@ const ICONS = {
     rock: [".........", "..####...", ".#gggg##.", "#ggoggggs", "#gggggggs", "#gggggggs", ".#gggggs.", "..#####.."].map(l => l.replace(/s/g, "#")),
     paper: [".######..", ".#oooo##.", ".#obbo##.", ".#ooooo#.", ".#obbbo#.", ".#ooooo#.", ".#obbbo#.", ".#######."],
     scissors: ["#.......#", "##.....##", ".##...##.", "..##.##..", "...###...", ".rr#.#rr.", "r..r.r..r", ".rr...rr."],
+    fish: [".........", "..####..#", ".#bbbb###", "#bobbbbb#", "#bbbbbbb#", ".#bbbb###", "..####..#", "........."],
     bonk: ["....#....", ".##.#.##.", ".#y#y#y#.", "..#yyy#..", "##yyyyy##", "..#yyy#..", ".#y#y#y#.", ".##.#.##."],
 };
 export type Icon = keyof typeof ICONS;
+
+const FLAG = ["#########", "#o#o#o#o#", "##o#o#o##", "#o#o#o#o#", "##o#o#o##", "#########", "#........", "#........", "#........", "#........", "#........", "#........", "#........"];
+/** how long it stays hidden if nobody finds it, in steps (0.1 s) */
+const SEEK_STEPS = 600;
+
+/** somewhere behind a button of Discord's, so only the top of its head peeks out. cut: how many rows of its picture show */
+function hidingSpot(person: boolean) {
+    const cut = person ? 13 : 19, W = innerWidth, H = innerHeight;
+    const all = [...document.querySelectorAll<HTMLElement>('button, [role="button"], [class*="avatar"]')].filter(el => {
+        if (el.closest("#vc-cats, #vc-cat-games, .vc-dress")) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 24 || r.width > 420 || r.height < 18 || r.height > 120 || r.top < 60 || r.bottom > H - 4 || r.left < 24 || r.right > W - 24) return false;
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 2);
+        return !!hit && (el.contains(hit) || hit.contains(el));
+    });
+    const el = all[Math.floor(Math.random() * all.length)];
+    const r = el?.getBoundingClientRect() ?? { left: 40, width: W - 80, top: H };
+    return { x: (r.left + 12 + Math.random() * Math.max(0, r.width - 24)) / scale, y: r.top / scale + 16 - cut, cut };
+}
 
 const KEYBOARD = [
     ".##############################.", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#", "#kwwkwwkwwkwwkwwkwwkwwkwwkwwkwk#", "#kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk#",
@@ -268,7 +288,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -649,6 +669,7 @@ class Cat {
         this.wear.className = "vc-cat-wear";
         this.back.className = "vc-cat-wear";
         this.el.append(this.back, this.body, this.wear, this.tag);
+        this.el.addEventListener("click", e => { if (this.el.style.pointerEvents === "auto") { e.stopPropagation(); this.tapped?.(); } });
         this.sprite("idle", 0);
         this.move();
     }
@@ -965,7 +986,8 @@ class Cat {
         if (!p) return this.endEmote();
         this.sprite(...p.sprite);
         this.x = Math.min(Math.max(16, scene!.x + p.x), wide() - 16);
-        this.y = Math.min(Math.max(16, scene!.y + (p.y ?? 0)), high() - 16);
+        this.y = p.peek ? scene!.y + (p.y ?? 0) : Math.min(Math.max(16, scene!.y + (p.y ?? 0)), high() - 16);
+        this.hideBehind(p.peek ?? 0, !!p.tap);
         this.move();
         this.lift(p.hop ?? 0);
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
@@ -1132,7 +1154,28 @@ class Cat {
         else if (this.raging) { this.raging = false; this.say(); this.lift(0); }
     }
 
+    private peeking = 0;
+    /** only the top `rows` of it show, and you can click on it */
+    private hideBehind(rows: number, tap: boolean) {
+        if (rows !== this.peeking) {
+            this.peeking = rows;
+            this.el.style.clipPath = rows ? `inset(0 0 ${32 - rows}px 0)` : "";
+            this.tag.style.visibility = rows ? "hidden" : "";
+        }
+        this.el.style.pointerEvents = tap ? "auto" : "";
+        this.el.style.cursor = tap ? "pointer" : "";
+    }
+    tapped?: () => void;
+    get isPerson() { return this.person; }
+    /** jumps and shows something, with a note under it */
+    cheer(icon: Icon, note: string) {
+        if (this.asleep) return;
+        this.play({ icon, frames: [["alert", 0]], hop: 8, steps: 36 });
+        this.label(note);
+    }
+
     private endEmote() {
+        this.hideBehind(0, false);
         this.emoting = null;
         this.scene = undefined;
         this.cloud?.remove();
@@ -1507,6 +1550,7 @@ export class Cats {
     /** two of them act out a game, for as long as it lasts. `show` changes while they do */
     showGame(show: Show) {
         if (show.kind === "d") return this.startDodging(show);
+        if (show.kind === "k") return this.race(show);
         const a = this.cats.get(show.a), b = this.cats.get(show.b);
         if (!a || !b) return;
         this.parties = this.parties.filter(p => !p.cats.includes(a) && !p.cats.includes(b));
@@ -1521,6 +1565,77 @@ export class Cats {
         this.root?.prepend(puddle);
         this.play(rope(), () => gone() || game.over > 4 ? undefined : !game.there ? off : { x: x - side * show.shift * 30 + (game.i % 4 < 2 ? 0 : 1), y: y + 2 });
     }
+
+    /** two lanes at the bottom, and a flag on the right */
+    private race(show: Show) {
+        const ids = [show.a, show.b].filter(id => id && this.cats.has(id)), start = 50, end = Math.max(start + 160, wide() - 80);
+        if (!ids.length) return;
+        const lane = (n: number) => high() - 120 - n * 36, gone = () => show.closed || ids.some(id => !this.cats.get(id)?.el.isConnected);
+        let after = 0;
+        const flag = picture(FLAG);
+        this.play(flag, () => gone() || after > 40 ? undefined : { x: end + 20, y: lane(ids.length - 1) + 6 });
+        ids.forEach((id, n) => {
+            const c = this.cats.get(id)!;
+            c.since = Date.now();
+            let last = 0, moving = 0;
+            this.parties = this.parties.filter(p => !p.cats.includes(c));
+            c.act(start, lane(n), i => {
+                if (gone() || i > 3000) return undefined;
+                const p = Math.min(1, (show.pulls?.[id] ?? 0) / RACE_STEPS), x = p * (end - start);
+                c.since = Date.now();
+                if (p !== last) { last = p; moving = 3; } else moving--;
+                if (show.over) {
+                    if (n === 0) after++;
+                    if (after > 40) return undefined;
+                    if (show.winner === id) return { sprite: ["alert", 0], x, hop: bounce(i, 10), icon: "sparkle" };
+                    return show.winner ? { sprite: ["tired", 0], x, icon: "cry" } : { sprite: ["idle", 0], x, icon: "confused" };
+                }
+                return moving > 0 ? { sprite: ["E", i >> 1], x, hop: bounce(i, 2, 4) } : { sprite: [p ? "idle" : "alert", 0], x };
+            });
+        });
+    }
+
+    // ---------- hide and seek ----------
+    private seeking?: { seeker: string; hider: string; began: number; };
+    onFound?: (hider: string, tenths: number) => void;
+
+    /** the hider hides behind something on the screen. Only the seeker can click it (on their screen) */
+    seek(seeker: string, hider: string) {
+        const cat = this.cats.get(hider);
+        if (!cat || this.hidden) return;
+        const began = Date.now(), spot = hidingSpot(cat.isPerson), mine = seeker === "me";
+        this.seeking = { seeker, hider, began };
+        this.fluff(cat.x, cat.y, 8);   // poof
+        cat.act(spot.x, spot.y, i => {
+            if (this.seeking?.began !== began) return undefined;
+            if (i >= SEEK_STEPS) { setTimeout(() => this.unseek(began)); return undefined; }
+            // looks around now and then
+            return { sprite: [i % 50 > 44 ? "alert" : "idle", 0], x: 0, peek: spot.cut, tap: mine };
+        });
+        cat.tapped = () => {
+            if (this.seeking?.began !== began || !mine) return;
+            this.onFound?.(hider, Math.round((Date.now() - began) / 100));
+        };
+        // and the seeker looks around
+        const it = seeker !== hider && this.cats.get(seeker);
+        if (it) for (let n = 0; n < 4; n++) it.runTo(40 + Math.random() * (wide() - 80), 40 + Math.random() * (high() - 80), 30);
+    }
+    private unseek(began: number) {
+        const s = this.seeking;
+        if (s?.began !== began) return;
+        this.seeking = undefined;
+        this.cats.get(s.hider)?.cheer("laugh", "Nobody found me! 😝");
+    }
+    found(seeker: string, hider: string, tenths: number) {
+        if (this.seeking?.hider === hider) this.seeking = undefined;
+        const h = this.cats.get(hider), s = this.cats.get(seeker), time = `${(tenths / 10).toFixed(1)} s`;
+        h?.reset();
+        if (s && s !== h) { h?.cheer("shock", "Found! 🙀"); s.cheer("sparkle", `Found them in ${time}!`); }
+        else h?.cheer("shock", `Found in ${time}!`);
+    }
+
+    /** someone caught a fish and holds it up */
+    showFish(id: string, name: string) { this.cats.get(id)?.cheer("fish", name); }
 
     private startDodging(show: Show) {
         if (this.dodge) this.stopDodging();
@@ -2271,6 +2386,7 @@ export class Cats {
         cat.toss = (...shot) => this.toss(...shot);
         cat.buddy = () => this.joinIn(id);
         cat.fluff = (...where) => this.fluff(...where);
+        cat.tapped = () => { };
         this.cats.set(id, cat);
         this.root?.append(cat.el);
         return cat;

@@ -1,17 +1,17 @@
 /*
- * Games you really play: tug of war, rock paper scissors and dodging lasers. The little windows with buttons, and who's winning.
+ * Games you really play: tug of war, rock paper scissors, dodging lasers, a race and fishing (that one alone). The little windows with buttons, and who's winning.
  * Like cats.ts: no Discord or Vencord code in here. The animals act it out (Cats.showGame).
  *
  * Messages go through the server like emotes: a game's code (6 letters) and then what happened.
  *   a<kind> asks, y = yes, n = no, s<kind> = it starts (with whoever said yes first), q = left
- *   c<n> = pulled n times so far (or dodged for n tenths of a second), f<n> = and that was all. p<round><r|p|s> = picked that
+ *   c<n> = pulled n times so far (or dodged for n tenths of a second, or ran n steps), f<n> = and that was all (in a race: got there after n tenths of a second). p<round><r|p|s> = picked that
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
-export type Kind = "t" | "r" | "d";
+export type Kind = "t" | "r" | "d" | "k";
 type Throw = "r" | "p" | "s";
 /** what the animals act out */
-export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; }
+export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; pulls?: Record<string, number>; }
 interface Options {
     send(to: string[], seed: string, instead?: string): void;   // instead: drop unsent ones that start with this
     name(id: string): string;
@@ -21,16 +21,39 @@ interface Options {
     share(photo: File): void;
     save(photo: File): void;
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
+    fastest(tenths?: number): number;   // your fastest race alone, 0 = none yet. With a number: remember it if it's faster
+    book(): Record<string, number>;   // how many of each fish you caught
+    caught(fish: number, book: Record<string, number>): void;   // a new one (saved)
+    showOff(fish: number): void;      // your animal holds it up, for everyone
 }
 interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
     pulls: Record<string, number>; done: Record<string, boolean>;
-    picks: Record<string, Record<number, Throw>>; round: number; score: Record<string, number>;
+    picks: Record<string, Record<number, Throw>>; round: number; score: Record<string, number>; times: Record<string, number>;
     text?: string; card?: Card; timers: Set<number>; draw?: () => void;
 }
 
-export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d" };
-const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers" };
+export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k" };
+const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint" };
+/** steps to the flag, and the longest a race can take (tenths of a second) */
+export const RACE_STEPS = 60;
+const RACE_LONGEST = 300;
+
+// ---------- fishing ----------
+const FISH: [emoji: string, name: string, weight: number][] = [
+    ["🐟", "fish", 10], ["🐠", "tropical fish", 9], ["🦐", "shrimp", 8], ["🥾", "old boot", 8], ["🧦", "soggy sock", 7], ["🐸", "frog", 7], ["🦀", "crab", 7],
+    ["🐡", "pufferfish", 4], ["🦑", "squid", 4], ["🐙", "octopus", 4], ["🪼", "jellyfish", 4], ["🐢", "turtle", 3.5], ["🍣", "sushi (already made?)", 3], ["🌿", "clump of seaweed", 5],
+    ["🦈", "shark", 1.4], ["🐬", "dolphin", 1.4], ["🐋", "whale", 1], ["🦞", "lobster", 1.6], ["🦆", "duck (it was just swimming)", 1.2],
+    ["👑", "golden crown", .35], ["💎", "diamond", .35], ["🧜", "mermaid (she waves)", .25],
+];
+const ODD = ["Tiny", "Chonky", "Sleepy", "Grumpy", "Fancy", "Sparkly", "Confused", "Smol", "Shy", "Dramatic", "Wiggly", "Very wet", "Majestic", "Silly", "Polite", "Suspicious"];
+const rarity = (w: number) => w >= 5 ? "common" : w >= 3 ? "not so common" : w >= 1 ? "rare!" : "LEGENDARY!!";
+/** "Chonky pufferfish", from the number that goes to friends: fish * 16 + how it is */
+export function fishName(n: number) {
+    const f = FISH[Math.floor(n / 16)];
+    return f && `${f[0]} ${ODD[n % 16]} ${f[1]}`;
+}
+const BITE_TIME = 900;
 const HANDS: Record<Throw, string> = { r: "✊", p: "✋", s: "✌️" };
 const BEATS: Record<Throw, Throw> = { r: "s", p: "r", s: "p" };
 export const MAX_LETTER = 300;
@@ -57,6 +80,22 @@ const CSS = `
 .vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
+.vc-cat-pond { position: relative; height: 70px; margin-top: 10px; border-radius: 40% 40% 45% 45% / 50% 50% 50% 50%; background: radial-gradient(ellipse at 50% 40%, #5fb8e8, #2a6fb3 75%); border: 2px solid #000; overflow: hidden; }
+.vc-cat-pond i { position: absolute; left: calc(50% - 7px); top: 26px; width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(#e8476a 50%, #fff 50%); border: 2px solid #000; animation: vc-cat-bob 1.6s ease-in-out infinite; }
+.vc-cat-pond.vc-cat-bite i { animation: vc-cat-bite .18s ease-in-out infinite; }
+.vc-cat-pond s { position: absolute; left: calc(50% - 18px); top: 30px; width: 30px; height: 6px; border-radius: 50%; border: 2px solid #ffffff90; text-decoration: none; animation: vc-cat-ring 1.6s ease-out infinite; }
+.vc-cat-pond.vc-cat-bite s { animation-duration: .5s; }
+.vc-cat-pond u { position: absolute; top: 4px; font-size: 22px; text-decoration: none; opacity: .55; animation: vc-cat-swim 7s linear infinite; }
+@keyframes vc-cat-bob { 50% { transform: translateY(3px); } }
+@keyframes vc-cat-bite { 50% { transform: translateY(9px); } }
+@keyframes vc-cat-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@keyframes vc-cat-swim { from { left: -30px; } to { left: 110%; } }
+@media (prefers-reduced-motion: reduce) { .vc-cat-pond i, .vc-cat-pond s, .vc-cat-pond u { animation: none; } }
+.vc-cat-catch { font-size: 44px; line-height: 1.1; margin-top: 6px; animation: vc-cat-card .3s ease-out; }
+.vc-cat-book { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; font-size: 22px; }
+.vc-cat-book span { position: relative; padding: 2px 0; border-radius: 6px; background: #ffffff10; }
+.vc-cat-book span.vc-cat-none { filter: brightness(0); opacity: .35; }
+.vc-cat-book small { position: absolute; right: 1px; bottom: -2px; font-size: 10px; font-weight: 700; }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
@@ -100,6 +139,21 @@ class Card {
         this.extra = bar;
         return mark;
     }
+    pond() {
+        const pond = document.createElement("div");
+        pond.className = "vc-cat-pond";
+        pond.innerHTML = "<u>🐟</u><s></s><i></i>";
+        this.text.after(pond);
+        this.extra?.remove();
+        this.extra = pond;
+        return pond;
+    }
+    /** something big under the text, instead of what was there */
+    show(el?: HTMLElement) {
+        this.extra?.remove();
+        this.extra = el;
+        if (el) this.text.after(el);
+    }
     close() { this.el.remove(); }
 }
 
@@ -133,6 +187,7 @@ export class Games {
     }
 
     stop() {
+        this.stopFishing?.();
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -148,6 +203,7 @@ export class Games {
         this.hidden = on;
         this.root.style.display = on ? "none" : "";
         if (!on) return;
+        this.stopFishing?.();
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -223,8 +279,81 @@ export class Games {
         this.asked = { id, kind, friends: new Set(friends), card, timer };
         this.o.send(friends, `${id}a${kind}`);
     }
-    /** dodging lasers alone */
-    solo() { this.begin("solo00", "d", "me", ""); }
+    private stopFishing?: () => void;
+    /** a pond: wait for a bite, then reel in quickly */
+    fish() {
+        if (this.stopFishing) return;
+        const card = new Card(this.root, "🎣 Fishing"), timers = new Set<number>();
+        const later = (ms: number, then: () => void) => { const t = window.setTimeout(() => { timers.delete(t); then(); }, ms); timers.add(t); };
+        const stop = this.stopFishing = () => { timers.forEach(t => clearTimeout(t)); timers.clear(); card.close(); if (this.stopFishing === stop) this.stopFishing = undefined; };
+        let biting = false, waiting = false, pond = card.pond();
+        const cast = () => {
+            timers.forEach(t => clearTimeout(t)); timers.clear();
+            card.head("🎣 Fishing");
+            pond = card.pond();
+            biting = false; waiting = true;
+            card.say("Wait for a bite... then reel in, quick!");
+            const [reel] = card.buttons(["Reel in!", "vc-cat-yes vc-cat-pull", () => {
+                if (!waiting) return;
+                if (!biting) { waiting = false; card.say("Too early! It swam away 💨"); return later(1400, cast); }
+                caught();
+            }], ["Fish book", "", book], ["Stop", "", stop]);
+            reel.focus();
+            later(1800 + Math.random() * 5200, () => {
+                biting = true;
+                pond.classList.add("vc-cat-bite");
+                card.say("❗ Something bit! NOW!");
+                later(BITE_TIME, () => {
+                    if (!biting) return;
+                    biting = waiting = false;
+                    pond.classList.remove("vc-cat-bite");
+                    card.say("It got away... 🫧");
+                    later(1400, cast);
+                });
+            });
+        };
+        const caught = () => {
+            biting = waiting = false;
+            const all = FISH.reduce((s, f) => s + f[2], 0);
+            let roll = Math.random() * all, i = 0;
+            while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
+            const n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], name = fishName(n).slice(emoji.length + 1);
+            const got = this.o.book(), fresh = !got[emoji];
+            got[emoji] = (got[emoji] ?? 0) + 1;
+            this.o.caught(n, got);
+            card.head(`You caught a ${name}!`);
+            card.say(`${rarity(weight)}${fresh ? "  ·  New in your fish book! 📖" : `  ·  You have ${got[emoji]} now`}`);
+            const big = document.createElement("div");
+            big.className = "vc-cat-catch";
+            big.textContent = emoji;
+            card.show(big);
+            const [show] = card.buttons(["Show friends", "vc-cat-yes", () => { this.o.showOff(n); show.disabled = true; show.textContent = "Shown!"; }], ["Again!", "", cast], ["Stop", "", stop]);
+            show.focus();
+        };
+        const book = () => {
+            timers.forEach(t => clearTimeout(t)); timers.clear();
+            biting = waiting = false;
+            const got = this.o.book(), grid = document.createElement("div");
+            grid.className = "vc-cat-book";
+            for (const [emoji, name] of FISH) {
+                const cell = document.createElement("span"), n = got[emoji] ?? 0;
+                cell.textContent = emoji;
+                cell.title = n ? `${name}: ${n}` : "Not caught yet";
+                cell.setAttribute("aria-label", cell.title);
+                if (!n) cell.classList.add("vc-cat-none");
+                else cell.append(Object.assign(document.createElement("small"), { textContent: `${n}` }));
+                grid.append(cell);
+            }
+            card.head("📖 Fish book");
+            card.say(`${FISH.filter(f => got[f[0]]).length} of ${FISH.length} found`);
+            card.show(grid);
+            card.buttons(["Fish!", "vc-cat-yes", cast], ["Close", "", stop])[0].focus();
+        };
+        cast();
+    }
+
+    /** dodging lasers alone, or a race against the clock */
+    solo(kind: Kind = "d") { this.begin(kind === "k" ? "solok0" : "solo00", kind, "me", ""); }
 
     private closeAsk() {
         if (!this.asked) return;
@@ -244,7 +373,7 @@ export class Games {
         }
         if (this.hidden || this.o.mode() === "off" || this.busy) return this.o.send([from], `${id}n`);
         if (this.invite) this.answer(false);
-        const card = new Card(this.root, `${this.o.name(from)} wants to play ${TITLES[kind]}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!" }[kind]);
+        const card = new Card(this.root, `${this.o.name(from)} wants to play ${TITLES[kind]}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!" }[kind]);
         card.buttons(["Yes!", "vc-cat-yes", () => this.answer(true)], ["No", "", () => this.answer(false)]);
         this.invite = { id, kind, from, card, yes: false, timer: window.setTimeout(() => this.answer(false), ANSWER_TIME) };
     }
@@ -303,6 +432,11 @@ export class Games {
         }
         const n = parseInt(rest, 10);
         if (g.kind === "r" || !(n >= 0 && n < 10_000)) return;
+        if (g.kind === "k") {
+            if (what === "f") { g.times[from] = Math.min(n, RACE_LONGEST); g.done[from] = true; g.pulls[from] = RACE_STEPS; }
+            else g.pulls[from] = Math.min(RACE_STEPS - 1, Math.max(g.pulls[from], n));
+            return this.pulled(g);
+        }
         g.pulls[from] = Math.max(g.pulls[from], n);
         if (what === "f") g.done[from] = g.out[from] = true;
         this.pulled(g);
@@ -312,7 +446,7 @@ export class Games {
     private begin(id: string, kind: Kind, a: string, b: string) {
         const mine = a === "me" || b === "me", mode = this.o.mode();
         if (!mine && (this.hidden || mode === "mine" || mode === "off")) return;
-        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, timers: new Set() };
+        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, timers: new Set() };
         this.games.set(id, g);
         this.later(g, 240_000, () => this.end(g));   // whatever happens
         if (mine) return this.start(g);
@@ -340,6 +474,7 @@ export class Games {
         g.card = new Card(this.root, `${this.o.name(g.a)} vs ${this.o.name(g.b)}`);
         g.card.buttons(["Stop watching", "", () => this.end(g)]);
         if (g.kind === "t") this.rope(g); else if (g.kind === "r") g.draw = () => g.card?.say(`${g.score[g.a]} : ${g.score[g.b]}`);
+        else if (g.kind === "k") g.draw = () => g.card?.say(`${this.o.name(g.a)} ${Math.round(g.pulls[g.a] / RACE_STEPS * 100)}%  ·  ${this.o.name(g.b)} ${Math.round(g.pulls[g.b] / RACE_STEPS * 100)}%`);
         g.draw?.();
         this.o.show(g);
         if (g.over) this.result(g);
@@ -360,6 +495,7 @@ export class Games {
         this.o.show(g);
         if (g.kind === "r") return this.pick(g, them);
         if (g.kind === "d") return this.dodge(g, them);
+        if (g.kind === "k") return this.race(g, them);
         this.rope(g);
         const [pull] = card.buttons(["3", "vc-cat-yes vc-cat-pull", () => {
             if (pull.disabled) return;
@@ -433,7 +569,63 @@ export class Games {
         tick();
     }
 
+    private race(g: Game, them: string) {
+        const card = g.card!;
+        const [run] = card.buttons(["3", "vc-cat-yes vc-cat-pull", () => {
+            if (run.disabled || g.done.me) return;
+            g.pulls.me++;
+            if (g.pulls.me >= RACE_STEPS) finish();
+        }]);
+        run.disabled = true;
+        card.say(them ? "Get ready to mash (click, or the space bar)" : "Mash to the flag as fast as you can!");
+        let began = 0, told = -1;
+        const finish = () => {
+            if (g.done.me) return;
+            g.done.me = true;
+            g.times.me = Math.min(RACE_LONGEST, Math.round((Date.now() - began) / 100));
+            g.pulls.me = Math.max(g.pulls.me, g.times.me >= RACE_LONGEST ? g.pulls.me : RACE_STEPS);
+            run.disabled = true;
+            run.textContent = g.pulls.me >= RACE_STEPS ? "There! 🏁" : "Too slow...";
+            if (them) {
+                this.o.send([them], `${g.id}f${g.times.me}`, `${g.id}c`);
+                card.say(g.done[them] ? "" : `${seconds(g.times.me)}  ·  Waiting for ${this.o.name(them)}...`);
+                this.later(g, (RACE_LONGEST + 150) * 100, () => { if (!g.over) this.finish(g, undefined, `${this.o.name(them)} left`); });
+            }
+            this.pulled(g);
+        };
+        this.later(g, 1000, () => { run.textContent = "2"; });
+        this.later(g, 2000, () => { run.textContent = "1"; });
+        this.later(g, 3000, () => {
+            run.disabled = false;
+            run.textContent = "RUN!";
+            run.focus();
+            began = Date.now();
+            const tick = () => {
+                if (g.over || g.done.me) return;
+                const t = Math.round((Date.now() - began) / 100);
+                if (t >= RACE_LONGEST) return finish();
+                card.say(`${seconds(t)}  ·  ${Math.round(g.pulls.me / RACE_STEPS * 100)}%${them ? `  ·  ${this.o.name(them)} ${Math.round(g.pulls[them] / RACE_STEPS * 100)}%` : ""}`);
+                if (them && told !== g.pulls.me) this.o.send([them], `${g.id}c${told = g.pulls.me}`, `${g.id}c`);
+                this.later(g, 150, tick);
+            };
+            tick();
+        });
+    }
+
     private pulled(g: Game) {
+        if (g.kind === "k") {
+            g.draw?.();
+            if (!g.b) {
+                if (!g.done.me) return;
+                const best = this.o.fastest(), made = g.pulls.me >= RACE_STEPS;
+                if (!made) return this.finish(g, undefined, `${Math.round(g.pulls.me / RACE_STEPS * 100)}% of the way in 30 seconds`);
+                this.o.fastest(g.times.me);
+                return this.finish(g, "me", `${seconds(g.times.me)}${best && g.times.me >= best ? `  ·  Your best: ${seconds(best)}` : "  ·  New record! 🎉"}`);
+            }
+            if (!g.done[g.a] || !g.done[g.b]) return;
+            const a = g.times[g.a], b = g.times[g.b], [x, y] = g.b === "me" ? [b, a] : [a, b];
+            return this.finish(g, a === b ? undefined : a < b ? g.a : g.b, `${seconds(x)} : ${seconds(y)}`);
+        }
         if (g.kind === "d") {
             const a = g.pulls[g.a], b = g.pulls[g.b], all = g.b ? g.done[g.a] && g.done[g.b] : g.done.me;
             if (!g.mine) g.card?.say(`${seconds(a)} : ${seconds(b)}`);
@@ -506,10 +698,10 @@ export class Games {
     }
     private result(g: Game) {
         const card = g.card!, them = g.a === "me" ? g.b : g.a, text = g.text ?? "", left = / left$/.test(text);
-        card.head(left ? text : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
+        card.head(left ? text : !g.b && g.kind === "k" ? g.winner ? "Made it! 🏁" : "Out of breath! 😮‍💨" : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
         card.say(left ? "" : text);
         const close = () => this.end(g);
-        if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them]); else this.solo(); }], ["Close", "", close]);
+        if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them]); else this.solo(g.kind); }], ["Close", "", close]);
         else card.buttons(["Close", "", close]);
         this.later(g, 10_000, close);
     }

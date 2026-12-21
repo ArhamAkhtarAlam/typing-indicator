@@ -35,7 +35,7 @@ import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, React, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
-import { GAMES, Games, MAX_LETTER } from "./games";
+import { fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
 type SentEmote = import("./native").SentEmote;
@@ -59,7 +59,7 @@ function readEmote(text: string) {
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo"].includes(name!);
+const isPlay = (name?: string) => ["seek", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo"].includes(name!);
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
@@ -147,7 +147,9 @@ const settings = definePluginSettings({
             { label: "No games at all, also say no when someone asks me", value: "off" },
         ],
     },
-    dodgeBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your longest time in the laser game
+    dodgeBest: { type: OptionType.CUSTOM, default: 0 },
+    raceBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your fastest race alone, in tenths of a second
+    fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
     myCat: { type: OptionType.BOOLEAN, description: "Show your own cat on your screen (friends see it either way)", default: true, onChange: () => showMine() },
     serverUrl: {
@@ -251,6 +253,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
+    else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
+    else if (name === "found") { if (/^\d{1,4}$/.test(seed)) cats?.found(whose, friends[0] ?? whose, +seed); }
+    else if (name === "fish") { const fish = /^\d{1,3}$/.test(seed) && fishName(+seed); if (fish) cats?.showFish(whose, fish); }
     else if (name === "unflower") cats?.takeFlower(whose);
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
@@ -261,6 +266,12 @@ function perform(whose: string, name: string | undefined, friends: string[], see
         if (friends.includes("me")) cats?.feed(["me"], whose === "me" ? undefined : `A snack from ${nameOf(whose)}`);
     } else if (name === "rage") { if (settings.store.typing) cats?.rage(whose, 5000); }
     else if (isEmote(name) || isDuo(name)) cats?.emote(whose, name, friends, seed);
+}
+
+/** yours does it, and friends see it too */
+function doAndTell(name: string, friends: string[], seed: string) {
+    perform("me", name, friends, seed);
+    if (quiet && settings.store.multiplayer !== "off") emoting.push({ name, with: friends, seed });
 }
 
 // letters you sent that didn't arrive yet, and the ones you got
@@ -439,6 +450,7 @@ export default definePlugin({
         cats.start();
         cats.touching = settings.store.touch;
         cats.onPet = id => petted.add(id);
+        cats.onFound = (hider, tenths) => doAndTell("found", [hider], `${tenths}`);
         cats.onPhoto = (shots, ids) => {
             if (!ids.includes("me")) return;   // only for whoever is on it
             // (not your own nicknames for them: the photo may end up in a chat)
@@ -465,6 +477,10 @@ export default definePlugin({
                 else saveFile(photo);
             },
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
+            fastest: tenths => settings.store.raceBest = tenths && (!settings.store.raceBest || tenths < settings.store.raceBest) ? tenths : settings.store.raceBest || 0,
+            book: () => ({ ...settings.store.fishBook }),
+            caught: (_, book) => { settings.store.fishBook = book; },
+            showOff: fish => doAndTell("fish", [], `${fish}`),
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
@@ -516,6 +532,7 @@ export default definePlugin({
             "**`!dressup oneko-...`**: wear a look code a friend sent you. Your own code and saved looks are in `!dressup` → Codes",
             "**`!emote`**: the list of everything your animal can do. Like `!emote dance`, `!emote hug @friend`, `!emote outfit`, `!emote photo`, `!emote box 20m`",
             "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
+            "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
             "**`!pet @friend`**: gives their animal hearts",
             "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
             "You can also click any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
@@ -555,13 +572,20 @@ export default definePlugin({
         if (!m) return;
         const me = AuthenticationStore.getId(), friends = m.friends.filter(id => id !== me);
         const list = (names: string[]) => names.map(e => `\`${e}\``).join(", ");
+        if (m.name === "fish") {
+            if (friends.length) return say("Fishing is just for you, but you can show your friends what you catch!");
+            hide(0);
+            games?.fish();
+            return { cancel: true };
+        }
         if (!isEmote(m.name) && !isDuo(m.name) && !isPlay(m.name) && !(m.name && Object.hasOwn(GAMES, m.name)))
             return say([
                 m.name ? `There's no \`${m.name}\`. Here's everything:` : "**Everything your animal can do**",
                 `**Alone, or together with** \`@friend\`**:** ${list(Object.keys(EMOTES))}`,
                 `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
                 `**With two friends:** ${list(TRIOS)}`,
-                "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`)",
+                "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`)",
+                "**More games:** `fish` (a pond just for you: reel in when something bites, keep a fish book, and show friends what you caught), `seek @friend` (their animal hides behind a button somewhere, find it and click it! Alone, yours hides)",
                 "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
                 "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out), `knock @friend` (on their box)",
                 "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
@@ -571,6 +595,10 @@ export default definePlugin({
             ].join("\n"));
         if (m.name && Object.hasOwn(GAMES, m.name)) {
             if (games?.busy) return say("Finish the other game first!");
+            if (m.name === "sprint" && !friends.length) {
+                if (!cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to race.");
+                hide(0); games?.solo("k"); return { cancel: true };
+            }
             if (m.name === "dodge" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nothing to dodge with.");
             if (m.name === "dodge" && !friends.length) { hide(0); games?.solo(); return { cancel: true }; }
             if (!friends.length) return say(`With who? Like this: \`!emote ${m.name} @friend\``);
@@ -590,6 +618,8 @@ export default definePlugin({
         if (m.name === "unflower" && !cats?.hasFlower("me")) return say("You aren't wearing a flower right now.");
         if (m.name === "unbox" && !cats?.boxOf("me")) return say("Yours isn't in a box right now.");
         if ((m.name === "outfit" || m.name === "photo") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now.");
+        if (m.name === "seek" && friends.length && !cats?.has(friends[0])) return say("Their animal isn't on your screen right now, so it can't hide.");
+        if (m.name === "seek" && !friends.length && !cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to hide.");
         if (m.name === "photo" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so it can't be on a photo.");
         if (m.name === "outfit" && !cats?.hasJob("me") && !cats?.hasJob(friends[0])) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in `!dressup`.");
         if (m.name === "knock") {
