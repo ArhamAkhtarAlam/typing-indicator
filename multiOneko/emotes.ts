@@ -16,7 +16,7 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
         ...duo("hug kiss highfive boop pat cuddle nuzzle scarf waltz leapfrog picnic flower letter senpai chase snowball pillow fight beam stack potato"),
         ["rain", "rain", 0], ["pyramid", "pyramid", 2], ["conga", "conga", 2]]],
     ["Play", "Some work alone, some need a friend", [
-        ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1],
+        ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1], ["trip", "trip", 0],
         ["power up", "powerup", -1], ["clones", "clones", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0],
         ["stargaze", "stargaze", -1], ["flower off", "flower off", -1]]],
     ["Games", "Your friend has to click Yes first", [

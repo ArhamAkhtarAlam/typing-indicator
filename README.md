@@ -225,7 +225,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Snacks:** `!emote feed @friend` (or just `!emote feed` for your own). Everyone gets what their animal likes, and more than two makes them chonky for a while.
 - **Snowball fight:** `!emote snowball @friend`. The loser gets buried in snow.
 - **Pillow fight, stack and hot potato:** `!emote pillow @friend`, `!emote stack @friend @friend` (a wobbly tower, until someone sneezes) and `!emote potato @friend` (a bomb goes round until it blows up on someone). More friends work too.
-- **Steal:** `!emote steal @friend` takes what their animal wears. They get it back by catching your animal with theirs.
+- **Steal:** `!emote steal @friend` takes what their animal wears. They get it back by catching your animal with theirs. If they're napping (or Discord is minimised), your animal sneaks up on tiptoe and nobody chases it: they only find out when they wake up, and then they have 3 minutes to catch you.
 - **Laser pointer:** `!emote laser` makes your mouse a red dot for 10 seconds, and all animals go after it.
 - **Cute:** `!emote nuzzle @friend`, `!emote flower @friend` (they wear it for two minutes, or until they type `!emote flower off`), `!emote purr` and `!emote butterfly`.
 - **Anime:** `!emote beam @friend`, `!emote senpai @friend`, `!emote powerup` and `!emote clones`.
@@ -255,6 +255,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Blanket:** when two or more animals nap in the bed, they shuffle together under one blanket.
 - **Too distracting?** `!hide 1m` hides all animals on your screen for a minute (`30s`, `2h`... work too). `!unhide` (or `!show`) brings them back.
 - **Shrink and growth rays:** `!emote shrink @friend` or `!emote grow @friend` makes them tiny or huge for 20 seconds. Without a friend it hits you.
+- **Tripping:** now and then your animal trips over its own feet while it runs, and more often while it wears something it stole, so it's easier to catch. `!emote trip` does it on purpose, and `!emote trip @friend` makes theirs fall.
 - **Dizzy:** spin your mouse around in quick circles and your animal gets dizzy, and throws up in the litter box.
 - **Litter box:** five snacks in a short time, and... yeah.
 - **Bed:** animals nap there when their owner does nothing for 45 seconds or minimizes Discord. Pick another corner, or no bed, in the settings.

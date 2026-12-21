@@ -294,7 +294,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -782,6 +782,8 @@ class Cat {
     pose(name: string, frame: number) { this.sprite(name, frame); this.dress(); }
 
     get napping() { return !!this.bedAt && this.napFrame > 0; }
+    /** any kind of sleeping: Discord is minimised, it's in the bed or in its box, or it's only a little nap */
+    get sleeping() { return this.asleep || this.napping || !!this.box?.napping || this.emoting === EMOTES.nap; }
     note(text: string) { this.label(text); }
 
     /** how wide it is */
@@ -795,9 +797,14 @@ class Cat {
     private lift(up: number) {
         this.up = Math.round(up);
         const { width } = this;
-        this.body.style.transform = this.wear.style.transform = this.back.style.transform = `${up ? `translateY(${-Math.round(up)}px)` : ""}${width > 1 || this.flat ? ` scale(${width * (1 + this.flat * .5)}, ${(1 + (width - 1) * .25) * (1 - this.flat * .8)})` : ""}`;
+        const high = this.up + Math.round(this.tilt && 10 * (1 - Math.cos(this.tilt * Math.PI / 180)));   // (it turns around its feet)
+        this.body.style.transform = this.wear.style.transform = this.back.style.transform = `${high ? `translateY(${-high}px)` : ""}${this.tilt ? ` rotate(${this.tilt}deg)` : ""}${width > 1 || this.flat ? ` scale(${width * (1 + this.flat * .5)}, ${(1 + (width - 1) * .25) * (1 - this.flat * .8)})` : ""}`;
     }
     flat = 0;         // melting, 0 to 1
+    private tilt = 0; // falling over, in degrees
+    get fallen() { return this.tilt !== 0; }
+    heading: 1 | -1 = 1;       // the side it last ran to
+    sprinting = false;         // on its way to a mouse that is far away
     private shiny = false;
     golden = 0;       // the Konami code, until then
     alien = 0;        // wears what the UFO gave it, until then
@@ -1082,6 +1089,7 @@ class Cat {
         this.hideBehind(p.peek ?? 0, !!p.tap);
         if (p.sink !== undefined || this.sunk) this.sinkIn(p.sink);
         this.move();
+        this.tilt = p.fall ?? 0;
         this.lift(p.sink !== undefined ? -p.sink : p.hop ?? 0);
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
         if (p.feathers) this.fluff?.(this.x + (p.swing ?? 0) / 5, this.y, p.feathers);
@@ -1275,7 +1283,7 @@ class Cat {
 
     private endEmote() {
         if (this.taken) this.gone(false);
-        if (this.flat) { this.flat = 0; this.lift(0); }
+        this.flat = this.tilt = 0;
         this.hideBehind(0, false);
         if (this.sunk) this.sinkIn();
         this.emoting = null;
@@ -1296,6 +1304,7 @@ class Cat {
         if (this.width > 1) speed *= .75;   // too many snacks
         speed /= Math.min(1, scale);        // (smaller ones would be slower on your screen)
         const way = (dy / far > 0.5 ? "N" : dy / far < -0.5 ? "S" : "") + (dx / far > 0.5 ? "W" : dx / far < -0.5 ? "E" : "");
+        if (Math.abs(dx) > 2) this.heading = dx > 0 ? -1 : 1;
         this.sprite(way, this.frames);
         this.x = Math.min(Math.max(16, this.x - dx / far * speed), wide() - 16);
         this.y = Math.min(Math.max(16, this.y - dy / far * speed), high() - 16);
@@ -1317,6 +1326,7 @@ class Cat {
 
     step() {
         this.frames++;
+        this.sprinting = false;
         this.resize();
         if (!this.bedAt && this.napFrame) { this.napFrame = 0; this.label(); }
         const typing = !this.busy && Date.now() < this.typingUntil;
@@ -1418,6 +1428,7 @@ class Cat {
             this.idleTime = Math.min(this.idleTime, 7) - 1;
             return;
         }
+        this.sprinting = far > 90;
         this.run(dx, dy, far, SPEED);
     }
 
@@ -1603,7 +1614,8 @@ export class Cats {
     private spin: { x: number; y: number; at: number; angle?: number; turned: number; again: number; } = { x: 0, y: 0, at: 0, turned: 0, again: 0 };
     onDizzy?: () => void;   // you spun your mouse around
     private laughed = 0;
-    private robberies = new Map<Cat, { thief: Cat; until: number; }>();   // by who it was stolen from
+    private robberies = new Map<Cat, { thief: Cat; until: number; quiet?: boolean; }>();   // by who it was stolen from. quiet: they slept through it, and still do
+    onRobbed?: (thief: string) => void;   // you woke up, and something is gone
     onCaught?: (thief: string) => void;   // you caught whoever has your hat
     private laser?: { owner: Cat; steps: number; el: HTMLDivElement; };
     private later: (() => void)[] = [];
@@ -2423,7 +2435,8 @@ export class Cats {
     /** takes what the other one is wearing and runs. To get it back, they have to catch the thief with their own animal */
     steal(thiefId: string, fromId: string, seed: string) {
         const thief = this.cats.get(thiefId), from = this.cats.get(fromId), hat = from?.hatNow;
-        if (!thief || !from || thief === from || thief.asleep || from.asleep || !hat) return;
+        if (!thief || !from || thief === from || thief.asleep || !hat) return;
+        if (from.sleeping) return this.sneak(thief, from, [thiefId, fromId]);
         if (thief.stolen) this.giveBack(thief);
         this.parties = this.parties.filter(p => !p.cats.includes(thief) && !p.cats.includes(from));
         thief.since = Date.now();
@@ -2450,6 +2463,32 @@ export class Cats {
             : i >= gone + 18 ? undefined : { sprite: ["tired", 0], ...stop, icon: "cry" });
     }
 
+    /** they're asleep: on tiptoe, and nobody runs after it. They only find out when they wake up */
+    private sneak(thief: Cat, from: Cat, ids: string[]) {
+        if (thief.stolen) this.giveBack(thief);
+        this.parties = this.parties.filter(p => !p.cats.includes(thief) && !p.cats.includes(from));
+        thief.since = Date.now();
+        this.met.set([...ids].sort().join(" "), Date.now() + 20_000);
+        const grab = () => {
+            if (!from.hatNow) return;
+            thief.stolen = from.hatNow;
+            from.robbed = true;
+            this.robberies.set(from, { thief, until: Infinity, quiet: true });
+        };
+        if (document.hidden) return grab();   // you're the one who sleeps: nobody sees it, and everything is slow then
+        const a = { x: thief.x, y: thief.y }, bed = from.bedAt ?? from, side = a.x < bed.x ? -1 : 1, next = { x: bed.x + side * 22, y: bed.y };
+        const far = Math.hypot(a.x - next.x, a.y - next.y), there = 6 + Math.ceil(Math.min(70, far / 9)), gone = there + 44;
+        const to = direction(next.x - a.x, next.y - a.y), off = side < 0 ? "W" : "E";
+        thief.act(0, 0, i => {
+            if (i < there) return { sprite: [to, i >> 1], x: a.x + (next.x - a.x) * i / there, y: a.y + (next.y - a.y) * i / there, hop: i % 4 < 2 ? 2 : 0, icon: "dots" };
+            if (i === there + 8) grab();
+            if (i < there + 6) return { sprite: ["alert", 0], ...next, icon: "dots" };   // still asleep?
+            if (i < there + 14) return { sprite: [side < 0 ? "scratchWallE" : "scratchWallW", i >> 1], ...next };
+            if (i < gone) return { sprite: [off, i >> 1], x: next.x + side * (i - there - 14) * 4, y: next.y, hop: i % 4 < 2 ? 2 : 0, icon: "dots" };
+            return i >= gone + 24 ? undefined : { sprite: ["alert", 0], x: next.x + side * 120, y: next.y, hop: bounce(i, 6), icon: "laugh" };
+        });
+    }
+
     private giveBack(thief: Cat) {
         for (const [from, r] of this.robberies) if (r.thief === thief) { from.robbed = false; this.robberies.delete(from); }
         thief.stolen = undefined;
@@ -2466,10 +2505,19 @@ export class Cats {
 
     private police() {
         const here = new Set(this.cats.values());
-        for (const [from, { thief, until }] of this.robberies) {
+        for (const [from, r] of this.robberies) {
+            const { thief, until } = r;
             if (Date.now() > until || !here.has(thief) || !here.has(from)) { this.giveBack(thief); continue; }
+            if (r.quiet) {
+                if (from.sleeping) continue;
+                r.quiet = false;   // good morning! From now on it's like any other robbery
+                r.until = Date.now() + 180_000;
+                from.cheer("shock", "Hey! Where's my stuff?!");
+                if (from.mine) this.onRobbed?.([...this.cats].find(([, c]) => c === thief)![0]);
+                continue;
+            }
             // only your own screen decides about your hat, and then everyone hears about it
-            if (!from.mine || from.busy || thief.playing || Math.hypot(from.x - thief.x, from.y - thief.y) > 56) continue;   // (they stop 48 pixels from the mouse)
+            if (!from.mine || from.busy || thief.playing && !thief.fallen || Math.hypot(from.x - thief.x, from.y - thief.y) > 56) continue;   // (they stop 48 pixels from the mouse)
             const id = [...this.cats].find(([, c]) => c === thief)?.[0];
             this.caught("me", id!);
             this.onCaught?.(id!);
@@ -2505,6 +2553,37 @@ export class Cats {
         // each one has its own spot around it, so they don't all sit on top of each other
         const list = [...this.cats.values()];
         list.forEach((c, i) => { c.lure = { x: x + Math.cos(i / list.length * 6.28) * 22, y: y + Math.sin(i / list.length * 6.28) * 16 }; });
+    }
+
+    sleepingNow(id: string) { return !!this.cats.get(id)?.sleeping; }
+    onTrip?: () => void;   // yours fell over by itself
+    /** over its own feet, or over someone else's: by is who did it */
+    trip(id: string, by?: string) {
+        const cat = this.cats.get(id), who = by !== undefined && by !== id ? this.cats.get(by) : undefined;
+        if (!cat || cat.asleep || cat.dodging || by !== undefined && by !== id && (!who || who.asleep || who.dodging)) return;
+        this.parties = this.parties.filter(p => !p.cats.includes(cat) && !(who && p.cats.includes(who)));
+        if (!who) return this.fall(cat, cat.heading);
+        // they walk past, and there's a paw
+        const side = who.x < cat.x ? -1 : 1, a = { x: who.x, y: who.y }, b = { x: Math.min(Math.max(30, cat.x + side * 26), wide() - 30), y: cat.y };
+        const there = 4 + Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 18), to = direction(b.x - a.x, b.y - a.y);
+        this.met.set([id, by!].sort().join(" "), Date.now() + 20_000);
+        who.act(0, 0, i => {
+            if (i < there) return { sprite: [to, i], x: a.x + (b.x - a.x) * i / there, y: a.y + (b.y - a.y) * i / there };
+            if (i === there + 2 && !cat.asleep && cat.el.isConnected) this.later.push(() => this.fall(cat, -side as 1 | -1));
+            if (i < there + 8) return { sprite: [side < 0 ? "scratchWallE" : "scratchWallW", i >> 1], ...b };
+            return i >= there + 40 ? undefined : { sprite: ["alert", 0], ...b, hop: bounce(i, 6), icon: "laugh" };
+        });
+    }
+    private fall(cat: Cat, dir: 1 | -1) {
+        const x = Math.min(Math.max(50, cat.x), wide() - 50), flat = cat.isPerson ? 90 : 180, way = dir > 0 ? "E" : "W";   // people lie on their side, animals on their back
+        cat.act(x, cat.y, i => {
+            if (i < 3) return { sprite: [way, i], x: dir * i * 5, fall: dir * i * 10, icon: "shock" };
+            if (i < 7) return { sprite: [way, 0], x: dir * (15 + (i - 3) * 5), fall: dir * (20 + (flat - 20) * (i - 2) / 4), hop: [6, 8, 5, 0][i - 3], icon: "shock" };
+            if (i === 7) this.fluff(cat.x, cat.y + 8, 5);
+            if (i < 27) return { sprite: [way, i % 12 < 6 ? i >> 1 : 0], x: dir * 32, fall: dir * flat, icon: "dizzy" };
+            if (i < 31) return { sprite: [way, 0], x: dir * 32, fall: dir * flat * (30 - i) / 4 };
+            return i >= 46 ? undefined : { sprite: ["tired", 0], x: dir * 32 + (i < 38 ? i % 2 * 2 - 1 : 0), icon: "cry" };
+        });
     }
 
     /** you spun your mouse around too much. It ends in the litter box */
@@ -2981,6 +3060,9 @@ export class Cats {
         if (this.guests.size) this.checkGuests();
         for (const cat of this.cats.values()) { cat.needed = needed.has(cat); cat.step(); cat.dress(); }
         for (const go of this.later.splice(0)) go();
+        // now and then it trips while it runs (every few minutes of running), and more often with someone else's hat on
+        const my = this.cats.get("me");
+        if (this.onTrip && my?.sprinting && !this.laser && Math.random() < (my.stolen ? 1 / 200 : 1 / 1800)) { this.trip("me"); this.onTrip(); }
         this.moveToys();
         // two cats resting next to each other like each other (at most one heart per pair every 20 seconds)
         // (whoever is about to do an emote together is left alone)

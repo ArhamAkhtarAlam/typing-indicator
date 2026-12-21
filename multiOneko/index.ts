@@ -72,7 +72,7 @@ function readEmote(text: string) {
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["seek", "hide", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo", "joinbox", "boxnap", "stargaze"].includes(name!);
+const isPlay = (name?: string) => ["seek", "hide", "throw", "feed", "steal", "trip", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo", "joinbox", "boxnap", "stargaze"].includes(name!);
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
@@ -341,6 +341,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     if (name === "throw") cats?.throwToy(whose, seed);
     else if (name === "laser") cats?.startLaser(whose);
     else if (name === "game") { if (whose !== "me") games?.receive(whose, friends, seed); }
+    else if (name === "trip") cats?.trip(friends[0] ?? whose, whose);
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose);
@@ -672,7 +673,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
-            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
+            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` makes theirs fall), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
     if (m.name && Object.hasOwn(GAMES, m.name)) {
@@ -737,6 +738,10 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
         if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
         if (!cats.hatOf(friends[0])) return say("They aren't wearing anything you could steal 😔");
+    }
+    if (m.name === "trip" && friends.length) {
+        if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
+        if (cats.sleepingNow(friends[0])) return say("They're napping, so they can't trip over anything. (You could steal their hat though...)");
     }
     if (m.name === "feed" && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to eat it.");
     if ((m.name === "shrink" || m.name === "grow") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now, so there's nobody to zap.");
@@ -821,6 +826,10 @@ export default definePlugin({
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
         };
+        cats.onTrip = () => {
+            if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "trip", with: [], seed: newSeed() });
+        };
+        cats.onRobbed = thief => showToast({ text: `${nameOf(thief) || "Someone"} stole your stuff while you were napping! Catch them to get it back`, variant: "default" });
         cats.onCaught = thief => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "caught", with: [thief], seed: newSeed() });
         };
