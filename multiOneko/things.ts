@@ -145,6 +145,8 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     // one long scarf for two: the one on the left has the part in between
     longscarf: { front: { on: "neck", at: [6, 1], art: longScarf(0) } },
     longscarfL: { front: { on: "neck", at: [6, 1], art: longScarf(12) } },
+    // from the UFO
+    alien: same({ on: "hat", at: [7, 7], art: [".##.........##.", "#ee#.......#ee#", "#ee#.......#ee#", ".##.........##.", "..#.........#..", "...#.......#...", "...#########...", "..#ggggggggg#..", "..###########.."] }),
     blush: { front: { on: "eyes", at: [6, -3], art: ["pp.......pp", "pp.......pp"].map(l => l.replace(/^/, ".").concat(".")) } },
     hair: same({ on: "hat", at: [9, 14], art: ["........#..........", ".......#y#...#.....", "...#...#y#..#y#....", "..#y#.#yy#.#yy#....", "..#yy##yyy##yy#.#..", ".##yyy#yyyy#yyy#y#.", "#yy#yyyyyyyyyyyyy#.", ".#yyyyyyyyyyyyyyy#.", "..#yyyyyyyyyyyyy##.", ".#yyyyyyyyyyyyyyyy#", "#yyyyyyyyyyyyyyyy#.", ".##yyyywyyywyyyy#..", "..#yy#yy#yy#yyy#...", "..#y##y#.#y##yy#...", "...#..#...#..##...."] }),
     // the eyes of someone covered in soot
@@ -253,6 +255,29 @@ export const boxFront = (slots = 1) => {
         "...." + "#".repeat(inner + 2) + "....",
     ], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a", k: "#6b4727" });
 };
+/** UFO, 46 wide, with someone in the window */
+export function ufo() {
+    const w = 46, rows = Array.from({ length: 22 }, (_, y) => Array.from({ length: w }, (_, x) => {
+        const dome = (e: number) => ((x - 22.5) / (11 - e)) ** 2 + ((y - 11) / (11 - e)) ** 2 <= 1 && y < 11, dish = (e: number) => ((x - 22.5) / (23 - e)) ** 2 + ((y - 14) / (6.5 - e)) ** 2 <= 1;
+        if (dish(0)) return !dish(1.2) ? "#" : y === 14 && x % 8 > 5 ? "y" : y < 13 ? "w" : "g";
+        if (!dome(0)) return ".";
+        if (!dome(1.2)) return "#";
+        const head = ((x - 22.5) / 4.5) ** 2 + ((y - 7) / 3.8) ** 2 <= 1;
+        return head ? y >= 6 && y <= 7 && (x === 20 || x === 21 || x === 24 || x === 25) ? "#" : "e" : "s";
+    }).join(""));
+    return picture(rows, { ...COLOURS, s: "#bfe9ff" });
+}
+/** its light, h high */
+export function beamLight(h: number) {
+    const el = picture(Array.from({ length: h }, (_, y) => Array.from({ length: 44 }, (_, x) => Math.abs(x - 21.5) < 8 + y / h * 13 ? (y >> 1) % 3 ? "l" : "L" : ".").join("")), { l: "#b8ff9c66", L: "#e6ffd999" });
+    return el;
+}
+/** what's left of it when it melted, in its own colour */
+export const puddle = (colour: string) => picture(Array.from({ length: 13 }, (_, y) => Array.from({ length: 48 }, (_, x) => {
+    const far = (e: number) => ((x - 23.5) / ((y < 6 ? 20 : 24) - e)) ** 2 + ((y - 6) / (6.5 - e)) ** 2;
+    return far(0) > 1 ? "." : far(1.2) > 1 ? "#" : y === 3 && x > 12 && x < 22 ? "h" : "c";
+}).join("")), { "#": "#000", c: colour, h: "#ffffffb0" });
+
 /** a little pond with a grassy edge, a lily pad and some reeds */
 export const POND = { w: 76, h: 42 };
 export function pond() {

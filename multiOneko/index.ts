@@ -38,6 +38,7 @@ import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./ca
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
+import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { pixelEmoji } from "./pixel";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
@@ -71,7 +72,7 @@ function readEmote(text: string) {
 }
 // passed on like emotes. "snack" is a feed for your own animal, "rage" is angry typing,
 // "caught" is getting your hat back, "unflower" is "!emote flower off"
-const isPlay = (name?: string) => ["seek", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo", "joinbox", "boxnap", "stargaze"].includes(name!);
+const isPlay = (name?: string) => ["seek", "hide", "throw", "feed", "steal", "laser", "dizzy", "butterfly", "powerup", "clones", "unflower", "shrink", "grow", "box", "unbox", "knock", "outfit", "photo", "joinbox", "boxnap", "stargaze"].includes(name!);
 // "!emote letter @friend hi!"
 const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 // "!hide", "!hide 30s", "!hide 5m". And back: "!unhide", "!show" or "!hide off"
@@ -304,6 +305,22 @@ function showVoices() {
     }
 }
 
+// hide and seek. You seek: "seekask", they choose a spot, "hidden" comes back (or "hideno"). You hide: only "hidden"
+const hidingPicker = new HidingPicker();
+let waitingFor = "", waitTimer = 0;
+function stopWaiting() { clearTimeout(waitTimer); waitingFor = ""; }
+function hideFrom(seeker: string, title: string, no?: () => void) {
+    hidingPicker.choose(title, (spot?: Spot) => {
+        if (!spot || !cats?.has(seeker)) return no?.();
+        doAndTell("hidden", [seeker], spotSeed(spot));
+    });
+}
+function askedToHide(from: string) {
+    const no = () => doAndTell("hideno", [from], newSeed());
+    if (hiding || hidingPicker.open || !cats?.has("me") || settings.store.games === "off") return no();
+    hideFrom(from, `${nameOf(from) || "A friend"} wants to play hide and seek!`, no);
+}
+
 // one emote at a time: what you ask for while yours is still busy with something you (or a friend) asked for waits for its turn.
 // (what it does by itself when it's bored doesn't count, that just stops)
 const MAX_QUEUE = 5, NOW = ["unbox", "unflower", "laser", "shrink", "grow", "knock"];
@@ -333,7 +350,14 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
-    else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
+    else if (name === "seekask") { if (whose !== "me" && friends.includes("me")) askedToHide(whose); }
+    else if (name === "hideno") { if (whose !== "me" && friends.includes("me") && waitingFor === whose) { stopWaiting(); showToast({ text: `${nameOf(whose) || "Your friend"} can't hide right now`, variant: "default" }); } }
+    else if (name === "hidden") {
+        const spot = readSpot(seed);
+        if (!spot || !friends[0]) return;
+        if (friends[0] === "me") { stopWaiting(); showToast({ text: `${nameOf(whose) || "Your friend"} is hiding somewhere on your screen. Find them!`, variant: "default" }); }
+        cats?.seek(friends[0], whose, spot);
+    } else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
     else if (name === "joinbox") { if (friends[0]) cats?.joinBox(whose, friends[0]); }
     else if (name === "boxnap") cats?.boxNap(whose);
     else if (name === "stargaze") cats?.stargaze(whose);
@@ -344,6 +368,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "butterfly") cats?.chaseButterfly(whose);
     else if (name === "steal") { if (friends[0]) cats?.steal(whose, friends[0], seed); }
     else if (name === "pond") { if (whose !== "me") cats?.startPond(whose, 600_000, friends[0]); }
+    else if (name === "gold") cats?.gold(whose);
+    else if (name === "melt") cats?.melt(friends[0] ?? whose);
+    else if (name === "ufo") cats?.abduct(whose, seed);
     else if (name === "halt") cats?.halt(whose);
     else if (name === "unpond") { if (whose !== "me") cats?.endPond(whose); }
     else if (name === "caught") { if (friends[0]) cats?.caught(whose, friends[0]); }
@@ -399,7 +426,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { fishing.stop(); picker.close(); clearQueue(); }
+    if (ms) { fishing.stop(); picker.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -507,6 +534,23 @@ let caps = 0;                // capitals in a row
 let toldAngry = 0;
 
 // you're typing: your animal hits a key too. Which key it was doesn't matter, except that Enter means it's sent
+// psst, these are secrets, so they aren't in the README or the help
+const KONAMI = "ArrowUp ArrowUp ArrowDown ArrowDown ArrowLeft ArrowRight ArrowLeft ArrowRight b a".split(" ");
+let konami = 0, ufoTimer = 0;
+function onSecret(e: KeyboardEvent) {
+    if (e.repeat || !e.key) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    konami = key === KONAMI[konami] ? konami + 1 : key === "ArrowUp" ? konami === 2 ? 2 : 1 : 0;
+    if (konami < KONAMI.length) return;
+    konami = 0;
+    if (cats?.has("me") && !hiding) doAndTell("gold", [], newSeed());
+}
+/** once every 10 hours or so */
+function maybeUfo() {
+    if (Math.random() > 1 / 600 || hiding || document.hidden || !cats?.has("me") || cats.performing("me")) return;
+    doAndTell("ufo", [], newSeed());
+}
+
 function onKey(e: KeyboardEvent) {
     if (!settings.store.typing || e.metaKey || e.ctrlKey || !(e.target as Element)?.closest?.("[class*=channelTextArea]")) return;
     const send = e.key === "Enter" && !e.shiftKey, now = Date.now();
@@ -622,7 +666,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             `**With a friend:** ${list(DUO_NAMES.filter(e => !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
             `**With two friends:** ${list(TRIOS)}`,
             "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`)",
-            "**More games:** `fish` (a pond on your screen: your animal sits down there, and you click the water when the bobber goes under. `fish idle` lets it fish by itself, `fish off` stops. Friends see it, and `fish @friend` or the Join sign at their pond lets you sit down with them), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (their animal hides behind a button somewhere, find it and click it! Alone, yours hides)",
+            "**More games:** `fish` (a pond on your screen: your animal sits down there, and you click the water when the bobber goes under. `fish idle` lets it fish by itself, also while Discord is minimised, `fish off` stops. Friends see it, and `fish @friend` or the Join sign at their pond lets you sit down with them), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (they choose where to hide on their screen, and then you look for them on yours: only the top of their head peeks out. Click it to find them), `hide @friend` (the other way around: you choose a spot, they look for you), `seek` alone (your own hides somewhere random)",
             "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
@@ -662,7 +706,24 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!cats.inBox(friends[0])) return say("They aren't in a box right now. They can get in one with `!emote box`.");
     }
     if ((m.name === "outfit" || m.name === "photo") && friends.length && !friends.some(id => cats?.has(id))) return say("Their animal isn't on your screen right now.");
-    if (m.name === "seek" && friends.length && !cats?.has(friends[0])) return say("Their animal isn't on your screen right now, so it can't hide.");
+    if (m.name === "hide" && !friends.length) return say("From who? Like this: `!emote hide @friend`. (To hide all the animals for a while, it's `!hide 1m`)");
+    if (m.name === "hide" || m.name === "seek" && friends.length) {
+        const [friend] = friends;
+        if (!cats?.has(friend)) return say("Their animal isn't on your screen right now, so they can't play.");
+        if (m.name === "hide" && !cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to hide.");
+        if (settings.store.multiplayer === "off") return say("Hide and seek with a friend needs multiplayer, and you turned that off in the settings.");
+        if (!quiet || deaf.has(friend)) return say("They can't play yet: they need to update the plugins and fully restart Discord.");
+        hide(0);
+        if (m.name === "hide") { hideFrom(friend, `Hide from ${nameOf(friend) || "your friend"}!`); return { cancel: true }; }
+        stopWaiting();
+        waitingFor = friend;
+        waitTimer = window.setTimeout(() => {
+            stopWaiting();
+            showToast({ text: `${nameOf(friend) || "Your friend"} didn't answer. If they never saw it, they need to update the plugins`, variant: "default" });
+        }, 40_000);
+        doAndTell("seekask", [friend], newSeed());
+        return say(`Asked ${nameOf(friend) || "your friend"} to hide. They're choosing a spot now...`);
+    }
     if (m.name === "seek" && !friends.length && !cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to hide.");
     if (m.name === "photo" && !cats?.has("me")) return say("Your own animal is turned off in the settings, so it can't be on a photo.");
     if (m.name === "outfit" && !cats?.hasJob("me") && !cats?.hasJob(friends[0])) return say("Only the ones on two legs have an outfit, like a catgirl or a protogen. You can pick one in `!dressup`.");
@@ -726,6 +787,7 @@ export default definePlugin({
         aquarium.start(!!settings.store.tankOpen);
         cats.onPet = id => petted.add(id);
         cats.onMenu = (x, y) => picker.toggle(x, y);
+        cats.onMelt = id => doAndTell("melt", id === "me" ? [] : [id], newSeed());
         cats.onJoin = id => { const said = runCommand(`!emote fish <@${id}>`); if (said) showToast({ text: said, variant: "default" }); };
         cats.onFound = (hider, tenths) => doAndTell("found", [hider], `${tenths}`);
         cats.onPhoto = (shots, ids) => {
@@ -769,6 +831,8 @@ export default definePlugin({
         showVoices();
         document.addEventListener("visibilitychange", refresh);
         document.addEventListener("keydown", onKey, true);
+        window.addEventListener("keydown", onSecret, true);
+        ufoTimer = window.setInterval(maybeUfo, 60_000);
         window.addEventListener("focus", wakeUp);
         window.addEventListener("blur", wakeUp);
         refresh();
@@ -779,6 +843,8 @@ export default definePlugin({
         run++;
         document.removeEventListener("visibilitychange", refresh);
         document.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("keydown", onSecret, true);
+        clearInterval(ufoTimer);
         window.removeEventListener("focus", wakeUp);
         window.removeEventListener("blur", wakeUp);
         petted.clear();
@@ -790,6 +856,8 @@ export default definePlugin({
         letters.clear();
         fishing.stop();
         picker.close();
+        hidingPicker.close();
+        stopWaiting();
         clearQueue();
         asked = false;
         games?.stop();

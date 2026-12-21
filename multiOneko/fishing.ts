@@ -1,6 +1,6 @@
 /*
  * Fishing: a pond appears on your screen, your animal sits down next to it, and you click when the bobber goes under.
- * Idle: it catches things by itself, but slower, and some get away.
+ * Idle: it catches things by itself, but slower, and some get away. Also while Discord is minimised.
  */
 
 import { FISH, fishName, rarity } from "./games";
@@ -21,6 +21,27 @@ interface Options {
     keep(fish: number): boolean;      // into your aquarium. False if it's full
 }
 const BITE = 1300;
+/** idle: how often one that bites isn't lost, how long one takes, and how often it looks at the clock while you're away */
+const LUCK = .65, AWAY_CHECK = 15_000;
+const wait = () => 16_000 + Math.random() * 25_000;
+function pick() {
+    let roll = Math.random() * FISH.reduce((s, f) => s + f[2], 0), i = 0;
+    while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
+    return i;
+}
+function grid(fish: typeof FISH, got: Record<string, number>) {
+    const el = document.createElement("div");
+    el.className = "vc-cat-book";
+    for (const [emoji, name] of fish) {
+        const cell = document.createElement("span"), n = got[emoji] ?? 0;
+        cell.textContent = emoji;
+        cell.title = n ? `${name}: ${n}` : "Not caught yet";
+        if (!n) cell.classList.add("vc-cat-none");
+        else cell.append(Object.assign(document.createElement("small"), { textContent: `${n}` }));
+        el.append(cell);
+    }
+    return el;
+}
 
 export class Fishing {
     private root?: HTMLElement;
@@ -55,6 +76,7 @@ export class Fishing {
         el.querySelector<HTMLElement>("[data-do=stop]")!.onclick = () => this.stop();
         document.body.append(el);
         pixelate(el);
+        document.addEventListener("visibilitychange", this.onAway);
         this.follow = window.setInterval(this.place, 400);
         this.place();
         this.drawIdle();
@@ -64,6 +86,8 @@ export class Fishing {
     stop() {
         if (!this.root) return;
         clearTimeout(this.timer); clearTimeout(this.popup); clearInterval(this.follow);
+        document.removeEventListener("visibilitychange", this.onAway);
+        this.away = undefined;
         this.biting = false;
         this.root.remove();
         this.root = undefined;
@@ -87,7 +111,50 @@ export class Fishing {
         Object.assign(got.style, { left: `${mid(got.offsetWidth)}px`, top: `${Math.max(8, at.top - got.offsetHeight - 46)}px` });
     };
 
+    // minimised: nothing to see, and the browser makes timers slow and late. So then it only looks at how much time went by
+    private away?: { last: number; time: number; next: number; got: Record<string, number>; fresh: number; };
+    private onAway = () => {
+        if (document.hidden) {
+            if (!this.idle || this.away) return;
+            this.biting = false;
+            this.away = { last: Date.now(), time: 0, next: wait(), got: {}, fresh: 0 };
+            return this.later(AWAY_CHECK, this.catchUp);
+        }
+        if (!this.away) return;
+        this.catchUp();
+        const { got, fresh } = this.away, n = Object.values(got).reduce((a, b) => a + b, 0);
+        this.away = undefined;
+        this.cast();
+        if (!n) return;
+        const text = document.createElement("p");
+        text.textContent = `While you were away: caught ${n}!${fresh ? ` ${fresh} new!` : ""}`;
+        this.show(20_000, text, grid(FISH.filter(f => got[f[0]]), got));
+    };
+    private catchUp = () => {
+        const a = this.away;
+        if (!a) return;
+        // (a big gap means the computer was asleep, and then so were the fish)
+        const now = Date.now();
+        a.time += Math.min(now - a.last, 300_000);
+        a.last = now;
+        const book = this.o.book();
+        let any = false;
+        for (; a.time >= a.next; a.next = wait()) {
+            a.time -= a.next;
+            if (Math.random() >= LUCK) continue;
+            const [emoji] = FISH[pick()];
+            if (!book[emoji]) a.fresh++;
+            book[emoji] = (book[emoji] ?? 0) + 1;
+            a.got[emoji] = (a.got[emoji] ?? 0) + 1;
+            this.count++;
+            any = true;
+        }
+        if (any) this.o.caught(book);
+        this.later(AWAY_CHECK, this.catchUp);
+    };
+
     private cast = () => {
+        if (this.away) return;
         this.biting = false;
         if (!this.o.sitting()) {
             this.o.bob("out");
@@ -101,7 +168,7 @@ export class Fishing {
             this.o.bob("nibble");   // only sniffing at it
             this.later(700, () => { this.o.bob("calm"); this.later(500 + Math.random() * 2500, this.bite); });
         };
-        this.later((this.idle ? 12_000 + Math.random() * 25_000 : 2000 + Math.random() * 5000) * (company.length ? .7 : 1), Math.random() < .5 ? nibble : this.bite);
+        this.later((this.idle ? wait() - 4000 : 2000 + Math.random() * 5000) * (company.length ? .7 : 1), Math.random() < .5 ? nibble : this.bite);
     };
 
     private bite = () => {
@@ -111,7 +178,7 @@ export class Fishing {
         this.say("❗ NOW! Click!");
         this.later(BITE, () => {
             this.biting = false;
-            if (this.idle && Math.random() < .65) return this.land();
+            if (this.idle && Math.random() < LUCK) return this.land();
             this.o.bob("calm");
             this.say("It got away...");
             this.later(1500, this.cast);
@@ -129,9 +196,7 @@ export class Fishing {
     private land() {
         this.biting = false;
         this.count++;
-        let roll = Math.random() * FISH.reduce((s, f) => s + f[2], 0), i = 0;
-        while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
-        const n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
+        const i = pick(), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
         got[emoji] = (got[emoji] ?? 0) + 1;
         this.o.caught(got);
         this.o.bob("out");
@@ -162,18 +227,9 @@ export class Fishing {
     private book() {
         const box = this.root!.querySelector<HTMLElement>(".vc-fishing-got")!, old = box.querySelector(".vc-cat-book");
         if (old && !box.hidden) { box.hidden = true; return; }
-        const got = this.o.book(), grid = document.createElement("div"), text = document.createElement("p");
-        grid.className = "vc-cat-book";
-        for (const [emoji, name] of FISH) {
-            const cell = document.createElement("span"), n = got[emoji] ?? 0;
-            cell.textContent = emoji;
-            cell.title = n ? `${name}: ${n}` : "Not caught yet";
-            if (!n) cell.classList.add("vc-cat-none");
-            else cell.append(Object.assign(document.createElement("small"), { textContent: `${n}` }));
-            grid.append(cell);
-        }
+        const got = this.o.book(), text = document.createElement("p");
         text.textContent = `📖 Fish book: ${FISH.filter(f => got[f[0]]).length} of ${FISH.length}`;
-        this.show(0, text, grid);
+        this.show(0, text, grid(FISH, got));
     }
 }
 
