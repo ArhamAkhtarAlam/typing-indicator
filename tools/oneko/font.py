@@ -170,9 +170,10 @@ for i, s in names.items():
     e = s.encode("utf-16-be"); recs += struct.pack(">HHHHHH", 3, 1, 0x409, i, len(e), len(strs)); strs += e
 tables[b"name"] = struct.pack(">HHH", 0, len(names), 6 + 12 * len(names)) + recs + strs
 tables[b"post"] = struct.pack(">IIhhIIIII", 0x30000, 0, -150, 100, 1, 0, 0, 0, 0)
-os2 = struct.pack(">HhHHHhhhhhhhhhhhh", 4, 550, 400, 5, 0, 600, 600, 0, 100, 600, 600, 0, 400, 100, 400, 0, 0)
-os2 += b"\0" * 10 + struct.pack(">IIII", 1, 0, 0, 0) + b"NONE" + struct.pack(">HHH", 0x40, min(ord(c) for c in chars), 0xFFFF)
-os2 += struct.pack(">hhhHH", ASC, -DESC, 0, ASC + 100, DESC + 100) + struct.pack(">II", 1, 0) + struct.pack(">hhHHH", 500, 700, 0, 32, 1)
+os2 = struct.pack(">HhHHHhhhhhhhhhhh", 4, 550, 400, 5, 0, 600, 600, 0, 100, 600, 600, 0, 400, 100, 400, 0)
+os2 += b"\0" * 10 + struct.pack(">IIII", 1, 0, 0, 0) + b"NONE" + struct.pack(">HHH", 0xC0, min(ord(c) for c in chars), 0xFFFF)
+os2 += struct.pack(">hhhHH", ASC, -DESC, 0, ASC, DESC) + struct.pack(">II", 1, 0) + struct.pack(">hhHHH", 500, 700, 0, 32, 1)
+assert len(os2) == 96   # Windows gets the height from the end of this (macOS from hhea): one byte off and all text sits too high there
 tables[b"OS/2"] = os2
 
 def checksum(b):
