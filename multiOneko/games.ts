@@ -263,6 +263,14 @@ export class Games {
         this.closeAsk();
     }
 
+    private news?: Card;
+    /** something with two buttons that stays until you pick one. A new one takes the old one's place */
+    tell(title: string, text: string, yes: string, click: () => void, no = "Later") {
+        const close = () => { card.close(); if (this.news === card) this.news = undefined; };
+        this.news?.close();
+        const card = this.news = new Card(this.root, title, text);
+        card.buttons([yes, "vc-cat-yes", () => { close(); click(); }], [no, "", close]);
+    }
     private note(title: string, text = "") {
         if (this.hidden) return;
         const card = new Card(this.root, title, text);

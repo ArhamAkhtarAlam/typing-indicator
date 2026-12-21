@@ -25,7 +25,6 @@
  */
 
 import { sendBotMessage } from "@api/Commands";
-import { showNotification } from "@api/Notifications";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { copyWithToast } from "@utils/discord";
@@ -572,7 +571,7 @@ async function getUpdate(quietly = false, news = true) {
     if (wrong) { if (!quietly) showToast({ text: `Couldn't update: ${wrong}`, variant: "critical" }); return; }
     updated = true;
     if (!news) return;
-    showNotification({ title: "MultiplayerOneko is updated!", body: "Click here to restart Discord now, or do it later.", permanent: true, onClick: relaunch });
+    games?.tell("New update installed!", "Restart Discord to use it", "Restart", relaunch);
 }
 /** asked: you typed !emote update, so it always says something */
 async function lookForUpdate(asked = false) {
@@ -587,7 +586,7 @@ async function lookForUpdate(asked = false) {
     if (!found.found) return say("You have the newest version!");
     if (asked) return getUpdate();
     if (how === "auto") return getUpdate(true, found.plugins);
-    if (found.plugins) showNotification({ title: "There's a new version of the plugins!", body: "Click here to get it.", permanent: true, onClick: () => void getUpdate() });
+    if (found.plugins) games?.tell("There's a new update!", "Want to get it now?", "Get it", () => void getUpdate());
 }
 
 // letters you sent that didn't arrive yet, and the ones you got
