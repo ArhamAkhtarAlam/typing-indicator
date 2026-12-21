@@ -54,6 +54,19 @@ const WIZARD: Piece = { on: "hat", at: [10, 14], art: ["........##...........", 
 const PARTY: Piece = { on: "hat", at: [5, 12], art: ["...y.y.y...", "....yyy....", "....#y#....", "....#p#....", "...#ppb#...", "...#pbp#...", "..#bppp#...", "..#ppppb#..", "..#pppbp#..", ".#ppbpppb#.", ".#pbpppbp#.", "#bpppbppp#.", "###########"] };
 const HALO: Piece = { on: "hat", at: [6, 12], art: ["...#######...", ".##yyyyyyy##.", "#yy#######yy#", ".##yyyyyyy##.", "...#######..."] };
 const FLOWERS: Piece = { on: "hat", at: [9, 4], art: ["...##...###...##...", "..#pp#.#ooo#.#pp#..", ".#pyyp##oyo##pyyp#.", "#e#pp#e#ooo#e#pp#e#", ".##ee##e###e##ee##.", "...##.......##....."] };
+/** red and white stripes around the neck, a bit hanging down, and `tail` more to the right (to the friend next to it) */
+function longScarf(tail: number) {
+    const w = 13 + tail, rows = Array.from({ length: 8 }, () => Array(w).fill("."));
+    const put = (x: number, y: number, c: string) => { if (rows[y] && x >= 0 && x < w) rows[y][x] = c; };
+    for (let x = 0; x < 13; x++) for (let y = 0; y < 4; y++) put(x, y, y === 0 || y === 3 || x === 0 || x === 12 ? "#" : (x >> 1) % 2 ? "o" : "r");
+    // the end that hangs down in front
+    if (!tail) for (let y = 3; y < 8; y++) for (let x = 2; x < 6; x++) put(x, y, x === 2 || x === 5 || y === 7 ? "#" : y % 2 ? "r" : "o");
+    for (let x = 12; x < w; x++) {
+        const sag = x > 14 && x < w - 2 ? 1 : 0;
+        for (let y = 0; y < 4; y++) put(x, y + sag, y === 0 || y === 3 ? "#" : (x >> 1) % 2 ? "o" : "r");
+    }
+    return rows.map(r => r.join(""));
+}
 const COLLAR = ["#############", "#rrrrrrrrrrr#", ".###########."];
 const BOW: Piece = { on: "hat", at: [6, 5], art: ["###.......###", "#pp##...##pp#", "#pppp###pppp#", "#ppp##p##ppp#", "#pppp###pppp#", "#pp##...##pp#", "###.......###"] };
 const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########."];
@@ -129,6 +142,9 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     // a present from a friend, behind one ear
     flower: same({ on: "hat", at: [-2, 5], art: FLOWER.slice(0, 7) }),
     // for the anime ones
+    // one long scarf for two: the one on the left has the part in between
+    longscarf: { front: { on: "neck", at: [6, 1], art: longScarf(0) } },
+    longscarfL: { front: { on: "neck", at: [6, 1], art: longScarf(12) } },
     blush: { front: { on: "eyes", at: [6, -3], art: ["pp.......pp", "pp.......pp"].map(l => l.replace(/^/, ".").concat(".")) } },
     hair: same({ on: "hat", at: [9, 14], art: ["........#..........", ".......#y#...#.....", "...#...#y#..#y#....", "..#y#.#yy#.#yy#....", "..#yy##yyy##yy#.#..", ".##yyy#yyyy#yyy#y#.", "#yy#yyyyyyyyyyyyy#.", ".#yyyyyyyyyyyyyyy#.", "..#yyyyyyyyyyyyy##.", ".#yyyyyyyyyyyyyyyy#", "#yyyyyyyyyyyyyyyy#.", ".##yyyywyyywyyyy#..", "..#yy#yy#yy#yyy#...", "..#y##y#.#y##yy#...", "...#..#...#..##...."] }),
     // the eyes of someone covered in soot
@@ -237,6 +253,51 @@ export const boxFront = (slots = 1) => {
         "...." + "#".repeat(inner + 2) + "....",
     ], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a", k: "#6b4727" });
 };
+/** a little pond with a grassy edge, a lily pad and some reeds */
+export const POND = { w: 76, h: 42 };
+export function pond() {
+    const { w, h } = POND, cy = 25;
+    const far = (x: number, y: number, edge: number) => ((x - w / 2 + .5) / (w / 2 - edge)) ** 2 + ((y - cy + .5) / (16.5 - edge)) ** 2;
+    const reed = (x: number, y: number) => [[62, 6], [66, 2], [70, 9]].map(([rx, top]) => x === rx && y >= top + 7 && y < 24 ? "E" : Math.abs(x - rx) <= 1 && y >= top && y < top + 7 ? "n" : "").find(Boolean);
+    const lily = (x: number, y: number) => ((x - 54) / 6) ** 2 + ((y - 32) / 3) ** 2 <= 1 && !(x > 54 && y === 31) ? (y < 31 ? "e" : "E") : "";
+    const rows = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => reed(x, y) || (far(x, y, 0) > 1 ? "." : far(x, y, 1) > 1 ? "#" : far(x, y, 3) > 1 ? (x * 7 + y * 3) % 5 ? "e" : "E" : far(x, y, 4) > 1 ? "1"
+        : lily(x, y) || (y % 5 === 1 && (x + y * 7) % 19 < 5 ? "4" : y < 21 ? "2" : "3"))).join(""));
+    return picture(rows, { ...COLOURS, E: "#3d8a44", 1: "#245c94", 2: "#3f8fd0", 3: "#58ade6", 4: "#a8e0fb" });
+}
+/** the fishing rod, up from its paws and over the water, with the line hanging down */
+export function rod() {
+    const rows = Array.from({ length: 40 }, () => Array(46).fill("."));
+    for (let i = 0; i < 24; i++) { const x = i, y = 26 - i; rows[y][x] = "n"; rows[y + 1][x] = "#"; }
+    for (let i = 0; i < 28; i++) rows[3 + i][23 + Math.round(19 * Math.sqrt(i / 27))] = "w";
+    return picture(rows.map(x => x.join("")));
+}
+export const bobber = () => picture(["..###..", ".#rrr#.", "#rorrr#", "#rrrrr#", "#ooooo#", ".#ooo#.", "..###.."]);
+
+/** a blanket fort: a quilt over a doorway (wider for friends), pillows at the sides, and fairy lights on top in two sets that blink in turns */
+export function fort(slots = 1) {
+    const W = 44 + 16 * (slots - 1), H = 38, top = 4, door = 22 + 16 * (slots - 1), d0 = (W - door) / 2, dt = 13;
+    const round = (x: number, y: number, x0: number, y0: number, w: number, r: number) =>
+        y >= y0 + r || x >= x0 + r && x < x0 + w - r || Math.hypot(x - (x < x0 + r ? x0 + r : x0 + w - r) + .5, y - y0 - r + .5) <= r;
+    const blanket = (x: number, y: number) => x >= 0 && x < W && y >= top && y < H && round(x, y, 0, top, W, 8);
+    const doorway = (x: number, y: number) => x >= d0 && x < d0 + door && y >= dt && y < H && round(x, y, d0, dt, door, 6);
+    const solid = (x: number, y: number) => blanket(x, y) && !doorway(x, y);
+    const pillow = (x: number, y: number) => {
+        for (const x0 of [0, W - 11]) if (x >= x0 && x < x0 + 11 && y >= H - 8 && y < H && round(x, y, x0, H - 8, 11, 3)) return x === x0 || x === x0 + 10 || y === H - 1 || !round(x, y - 1, x0, H - 8, 11, 3) ? "#" : x0 ? "b" : "y";
+    };
+    const wire = (x: number) => top + 2 + Math.round(1.6 * Math.sin(Math.PI * ((x - 3) % 12) / 12));
+    const grid = (f: (x: number, y: number) => string) => Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => f(x, y)).join(""));
+    const front = grid((x, y) => pillow(x, y) ?? (!solid(x, y) ? "." : !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1) ? "#"
+        : x > 2 && x < W - 3 && y === wire(x) ? "K" : (x + 1) % 6 === 0 || (y - top) % 6 === 0 ? "s" : ((x + 1) / 6 + (y - top) / 6 | 0) % 2 ? "p" : "l"));
+    const bulbs = (odd: boolean) => grid((x, y) => {
+        const n = Math.round((x - 4) / 5);
+        if (x < 4 || x > W - 5 || (x - 4) % 5 || n % 2 !== +odd) return ".";
+        const at = wire(x) + 1;
+        return y === at || y === at + 1 ? "ryeb"[n % 4] : ".";
+    });
+    const back = grid((x, y) => !blanket(x, y) ? "." : !blanket(x - 1, y) || !blanket(x + 1, y) || !blanket(x, y - 1) ? "#" : "k");
+    const colours = { ...COLOURS, p: "#ffb3d1", l: "#cdb8ff", s: "#f6e6ff", K: "#2f6b45", k: "#3a2a4f", y: "#ffe08a", b: "#9fd8ff" };
+    return { front: picture(front, colours), back: picture(back, colours), lights: [picture(bulbs(false)), picture(bulbs(true))] };
+}
 export const raindrop = () => picture(["b", "b", "l"], { b: "#4aa8ff", l: "#a8dcff" });
 export const splash = () => picture(["b...b", ".b.b."], { b: "#7cc0ff" });
 /** with a little face: grumpy while it rains, happy after */

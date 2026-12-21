@@ -9,7 +9,8 @@ import { ANIMALS, FACE_NAMES, LAYERS, MARKS, PARTS, PATTERN_NAMES, PEOPLE, PEOPL
 import { RACE_STEPS, type Show } from "./games";
 import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
-import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { loadFont } from "./pixel";
+import { aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, rod, bobber, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 export const KINDS = [...Object.keys(SHEETS).filter(k => !PEOPLE.includes(k)), ...PEOPLE];
@@ -234,7 +235,7 @@ const SEEK_STEPS = 600;
 function hidingSpot(person: boolean) {
     const cut = person ? 13 : 19, W = innerWidth, H = innerHeight;
     const all = [...document.querySelectorAll<HTMLElement>('button, [role="button"], [class*="avatar"]')].filter(el => {
-        if (el.closest("#vc-cats, #vc-cat-games, .vc-dress")) return false;
+        if (el.closest("#vc-cats, .vc-px")) return false;
         const r = el.getBoundingClientRect();
         if (r.width < 24 || r.width > 420 || r.height < 18 || r.height > 120 || r.top < 60 || r.bottom > H - 4 || r.left < 24 || r.right > W - 24) return false;
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 2);
@@ -288,7 +289,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 interface Role {
     side: 1 | -1;      // -1: on the left
     place: number;     // -0.5 and 0.5 for two, -1, 0 and 1 for three...
@@ -341,6 +342,15 @@ const DUOS = {
     letter: (i, me) => i >= 64 ? undefined : me.first ? { sprite: i < 16 ? [toward(me), 1] : ["alert", 0], x: me.side * (i < 16 ? 34 - i * .7 : 23), hop: i > 24 ? bounce(i, 6) : 0, icon: i > 24 && i < 50 ? "sparkle" : undefined }
         : { sprite: [i < 16 ? "idle" : "alert", 0], x: me.side * 23, hop: i > 40 ? bounce(i, 5) : 0, icon: i < 6 ? undefined : i < 20 ? "confused" : i > 40 ? "sparkle" : undefined },
     // a long squeeze, rocking from side to side
+    // wrapped up together in one long scarf: a little walk, then cuddled up
+    scarf(i, me) {
+        if (i >= 130) return;
+        const x = me.side * 9, wears = me.side < 0 ? "longscarfL" : "longscarf";
+        if (i < 10) return { sprite: [toward(me), i], x: me.side * (28 - i * 1.9) };
+        if (i < 18) return { sprite: ["alert", 0], x, wears, icon: me.first ? "sparkle" : undefined };
+        if (i < 90) return { sprite: ["idle", 0], x: x + Math.sin((i - 18) / 72 * Math.PI * 2) * 36, hop: bounce(i, 2, 4), wears, icon: me.first && i > 40 && i < 62 ? "music" : undefined };
+        return { sprite: [i % 30 < 26 ? "tired" : "idle", 0], x, wears, icon: me.first ? "love" : undefined, hearts: i % 16 === 4 ? 1 : 0 };
+    },
     hug: (i, me) => i >= 44 ? undefined : { sprite: [pawsUp(me), 0], x: me.place * 22 + Math.round(Math.sin(i / 4) * 3), icon: me.first ? "love" : undefined, hearts: i % 11 === 2 ? 1 : 0 },
     // sneak up, a quick peck, then back off all shy
     kiss(i, me) {
@@ -519,7 +529,7 @@ export const TRIOS: DuoName[] = ["pyramid", "conga"];
 export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
-    hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
+    scarf: "love", hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
     leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", picnic: "jump", letter: "sparkle", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
     pyramid: "jump", conga: "dance",
 };
@@ -560,6 +570,11 @@ export const CAT_CSS = `
 .vc-cat canvas { position: absolute; image-rendering: pixelated; }
 .vc-cat .vc-cat-box { left: -3px; top: 18px; }
 .vc-cat .vc-cat-box-back { top: 14px; }
+.vc-cat .vc-cat-fort { left: -6px; top: -6px; }
+.vc-cat .vc-cat-lights { animation: vc-cat-twinkle 1.4s steps(1) infinite; }
+.vc-cat .vc-cat-lights + .vc-cat-lights { animation-delay: -.7s; }
+@keyframes vc-cat-twinkle { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .vc-cat .vc-cat-lights { animation: none; } }
 .vc-cat-flash { position: absolute; left: 0; top: 0; background: radial-gradient(#fff 40%, #fff0 75%); }
 .vc-cat-cloud { left: -11px; top: -5px; }
 .vc-cat-bubble { left: 20px; bottom: 26px; animation: vc-cat-pop .2s steps(3); }
@@ -567,8 +582,24 @@ export const CAT_CSS = `
 .vc-cat-bubble.vc-cat-top { left: 34px; bottom: 8px; }
 @keyframes vc-cat-rainbow { to { filter: hue-rotate(360deg); } }
 @keyframes vc-cat-pop { from { transform: translateY(6px); opacity: 0; } }
-.vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); transform-origin: 50% 100%; zoom: var(--vc-cat-name, 1); max-width: 190px; padding: 1px 6px; border-radius: 8px; overflow: hidden;
-    background: #000a; color: #fff; font: 500 10px/1.4 var(--font-primary, sans-serif); white-space: nowrap; text-overflow: ellipsis; }
+.vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); transform-origin: 50% 100%; zoom: var(--vc-cat-name, 1); max-width: 190px; padding: 1px 6px; overflow: hidden;
+    background: #000a; color: #fff; font: 10px/1.5 VcPixel, var(--font-primary, sans-serif); -webkit-font-smoothing: none; white-space: nowrap; text-overflow: ellipsis; }
+#vc-cats > .vc-pond, .vc-pond-gear { position: absolute; left: 0; top: 0; }
+.vc-pond canvas, .vc-pond-gear canvas { display: block; image-rendering: pixelated; }
+.vc-pond-gear i { position: absolute; left: 39px; top: 26px; animation: vc-pond-calm 1.8s steps(2) infinite; }
+.vc-pond-gear[data-bob=nibble] i { animation: vc-pond-nibble .24s steps(2) infinite; }
+.vc-pond-gear[data-bob=bite] i { animation: none; transform: translateY(4px); clip-path: inset(0 0 4px); }
+.vc-pond-gear[data-bob=bite] > canvas { animation: vc-pond-nibble .16s steps(2) infinite; }
+.vc-pond-gear[data-bob=out] i { display: none; }
+.vc-pond-gear s { position: absolute; left: 34px; top: 30px; width: 17px; height: 6px; box-sizing: border-box; border: 1px solid #fff; opacity: 0; }
+.vc-pond-gear[data-bob=bite] s { animation: vc-pond-ring .45s steps(4) infinite; }
+#vc-cats > .vc-pond-sign { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; border: 0; padding: 3px 7px; background: #d6487e; color: #fff; font: 10px/1.3 VcPixel, var(--font-primary, sans-serif); -webkit-font-smoothing: none; white-space: nowrap; box-shadow: 0 -1px #120d1c, 0 1px #120d1c, -1px 0 #120d1c, 1px 0 #120d1c, inset 1px 1px #ffffff50; }
+#vc-cats > .vc-pond-sign:hover { filter: brightness(1.15); }
+#vc-cats > .vc-pond-sign:disabled { background: #54467a; cursor: default; }
+@keyframes vc-pond-calm { to { transform: translateY(2px); } }
+@keyframes vc-pond-nibble { to { transform: translateY(2px); } }
+@keyframes vc-pond-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vc-pond-gear i, .vc-pond-gear > canvas, .vc-pond-gear s { animation: none !important; } }
 .vc-cat-heart { left: 12px; top: -4px; animation: vc-cat-heart 1.2s ease-out forwards; }
 @keyframes vc-cat-heart { from { opacity: 1; transform: translate(0, 0) scale(.6); } to { opacity: 0; transform: translate(var(--dx), -38px) scale(1.15); } }
 #oneko { display: none !important; }
@@ -651,7 +682,8 @@ class Cat {
     private wasCell = "";        // the bell swings for a moment after it moved
     private swings = 0;
     private back = document.createElement("div");   // what it wears behind it
-    private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; knocked: number; slots: number; napping: boolean; };
+    private box?: { i: number; depth: number; want: number; next: number; front: HTMLCanvasElement; behind: HTMLCanvasElement; lights: HTMLCanvasElement[]; knocked: number; slots: number; napping: boolean; fort: boolean; };
+    private boxFort = false;                     // a blanket fort instead
     inside?: Cat;                                // in a friend's box: drawn inside theirs
     private napFrame = 0;
     private jobs: Job[] = [];                    // what it does in its outfit when it's bored...
@@ -799,9 +831,11 @@ class Cat {
     noBox() { this.boxUntil = 0; }
 
     /** sits in a cardboard box and peeks out, until the time is up or something else happens */
-    getInBox(ms = 300_000) {
+    getInBox(ms = 300_000, fort = false) {
         const had = this.boxLeft > 0;
         this.boxUntil = Date.now() + ms;
+        if (had && fort !== this.boxFort) { this.boxFort = fort; if (this.box) { const n = this.box.slots; this.box.slots = 0; this.setSlots(n); } }
+        this.boxFort = fort;
         if (had) return;   // only another time
         this.boxAt = { x: Math.min(Math.max(30, this.x), wide() - 30), y: Math.min(Math.max(30, this.y), high() - 24) };
         if (!this.scene && !this.needed) this.climbIn();   // or step() does it later
@@ -811,13 +845,12 @@ class Cat {
         this.reset();
         this.doing = null;
         this.doingFrame = this.idleTime = 0;
-        const front = boxFront(), behind = boxBack();
-        front.className = "vc-cat-box"; behind.className = "vc-cat-box vc-cat-box-back";
+        const { front, behind, lights } = this.boxPictures(1);
         if (Math.hypot(this.x - this.boxAt.x, this.y - this.boxAt.y) < 30) { this.x = this.boxAt.x; this.y = this.boxAt.y; }
         this.move();
         this.el.prepend(behind);
-        this.wear.after(front);
-        this.box = { i: 0, depth: 0, want: 18, next: 30, front, behind, knocked: 0, slots: 1, napping: false };
+        this.wear.after(front, ...lights);
+        this.box = { i: 0, depth: 0, want: 18, next: 30, front, behind, lights, knocked: 0, slots: 1, napping: false, fort: this.boxFort };
     }
 
     leaveBox() {
@@ -825,7 +858,7 @@ class Cat {
         this.homing = this.told = false;
         if (!box) return;
         this.box = undefined;
-        box.front.remove(); box.behind.remove();
+        box.front.remove(); box.behind.remove(); box.lights.forEach(l => l.remove());
         for (const el of [this.body, this.wear, this.back]) el.style.clipPath = "";
         this.say();
         this.lift(0);
@@ -842,12 +875,26 @@ class Cat {
     setSlots(n: number) {
         const box = this.box;
         if (!box || box.slots === n) return;
-        const front = boxFront(n), behind = boxBack(n);
-        front.className = box.front.className; behind.className = box.behind.className;
-        front.style.transform = box.front.style.transform; behind.style.transform = box.behind.style.transform;
+        const { front, behind, lights } = this.boxPictures(n);
+        for (const el of [front, behind, ...lights]) el.style.transform = box.front.style.transform;
         box.front.replaceWith(front); box.behind.replaceWith(behind);
-        Object.assign(box, { front, behind, slots: n });
+        box.lights.forEach(l => l.remove());
+        front.after(...lights);
+        Object.assign(box, { front, behind, lights, slots: n, fort: this.boxFort });
     }
+    private boxPictures(n: number) {
+        if (!this.boxFort) {
+            const front = boxFront(n), behind = boxBack(n);
+            front.className = "vc-cat-box"; behind.className = "vc-cat-box vc-cat-box-back";
+            return { front, behind, lights: [] as HTMLCanvasElement[] };
+        }
+        const f = fort(n);
+        f.front.className = f.back.className = "vc-cat-fort";
+        f.lights.forEach(l => l.className = "vc-cat-fort vc-cat-lights");
+        return { front: f.front, behind: f.back, lights: f.lights };
+    }
+    get inFort() { return !!this.box?.fort; }
+    get wantsFort() { return this.boxFort; }
     get front() { return this.box?.front; }
 
     /** someone's at the door */
@@ -874,14 +921,16 @@ class Cat {
             box.want = box.want >= hole ? pick([peek, peek, -3]) : pick([hole, hole, 18, peek]);
             box.next = i + (box.want >= hole ? 20 : 25) + Math.floor(Math.random() * 35);
         }
+        if (box.fort) box.want = 0;   // in a fort it just sits in the doorway
         box.depth += Math.sign(box.want - box.depth) * Math.min(3, Math.abs(box.want - box.depth));
         const rattle = box.knocked > 30 ? (box.knocked >> 1) % 2 * 2 - 1 : 0;
-        box.front.style.transform = box.behind.style.transform = `translate(${rattle}px, ${-fall}px)`;
+        for (const el of [box.front, box.behind, ...box.lights]) el.style.transform = `translate(${rattle}px, ${-fall}px)`;
         if (icon === "sleepy") this.sprite("sleeping", i >> 3);
+        else if (box.fort && i % 120 > 100) this.sprite(i % 120 > 110 ? "scratchSelf" : "alert", i >> 1);   // looks at the lights
         else this.sprite(this.held > 0 ? "tired" : box.knocked > 0 && box.knocked < 24 ? "alert" : i % 40 < 3 ? "tired" : "idle", 0);
         this.lift(i < 6 ? bounce(i, 10, 6) : -box.depth);
         // nothing sticks out at the bottom
-        for (const el of [this.body, this.wear, this.back]) el.style.clipPath = i < 6 ? "" : `inset(-40px -20px ${Math.max(0, box.depth + 2)}px -20px)`;
+        for (const el of [this.body, this.wear, this.back]) el.style.clipPath = i < 6 || box.fort ? "" : `inset(-40px -20px ${Math.max(0, box.depth + 2)}px -20px)`;
         if (icon !== this.icon) this.say(icon);
     }
 
@@ -999,8 +1048,13 @@ class Cat {
         if (props) this.el.append((this.stage = new Props(props, this.fur)).el);
         this.doing = null;
         this.doingFrame = this.emoteStep = 0;
+        this.resting = false;
         this.scene = { x, y, pose };
     }
+    resting = false;   // the scene is only sitting somewhere, so an emote doesn't have to wait for it
+    get performing() { return !!this.emoting || !!this.scene && !this.resting; }
+    quit() { if (this.emoting || this.scene) this.endEmote(); this.held = this.waiting = 0; this.route = []; this.prey = undefined; }
+    get called() { return this.name; }
 
     private acting() {
         const { scene } = this, i = this.emoteStep++, p = scene!.pose(i);
@@ -1510,6 +1564,11 @@ class Props {
     }
 }
 
+interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; }>; }
+/** where they sit around a pond: x, y, and how high the rod is held (so everyone's bobber is in its own spot in the water) */
+const SEATS: [x: number, y: number, rod: number][] = [[-58, 0, 22], [58, 0, 22], [-40, -22, 12], [40, -22, 12]];
+const CLICKS = ["mousedown", "mouseup", "click", "auxclick", "contextmenu"] as const;
+
 export class Cats {
     private root?: HTMLDivElement;
     private style?: HTMLStyleElement;
@@ -1547,12 +1606,16 @@ export class Cats {
         this.root.setAttribute("aria-hidden", "true");
         document.body.append(this.root);
         document.addEventListener("mousemove", this.onMouse, { passive: true });
+        for (const type of CLICKS) document.addEventListener(type, this.onClick, true);
+        loadFont();
         this.timer = window.setInterval(this.step, FRAME);
     }
 
     stop() {
         clearInterval(this.timer);
         document.removeEventListener("mousemove", this.onMouse);
+        for (const type of CLICKS) document.removeEventListener(type, this.onClick, true);
+        this.ponds.clear();
         this.root?.remove();
         this.style?.remove();
         this.root = this.style = undefined;
@@ -1661,6 +1724,167 @@ export class Cats {
         h?.reset();
         if (s && s !== h) { h?.cheer("shock", "Found! 🙀"); s.cheer("sparkle", `Found them in ${time}!`); }
         else h?.cheer("shock", `Found in ${time}!`);
+    }
+
+    // ---------- fishing ----------
+    private ponds = new Set<Pond>();
+    onJoin?: (id: string) => void;   // you clicked Join at this friend's pond
+    private pondOf(id: string) { return [...this.ponds].find(p => p.fishers.has(id)); }
+    /** a pond next to it (or the one of a friend, if there's still room), and it sits down there with a fishing rod. ms: for friends', in case we never hear that they stopped */
+    startPond(id: string, ms = Infinity, host?: string) {
+        const cat = this.cats.get(id), until = Date.now() + ms, old = this.pondOf(id);
+        if (!cat || !this.root) return false;
+        const theirs = host === undefined || host === id ? undefined : this.pondOf(host);
+        let p = theirs && theirs !== old && this.pondRoom(host!) ? theirs : old;
+        if (p && p === old) { p.fishers.get(id)!.until = until; return true; }
+        if (old) this.endPond(id);
+        if (!p) {
+            const x = Math.round(Math.min(Math.max(124, cat.x + 74), Math.max(124, wide() - 90))), y = Math.round(Math.min(Math.max(110, cat.y), high() - 190 / scale));
+            const el = document.createElement("div"), sign = document.createElement("button");
+            el.className = "vc-pond";
+            el.style.transform = `translate(${x - POND.w / 2}px, ${y - POND.h / 2}px)`;
+            el.append(pond());
+            sign.type = "button";
+            sign.tabIndex = -1;   // (!emote fish @friend and the emote window do the same without a mouse)
+            sign.className = "vc-pond-sign";
+            p = { el, sign, x, y, fishers: new Map() };
+            const mine = p;
+            sign.onclick = () => { const [first] = mine.fishers.keys(); if (first) this.onJoin?.(first); };
+            this.root.prepend(el);
+            this.root.append(sign);
+            this.ponds.add(p);
+        }
+        const taken = [...p.fishers.values()].map(f => f.seat), seat = SEATS.findIndex((_, n) => !taken.includes(n)), [dx, dy, up] = SEATS[seat];
+        const gear = document.createElement("div"), bob = document.createElement("i");
+        gear.className = "vc-pond-gear";
+        bob.append(bobber());
+        gear.append(rod(), document.createElement("s"), bob);
+        gear.dataset.bob = "calm";
+        gear.style.display = "none";
+        // from the right side it's the other way around
+        gear.style.transform = `translate(${p.x + dx + (dx < 0 ? 8 : -8)}px, ${p.y + dy - up}px)${dx < 0 ? "" : " scaleX(-1)"}`;
+        this.root.append(gear);
+        p.fishers.set(id, { gear, seat, seen: 0, until });
+        this.signs();
+        return true;
+    }
+    endPond(id: string) {
+        const p = this.pondOf(id);
+        if (!p) return;
+        p.fishers.get(id)!.gear.remove();
+        p.fishers.delete(id);
+        if (!p.fishers.size) { p.el.remove(); p.sign.remove(); this.ponds.delete(p); }
+        this.signs();
+    }
+    pondRoom(id: string) { return (this.pondOf(id)?.fishers.size ?? SEATS.length) < SEATS.length; }
+    /** everyone else at the same pond */
+    pondWith(id: string) { return [...this.pondOf(id)?.fishers.keys() ?? []].filter(x => x !== id); }
+    hasPond(id: string) { return !!this.pondOf(id); }
+    pondRect(id: string) { return this.pondOf(id)?.el.firstElementChild?.getBoundingClientRect(); }
+    /** sitting there, not doing something else */
+    fishing(id: string) { return Date.now() - (this.pondOf(id)?.fishers.get(id)?.seen ?? 0) < 1500; }
+    bob(id: string, how: string) { const f = this.pondOf(id)?.fishers.get(id); if (f) f.gear.dataset.bob = how; }
+    /** who's fishing there, and that you can too */
+    private signs() {
+        for (const p of this.ponds) {
+            const ids = [...p.fishers.keys()], names = ids.map(id => this.cats.get(id)?.called || "Someone");
+            p.sign.style.display = ids.includes("me") || !this.cats.has("me") ? "none" : "";
+            const text = `${names.join(" + ")} ${names.length > 1 ? "are" : "is"} fishing!${ids.length < SEATS.length ? " > Join" : ""}`;
+            if (p.sign.textContent !== text) p.sign.textContent = text;
+            p.sign.disabled = ids.length >= SEATS.length;
+            p.sign.style.transform = `translate(${p.x}px, ${p.y + 26}px) translateX(-50%)`;
+        }
+    }
+    /** out of the water, over its head and gone */
+    leap(id: string, what: HTMLElement) {
+        const p = this.pondOf(id);
+        if (!p) return;
+        const [dx, dy] = SEATS[p.fishers.get(id)!.seat], x = p.x + dx * .15, y = p.y + 6;
+        this.play(what, i => { const t = Math.min(1, i / 10); return i > 24 ? undefined : { x: x + (p.x + dx - x) * t, y: y + (p.y + dy - 32 - y) * t - Math.sin(t * Math.PI) * 34 - (i > 10 && i % 4 > 1 ? 2 : 0), turn: i < 10 ? i * 36 : 0 }; });
+        this.cats.get(id)?.hearts(1);
+    }
+    private pondStep() {
+        for (const p of [...this.ponds]) for (const [id, f] of [...p.fishers]) {
+            const cat = this.cats.get(id);
+            if (!cat || Date.now() > f.until) { this.endPond(id); continue; }
+            f.gear.style.display = this.fishing(id) ? "" : "none";
+            if (cat.busy || this.parties.some(q => q.cats.includes(cat))) continue;
+            // walks there (again, after an emote or a nap) and sits down
+            const [dx, dy] = SEATS[f.seat], from = { x: cat.x, y: cat.y }, to = { x: p.x + dx, y: p.y + dy }, there = Math.ceil(Math.hypot(from.x - to.x, from.y - to.y) / 14);
+            cat.act(0, 0, i => {
+                if (p.fishers.get(id) !== f) return undefined;
+                if (i < there) return { sprite: [direction(to.x - from.x, to.y - from.y), i], x: from.x + (to.x - from.x) * i / there, y: from.y + (to.y - from.y) * i / there };
+                f.seen = Date.now();
+                const how = f.gear.dataset.bob;
+                return { sprite: how === "bite" ? ["alert", 0] : [i % 90 > 80 ? "tired" : "idle", 0], ...to, icon: how === "bite" ? "shock" : undefined };
+            });
+            cat.resting = true;
+        }
+        if (this.ponds.size) this.signs();
+    }
+
+    /** in the middle of an emote, or on its way to one (sitting at a pond doesn't count) */
+    performing(id: string) {
+        const cat = this.cats.get(id);
+        return !!cat && (cat.performing || this.parties.some(p => p.cats.includes(cat)));
+    }
+    /** stop what it's doing right now */
+    halt(id: string) {
+        const cat = this.cats.get(id);
+        if (!cat) return;
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        cat.quit();
+    }
+
+    // ---------- stargazing ----------
+    private skyAt = 0;
+    private wishing = 0;
+    /** everyone here sits together and looks up at the stars. Now and then a shooting star: they make a wish. At the end they fall asleep */
+    stargaze(id: string) {
+        const first = this.cats.get(id);
+        if (!first || this.hidden) return;
+        const all = [first, ...[...this.cats.values()].filter(c => c !== first && !c.asleep && !c.dodging && !c.inside)].slice(0, 8);
+        const hour = new Date().getHours(), night = hour >= 20 || hour < 6, began = this.skyAt = Date.now(), STEPS = 320;
+        const cx = Math.min(Math.max(180, first.x), wide() - 180), cy = Math.min(Math.max(210, first.y), high() - 50);
+        let longest = 0;
+        all.forEach((c, n) => {
+            this.parties = this.parties.filter(p => !p.cats.includes(c));
+            c.since = Date.now();
+            const from = { x: c.x, y: c.y }, to = { x: cx + (n - (all.length - 1) / 2) * 28, y: cy }, there = 4 + Math.ceil(Math.hypot(from.x - to.x, from.y - to.y) / 18);
+            longest = Math.max(longest, there);
+            c.act(0, 0, i => {
+                if (this.skyAt !== began || i > there + STEPS) return undefined;
+                if (n === 0 && this.wishing > 0) this.wishing--;
+                if (i < there) return { sprite: [direction(to.x - from.x, to.y - from.y), i], x: from.x + (to.x - from.x) * i / there, y: from.y + (to.y - from.y) * i / there };
+                const k = i - there, wish = this.wishing > 0;
+                if (k > STEPS - 50) return { sprite: k > STEPS - 40 ? ["sleeping", k >> 3] : ["tired", 0], ...to, icon: k > STEPS - 40 && n === 0 ? "sleepy" : undefined };
+                return { sprite: ["N", 0], ...to, hop: wish ? bounce(k, 6) : 0, icon: wish ? "sparkle" : undefined };
+            });
+        });
+        const total = longest + STEPS, area = (r: number) => ({ x: cx + (r * 2 - 1) * 190, y: cy - 60 - Math.random() * 150 });
+        const sky = (el: HTMLElement, x: number, y: number, blink: number) => this.play(el, i => {
+            if (this.skyAt !== began || i > total) return undefined;
+            const fade = Math.min(1, i / 20, (total - i) / 20);
+            el.style.opacity = `${fade * (blink && (i + blink) % 40 < 6 ? .3 : 1)}`;
+            return { x, y };
+        });
+        for (let n = 0; n < (night ? 30 : 18); n++) {
+            const { x, y } = area(Math.random());
+            sky(picture(n % 3 ? [".y.", "yoy", ".y."] : ["..y..", "..y..", "yyoyy", "..y..", "..y.."]), x, y, n % 4 ? Math.floor(Math.random() * 40) : 0);
+        }
+        if (night) sky(picture(["..ddd..", ".ddd...", "ddd....", "ddd....", "ddd....", ".ddd...", "..ddd.."]), cx + 160, cy - 190, 0);
+        // shooting stars
+        let next = longest + 40;
+        this.play(document.createElement("i"), i => {
+            if (this.skyAt !== began || i > total - 60) return undefined;
+            if (i === next) {
+                next += 55 + Math.floor(Math.random() * 40);
+                const sx = cx - 180 + Math.random() * 160, sy = cy - 200 + Math.random() * 40;
+                this.play(picture(["yy.....", ".yyo...", "...yoo.", ".....oo"]), j => j > 11 ? undefined : { x: sx + j * 14, y: sy + j * 6 });
+                this.wishing = 22;
+            }
+            return { x: -50, y: -50 };
+        });
     }
 
     /** someone caught a fish and holds it up */
@@ -1916,11 +2140,11 @@ export class Cats {
     }
 
     /** in a cardboard box, or out of it again */
-    toggleBox(id: string, out?: boolean, ms?: number) {
+    toggleBox(id: string, out?: boolean, ms?: number, fort = false) {
         const cat = this.cats.get(id);
         if (!cat) return;
         if (this.guests.has(cat)) { cat.reset(); this.checkGuests(); if (out) return; }
-        if (!out && (ms || !cat.boxLeft)) return cat.getInBox(ms);
+        if (!out && (ms || !cat.boxLeft)) return cat.getInBox(ms, fort);
         cat.since = Date.now();
         cat.noBox();
         if (!cat.boxed) return;
@@ -1953,7 +2177,7 @@ export class Cats {
             if (k < 6) return { sprite: ["alert", 0], ...to, y: to.y - 18 * Math.sin(k / 6 * Math.PI) - k * 2 };   // hop in
             if (k === 6) { guest.inside = home; home.front?.before(guest.el); this.fit(home); i0 = i; }
             if (!guest.inside) return undefined;
-            const nap = home.boxNapping, d = nap ? guest.napHole : home.boxDepth === home.hole ? guest.hole : Math.max(home.boxDepth, -2), j = i - i0;
+            const nap = home.boxNapping, d = home.inFort ? 0 : nap ? guest.napHole : home.boxDepth === home.hole ? guest.hole : Math.max(home.boxDepth, -2), j = i - i0;
             return { sprite: nap ? ["sleeping", j >> 3] : [j % 40 < 3 ? "tired" : "idle", 0], ...to, sink: d, icon: nap ? "sleepy" : j < 20 ? "love" : undefined };
         });
         this.guests.set(guest, { home, slot });
@@ -1978,6 +2202,7 @@ export class Cats {
 
     /** how much longer it has one */
     boxOf(id: string) { return this.cats.get(id)?.boxLeft ?? 0; }
+    fortOf(id: string) { return !!this.cats.get(id)?.wantsFort; }
     /** and it isn't out for an emote */
     inBox(id: string) { return !!this.cats.get(id)?.boxed; }
 
@@ -2436,6 +2661,23 @@ export class Cats {
         this.spinning(e.clientX, e.clientY);
     };
 
+    onMenu?: (x: number, y: number) => void;   // you Ctrl-clicked (or Cmd-clicked) your own one
+    private menuAt = 0;
+    // the animals let clicks through, so this looks where the mouse is. What comes with that click (on a Mac Ctrl-click is a right click) is for nobody else
+    private onClick = (e: MouseEvent) => {
+        if (e.type === "mousedown") {
+            const mine = this.cats.get("me");
+            this.menuAt = 0;
+            if (!(e.ctrlKey || e.metaKey) || e.button !== 0 || !mine || this.hidden || mine.dodging || !this.onMenu) return;
+            if ((e.target as Element | null)?.closest?.(".vc-px")) return;
+            if (Math.hypot(mine.x - e.clientX / scale, mine.y - e.clientY / scale) > 24 * Math.max(1, mine.size)) return;
+            this.menuAt = Date.now();
+            this.onMenu(e.clientX, e.clientY);
+        } else if (Date.now() - this.menuAt > 1000) return;
+        e.preventDefault();
+        e.stopPropagation();
+    };
+
     // petting = rubbing the mouse on a cat (no clicking, so cats never block what's under them)
     private petting(x: number, y: number) {
         const r = this.rub, now = Date.now();
@@ -2629,6 +2871,7 @@ export class Cats {
         this.shine();
         this.police();
         this.actGames();
+        this.pondStep();
         this.dodgeLasers();
         // on the way to an emote together, or a hat to get back: not back in the box yet
         const needed = new Set([...this.parties.flatMap(p => p.cats), ...[...this.robberies].flatMap(([from, { thief }]) => [from, thief])]);

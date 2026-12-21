@@ -3,6 +3,7 @@
  * Friends see it when you show it to them (it goes to them as a short code, like an emote).
  * Like cats.ts: no Discord or Vencord code in here.
  */
+import { pixelate, PIXEL_CSS } from "./pixel";
 import { fishName } from "./games";
 
 export const TANK_SIZE = 8;
@@ -36,7 +37,7 @@ export class Aquarium {
     private picked = -1;
 
     constructor(private o: Options) {
-        this.style.textContent = CSS;
+        this.style.textContent = CSS + PIXEL_CSS;
     }
 
     start(open: boolean) {
@@ -74,7 +75,7 @@ export class Aquarium {
             el.classList.add("vc-tank-mine");
             el.style.display = this.hidden ? "none" : "";
             const at = this.o.at();
-            this.place(el, at ? at.x * innerWidth : innerWidth - 250, at ? at.y * innerHeight : innerHeight - 260);
+            this.place(el, at ? at.x * innerWidth : innerWidth - 292, at ? at.y * innerHeight : innerHeight - 260);
             const head = el.querySelector<HTMLElement>(".vc-tank-head")!;
             const buttons = document.createElement("span");
             buttons.append(button("Show friends", "📣", () => this.o.showFriends()), button("Put it away", "✕", () => { this.close(); this.o.opened(false); }));
@@ -98,7 +99,7 @@ export class Aquarium {
         const el = tank(`🐠 ${name}'s aquarium`);
         el.classList.add("vc-tank-visit");
         const n = this.visits.size;
-        this.place(el, innerWidth / 2 - 110 + n * 30, 70 + n * 30);
+        this.place(el, innerWidth / 2 - 130 + n * 30, 70 + n * 30);
         el.querySelector(".vc-tank-head")!.append(button("Close", "✕", () => this.endVisit(id)));
         this.fill(el, fish, false);
         document.body.append(el);
@@ -113,7 +114,7 @@ export class Aquarium {
     }
 
     private place(el: HTMLElement, x: number, y: number) {
-        el.style.left = `${Math.round(Math.min(Math.max(0, x), innerWidth - 220))}px`;
+        el.style.left = `${Math.round(Math.min(Math.max(0, x), innerWidth - 268))}px`;
         el.style.top = `${Math.round(Math.min(Math.max(0, y), innerHeight - 150))}px`;
     }
 
@@ -184,11 +185,12 @@ export class Aquarium {
 
 function tank(title: string) {
     const el = document.createElement("div");
-    el.className = "vc-tank";
+    el.className = "vc-tank vc-px";
     el.setAttribute("role", "group");
     el.setAttribute("aria-label", title.slice(3));
     el.innerHTML = `<div class="vc-tank-head"><b></b></div><div class="vc-tank-water"><i></i><i></i><i></i><u></u><u></u><u></u></div><div class="vc-tank-note" aria-live="polite"></div>`;
     el.querySelector("b")!.textContent = title;
+    pixelate(el);
     return el;
 }
 
@@ -203,7 +205,7 @@ function button(hint: string, text: string, click: () => void) {
 }
 
 const CSS = `
-.vc-tank { position: fixed; z-index: 9997; width: 220px; border: 2px solid #000; border-radius: 10px; background: #1e1f24f2; color: #f2f3f5; box-shadow: 0 6px 20px #0008; font: 500 12px/1.3 var(--font-primary, sans-serif); overflow: hidden; }
+.vc-tank { position: fixed; z-index: 9997; width: 260px; border: 2px solid #000; border-radius: 10px; background: #1e1f24f2; color: #f2f3f5; box-shadow: 0 6px 20px #0008; font: 500 12px/1.3 var(--font-primary, sans-serif); overflow: hidden; }
 .vc-tank-visit { animation: vc-tank-in .25s ease-out; z-index: 9999; }
 @keyframes vc-tank-in { from { transform: translateY(-12px); opacity: 0; } }
 .vc-tank-head { display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: #2b2d33; cursor: grab; user-select: none; }
@@ -220,7 +222,7 @@ const CSS = `
 .vc-tank-water u:nth-of-type(1) { left: 60%; } .vc-tank-water u:nth-of-type(2) { left: 64%; animation-delay: -1.3s; } .vc-tank-water u:nth-of-type(3) { left: 30%; animation-delay: -2.6s; }
 .vc-tank .vc-tank-fish { position: absolute; left: 0; padding: 0; border: 0; background: none; font-size: 20px; line-height: 1; animation: vc-tank-swim 10s linear infinite; }
 .vc-tank-fish span { display: inline-block; animation: inherit; animation-name: vc-tank-turn; }
-@keyframes vc-tank-swim { 0% { transform: translateX(4px); } 50% { transform: translateX(188px); } 100% { transform: translateX(4px); } }
+@keyframes vc-tank-swim { 0% { transform: translateX(4px); } 50% { transform: translateX(228px); } 100% { transform: translateX(4px); } }
 @keyframes vc-tank-turn { 0%, 49.9% { transform: scaleX(-1); } 50%, 100% { transform: scaleX(1); } }
 @keyframes vc-tank-weed { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
 @keyframes vc-tank-bubble { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-80px); opacity: 0; } }

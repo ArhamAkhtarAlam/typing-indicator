@@ -2,6 +2,7 @@
  * The dress-up room: everything about how your animal looks, in one window, with a preview of every choice.
  * Like cats.ts: no Discord or Vencord code in here. index.ts saves what you pick.
  */
+import { pixelate, PIXEL_CSS } from "./pixel";
 import { CAT_CSS, COATS, coatName, FACE_OPTIONS, HAIR_OPTIONS, isPerson, KINDS, lookOf, Mannequin, OUTFIT_OPTIONS, PATTERN_OPTIONS, settingsOf, SKIN_OPTIONS, SKINS } from "./cats";
 import { HAT_OPTIONS } from "./things";
 
@@ -40,7 +41,7 @@ export class Wardrobe {
     private style = document.createElement("style");
     private wasFocused?: Element | null;
 
-    constructor(private o: Options) { this.style.textContent = CAT_CSS + CSS; }
+    constructor(private o: Options) { this.style.textContent = CAT_CSS + CSS + PIXEL_CSS; }
 
     get open() { return !!this.root; }
 
@@ -49,7 +50,7 @@ export class Wardrobe {
         this.wasFocused = document.activeElement;
         document.head.append(this.style);
         const root = this.root = document.createElement("div");
-        root.className = "vc-dress";
+        root.className = "vc-dress vc-px";
         root.addEventListener("mousedown", e => { if (e.target === root) this.close(); });
         // keys are for this window, not for the chat behind it
         root.addEventListener("keydown", e => {
@@ -67,6 +68,7 @@ export class Wardrobe {
             <div class="vc-dress-right"><div class="vc-dress-tabs" role="tablist"></div><div class="vc-dress-grid" role="tabpanel"></div></div></div>`;
         root.append(box);
         document.body.append(root);
+        pixelate(root);
         box.querySelector<HTMLButtonElement>(".vc-dress-x")!.onclick = () => this.close();
         box.querySelector<HTMLButtonElement>(".vc-dress-dice")!.onclick = () => this.surprise();
         this.preview = new Mannequin(6);

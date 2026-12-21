@@ -1,0 +1,196 @@
+/*
+ * Fishing: a pond appears on your screen, your animal sits down next to it, and you click when the bobber goes under.
+ * Idle: it catches things by itself, but slower, and some get away.
+ */
+
+import { FISH, fishName, rarity } from "./games";
+import { pixelate, PIXEL_CSS } from "./pixel";
+
+export type Bob = "calm" | "nibble" | "bite" | "out";
+interface Options {
+    begin(host?: string): boolean;    // the pond appears, or you go to a friend's. False if it can't
+    company(): string[];              // who else is at the pond: together they bite faster
+    end(): void;
+    where(): DOMRect | undefined;     // the pond on your screen
+    sitting(): boolean;               // it's there and not doing something else
+    bob(how: Bob): void;
+    leap(emoji: string): void;        // out of the water it comes
+    book(): Record<string, number>;   // how many of each fish you caught
+    caught(book: Record<string, number>): void;
+    showOff(fish: number): void;      // your animal holds it up, for everyone
+    keep(fish: number): boolean;      // into your aquarium. False if it's full
+}
+const BITE = 1300;
+
+export class Fishing {
+    private root?: HTMLElement;
+    private style = document.createElement("style");
+    private timer = 0;
+    private follow = 0;
+    private popup = 0;
+    private biting = false;
+    private idle = false;
+    private count = 0;
+
+    constructor(private o: Options) { this.style.textContent = PIXEL_CSS + CSS; }
+
+    get open() { return !!this.root; }
+
+    /** host: at that friend's pond */
+    start(idle = false, host?: string) {
+        if (host) this.stop();
+        this.idle = idle;
+        if (this.root) return this.drawIdle();
+        if (!this.o.begin(host)) return;
+        this.count = 0;
+        document.head.append(this.style);
+        const el = this.root = document.createElement("div");
+        el.className = "vc-px vc-fishing";
+        el.innerHTML = `<button type="button" class="vc-fishing-reel" aria-label="Reel in"></button><div class="vc-fishing-got vc-px-window" hidden></div>
+            <div class="vc-fishing-bar vc-px-window"><span role="status" aria-live="polite"></span><div><button type="button" data-do="idle" title="Your animal fishes by itself. Slower, and some get away">💤 Idle</button><button type="button" data-do="book" title="Fish book" aria-label="Fish book">📖</button><button type="button" data-do="stop" title="Stop fishing" aria-label="Stop fishing">✕</button></div></div>`;
+        el.addEventListener("keydown", e => { if (e.repeat) e.preventDefault(); e.stopPropagation(); if (e.key === "Escape") this.stop(); });
+        el.querySelector<HTMLElement>(".vc-fishing-reel")!.onclick = () => this.reel();
+        el.querySelector<HTMLElement>("[data-do=idle]")!.onclick = () => { this.idle = !this.idle; this.drawIdle(); if (!this.biting) this.cast(); };
+        el.querySelector<HTMLElement>("[data-do=book]")!.onclick = () => this.book();
+        el.querySelector<HTMLElement>("[data-do=stop]")!.onclick = () => this.stop();
+        document.body.append(el);
+        pixelate(el);
+        this.follow = window.setInterval(this.place, 400);
+        this.place();
+        this.drawIdle();
+        this.cast();
+    }
+
+    stop() {
+        if (!this.root) return;
+        clearTimeout(this.timer); clearTimeout(this.popup); clearInterval(this.follow);
+        this.biting = false;
+        this.root.remove();
+        this.root = undefined;
+        this.style.remove();
+        this.o.end();
+    }
+
+    private later(ms: number, then: () => void) { clearTimeout(this.timer); this.timer = window.setTimeout(then, ms); }
+    private say(text: string) { const el = this.root?.querySelector("[role=status]"); if (el && el.textContent !== text) el.textContent = text; }
+    private drawIdle() { this.root?.querySelector("[data-do=idle]")!.setAttribute("aria-pressed", `${this.idle}`); }
+
+    // the buttons stay with the pond
+    private place = () => {
+        const at = this.o.where(), el = this.root;
+        if (!el) return;
+        if (!at) return this.stop();   // no animal, no pond
+        const reel = el.querySelector<HTMLElement>(".vc-fishing-reel")!, bar = el.querySelector<HTMLElement>(".vc-fishing-bar")!, got = el.querySelector<HTMLElement>(".vc-fishing-got")!;
+        const mid = (w: number) => Math.max(8, Math.min(at.left + at.width / 2 - w / 2, innerWidth - w - 8));
+        Object.assign(reel.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+        Object.assign(bar.style, { left: `${mid(bar.offsetWidth)}px`, top: `${Math.min(at.bottom + 12, innerHeight - bar.offsetHeight - 8)}px` });
+        Object.assign(got.style, { left: `${mid(got.offsetWidth)}px`, top: `${Math.max(8, at.top - got.offsetHeight - 46)}px` });
+    };
+
+    private cast = () => {
+        this.biting = false;
+        if (!this.o.sitting()) {
+            this.o.bob("out");
+            this.say("On the way to the pond...");
+            return this.later(400, this.cast);
+        }
+        this.o.bob("calm");
+        const company = this.o.company();
+        this.say(this.idle ? `Fishing by itself. Caught ${this.count}` : company.length ? `With ${company.join(", ")}!` : "Click when it goes under!");
+        const nibble = () => {
+            this.o.bob("nibble");   // only sniffing at it
+            this.later(700, () => { this.o.bob("calm"); this.later(500 + Math.random() * 2500, this.bite); });
+        };
+        this.later((this.idle ? 12_000 + Math.random() * 25_000 : 2000 + Math.random() * 5000) * (company.length ? .7 : 1), Math.random() < .5 ? nibble : this.bite);
+    };
+
+    private bite = () => {
+        if (!this.o.sitting()) return this.cast();
+        this.biting = true;
+        this.o.bob("bite");
+        this.say("❗ NOW! Click!");
+        this.later(BITE, () => {
+            this.biting = false;
+            if (this.idle && Math.random() < .65) return this.land();
+            this.o.bob("calm");
+            this.say("It got away...");
+            this.later(1500, this.cast);
+        });
+    };
+
+    private reel() {
+        if (this.biting) return this.land();
+        if (this.idle || !this.o.sitting()) return;
+        this.o.bob("out");
+        this.say("Too early! It swam away");
+        this.later(1500, this.cast);
+    }
+
+    private land() {
+        this.biting = false;
+        this.count++;
+        let roll = Math.random() * FISH.reduce((s, f) => s + f[2], 0), i = 0;
+        while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
+        const n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
+        got[emoji] = (got[emoji] ?? 0) + 1;
+        this.o.caught(got);
+        this.o.bob("out");
+        this.o.leap(emoji);
+        this.say("Got one!");
+        const text = document.createElement("p"), row = document.createElement("div");
+        text.textContent = `${fishName(n)}  ·  ${rarity(weight)}${fresh ? "  ·  NEW!" : ""}`;
+        const button = (label: string, click: (b: HTMLButtonElement) => void) => {
+            const b = document.createElement("button");
+            b.type = "button"; b.textContent = label; b.onclick = () => click(b);
+            row.append(b);
+        };
+        button("Show friends", b => { this.o.showOff(n); b.disabled = true; b.textContent = "Shown!"; });
+        button("Keep", b => { const ok = this.o.keep(n); b.disabled = true; b.textContent = ok ? "In your tank!" : "Tank is full!"; this.place(); });
+        this.show(9000, text, row);
+        this.later(2200, this.cast);
+    }
+
+    private show(ms: number, ...what: HTMLElement[]) {
+        const got = this.root!.querySelector<HTMLElement>(".vc-fishing-got")!;
+        clearTimeout(this.popup);
+        got.replaceChildren(...what);
+        got.hidden = false;
+        this.place();
+        if (ms) this.popup = window.setTimeout(() => { got.hidden = true; }, ms);
+    }
+
+    private book() {
+        const box = this.root!.querySelector<HTMLElement>(".vc-fishing-got")!, old = box.querySelector(".vc-cat-book");
+        if (old && !box.hidden) { box.hidden = true; return; }
+        const got = this.o.book(), grid = document.createElement("div"), text = document.createElement("p");
+        grid.className = "vc-cat-book";
+        for (const [emoji, name] of FISH) {
+            const cell = document.createElement("span"), n = got[emoji] ?? 0;
+            cell.textContent = emoji;
+            cell.title = n ? `${name}: ${n}` : "Not caught yet";
+            if (!n) cell.classList.add("vc-cat-none");
+            else cell.append(Object.assign(document.createElement("small"), { textContent: `${n}` }));
+            grid.append(cell);
+        }
+        text.textContent = `📖 Fish book: ${FISH.filter(f => got[f[0]]).length} of ${FISH.length}`;
+        this.show(0, text, grid);
+    }
+}
+
+const CSS = `
+.vc-fishing > * { position: fixed; z-index: 9999; }
+.vc-fishing [hidden] { display: none !important; }
+.vc-fishing button { cursor: pointer; padding: 4px 9px; }
+.vc-fishing button:hover:not(:disabled) { filter: brightness(1.2); }
+.vc-fishing button:disabled { opacity: .6; cursor: default; }
+.vc-px.vc-fishing > .vc-fishing-reel { margin: 0; padding: 0; background: none; box-shadow: none; transform: none; }
+.vc-fishing-bar { width: 264px; padding: 9px 10px; text-align: center; box-sizing: border-box; }
+.vc-fishing-bar > span { display: block; min-height: 24px; margin-bottom: 6px; }
+.vc-fishing-got { max-width: 330px; padding: 10px 12px; text-align: center; }
+.vc-fishing-got p { margin: 0 0 8px; }
+.vc-fishing :is(.vc-fishing-got, .vc-fishing-bar) > div:not(.vc-cat-book) { display: flex; justify-content: center; gap: 8px; }
+.vc-cat-book { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.vc-cat-book span { position: relative; padding: 4px; }
+.vc-cat-book span.vc-cat-none canvas { filter: brightness(0) invert(.3); }
+.vc-cat-book small { position: absolute; right: 2px; bottom: 1px; }
+`;

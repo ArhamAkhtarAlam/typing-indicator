@@ -1,5 +1,5 @@
 /*
- * Games you really play: tug of war, rock paper scissors, dodging lasers, a race and fishing (that one alone). The little windows with buttons, and who's winning.
+ * Games you really play: tug of war, rock paper scissors, dodging lasers and a race. (Fishing is in fishing.ts.) The little windows with buttons, and who's winning.
  * Like cats.ts: no Discord or Vencord code in here. The animals act it out (Cats.showGame).
  *
  * Messages go through the server like emotes: a game's code (6 letters) and then what happened.
@@ -7,6 +7,8 @@
  *   c<n> = pulled n times so far (or dodged for n tenths of a second, or ran n steps), f<n> = and that was all (in a race: got there after n tenths of a second). p<round><r|p|s> = picked that
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
+
+import { pixelate, PIXEL_CSS } from "./pixel";
 
 export type Kind = "t" | "r" | "d" | "k";
 type Throw = "r" | "p" | "s";
@@ -22,10 +24,6 @@ interface Options {
     save(photo: File): void;
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
     fastest(tenths?: number): number;   // your fastest race alone, 0 = none yet. With a number: remember it if it's faster
-    book(): Record<string, number>;   // how many of each fish you caught
-    caught(fish: number, book: Record<string, number>): void;   // a new one (saved)
-    showOff(fish: number): void;      // your animal holds it up, for everyone
-    keep(fish: number): boolean;      // into your aquarium. False if it's full
 }
 interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
@@ -41,20 +39,19 @@ export const RACE_STEPS = 60;
 const RACE_LONGEST = 300;
 
 // ---------- fishing ----------
-const FISH: [emoji: string, name: string, weight: number][] = [
+export const FISH: [emoji: string, name: string, weight: number][] = [
     ["🐟", "fish", 10], ["🐠", "tropical fish", 9], ["🦐", "shrimp", 8], ["🥾", "old boot", 8], ["🧦", "soggy sock", 7], ["🐸", "frog", 7], ["🦀", "crab", 7],
     ["🐡", "pufferfish", 4], ["🦑", "squid", 4], ["🐙", "octopus", 4], ["🪼", "jellyfish", 4], ["🐢", "turtle", 3.5], ["🍣", "sushi (already made?)", 3], ["🌿", "clump of seaweed", 5],
     ["🦈", "shark", 1.4], ["🐬", "dolphin", 1.4], ["🐋", "whale", 1], ["🦞", "lobster", 1.6], ["🦆", "duck (it was just swimming)", 1.2],
     ["👑", "golden crown", .35], ["💎", "diamond", .35], ["🧜", "mermaid (she waves)", .25],
 ];
 const ODD = ["Tiny", "Chonky", "Sleepy", "Grumpy", "Fancy", "Sparkly", "Confused", "Smol", "Shy", "Dramatic", "Wiggly", "Very wet", "Majestic", "Silly", "Polite", "Suspicious"];
-const rarity = (w: number) => w >= 5 ? "common" : w >= 3 ? "not so common" : w >= 1 ? "rare!" : "LEGENDARY!!";
+export const rarity = (w: number) => w >= 5 ? "common" : w >= 3 ? "not so common" : w >= 1 ? "rare!" : "LEGENDARY!!";
 /** "Chonky pufferfish", from the number that goes to friends: fish * 16 + how it is */
 export function fishName(n: number) {
     const f = FISH[Math.floor(n / 16)];
     return f && `${f[0]} ${ODD[n % 16]} ${f[1]}`;
 }
-const BITE_TIME = 900;
 const HANDS: Record<Throw, string> = { r: "✊", p: "✋", s: "✌️" };
 const BEATS: Record<Throw, Throw> = { r: "s", p: "r", s: "p" };
 export const MAX_LETTER = 300;
@@ -81,22 +78,6 @@ const CSS = `
 .vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
-.vc-cat-pond { position: relative; height: 70px; margin-top: 10px; border-radius: 40% 40% 45% 45% / 50% 50% 50% 50%; background: radial-gradient(ellipse at 50% 40%, #5fb8e8, #2a6fb3 75%); border: 2px solid #000; overflow: hidden; }
-.vc-cat-pond i { position: absolute; left: calc(50% - 7px); top: 26px; width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(#e8476a 50%, #fff 50%); border: 2px solid #000; animation: vc-cat-bob 1.6s ease-in-out infinite; }
-.vc-cat-pond.vc-cat-bite i { animation: vc-cat-bite .18s ease-in-out infinite; }
-.vc-cat-pond s { position: absolute; left: calc(50% - 18px); top: 30px; width: 30px; height: 6px; border-radius: 50%; border: 2px solid #ffffff90; text-decoration: none; animation: vc-cat-ring 1.6s ease-out infinite; }
-.vc-cat-pond.vc-cat-bite s { animation-duration: .5s; }
-.vc-cat-pond u { position: absolute; top: 4px; font-size: 22px; text-decoration: none; opacity: .55; animation: vc-cat-swim 7s linear infinite; }
-@keyframes vc-cat-bob { 50% { transform: translateY(3px); } }
-@keyframes vc-cat-bite { 50% { transform: translateY(9px); } }
-@keyframes vc-cat-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-@keyframes vc-cat-swim { from { left: -30px; } to { left: 110%; } }
-@media (prefers-reduced-motion: reduce) { .vc-cat-pond i, .vc-cat-pond s, .vc-cat-pond u { animation: none; } }
-.vc-cat-catch { font-size: 44px; line-height: 1.1; margin-top: 6px; animation: vc-cat-card .3s ease-out; }
-.vc-cat-book { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; font-size: 22px; }
-.vc-cat-book span { position: relative; padding: 2px 0; border-radius: 6px; background: #ffffff10; }
-.vc-cat-book span.vc-cat-none { filter: brightness(0); opacity: .35; }
-.vc-cat-book small { position: absolute; right: 1px; bottom: -2px; font-size: 10px; font-weight: 700; }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
@@ -140,15 +121,6 @@ class Card {
         this.extra = bar;
         return mark;
     }
-    pond() {
-        const pond = document.createElement("div");
-        pond.className = "vc-cat-pond";
-        pond.innerHTML = "<u>🐟</u><s></s><i></i>";
-        this.text.after(pond);
-        this.extra?.remove();
-        this.extra = pond;
-        return pond;
-    }
     /** something big under the text, instead of what was there */
     show(el?: HTMLElement) {
         this.extra?.remove();
@@ -181,14 +153,15 @@ export class Games {
     private hidden = false;
 
     constructor(private o: Options) {
-        this.style.textContent = CSS;
+        this.style.textContent = CSS + PIXEL_CSS;
         this.root.id = "vc-cat-games";
+        this.root.className = "vc-px";
         document.head.append(this.style);
         document.body.append(this.root);
+        pixelate(this.root);
     }
 
     stop() {
-        this.stopFishing?.();
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -204,7 +177,6 @@ export class Games {
         this.hidden = on;
         this.root.style.display = on ? "none" : "";
         if (!on) return;
-        this.stopFishing?.();
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -280,84 +252,6 @@ export class Games {
         this.asked = { id, kind, friends: new Set(friends), card, timer };
         this.o.send(friends, `${id}a${kind}`);
     }
-    private stopFishing?: () => void;
-    /** a pond: wait for a bite, then reel in quickly */
-    fish() {
-        if (this.stopFishing) return;
-        const card = new Card(this.root, "🎣 Fishing"), timers = new Set<number>();
-        const later = (ms: number, then: () => void) => { const t = window.setTimeout(() => { timers.delete(t); then(); }, ms); timers.add(t); };
-        const stop = this.stopFishing = () => { timers.forEach(t => clearTimeout(t)); timers.clear(); card.close(); if (this.stopFishing === stop) this.stopFishing = undefined; };
-        let biting = false, waiting = false, pond = card.pond();
-        const cast = () => {
-            timers.forEach(t => clearTimeout(t)); timers.clear();
-            card.head("🎣 Fishing");
-            pond = card.pond();
-            biting = false; waiting = true;
-            card.say("Wait for a bite... then reel in, quick!");
-            const [reel] = card.buttons(["Reel in!", "vc-cat-yes vc-cat-pull", () => {
-                if (!waiting) return;
-                if (!biting) { waiting = false; card.say("Too early! It swam away 💨"); return later(1400, cast); }
-                caught();
-            }], ["Fish book", "", book], ["Stop", "", stop]);
-            reel.focus();
-            later(1800 + Math.random() * 5200, () => {
-                biting = true;
-                pond.classList.add("vc-cat-bite");
-                card.say("❗ Something bit! NOW!");
-                later(BITE_TIME, () => {
-                    if (!biting) return;
-                    biting = waiting = false;
-                    pond.classList.remove("vc-cat-bite");
-                    card.say("It got away... 🫧");
-                    later(1400, cast);
-                });
-            });
-        };
-        const caught = () => {
-            biting = waiting = false;
-            const all = FISH.reduce((s, f) => s + f[2], 0);
-            let roll = Math.random() * all, i = 0;
-            while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
-            const n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], name = fishName(n).slice(emoji.length + 1);
-            const got = this.o.book(), fresh = !got[emoji];
-            got[emoji] = (got[emoji] ?? 0) + 1;
-            this.o.caught(n, got);
-            card.head(`You caught a ${name}!`);
-            card.say(`${rarity(weight)}${fresh ? "  ·  New in your fish book! 📖" : `  ·  You have ${got[emoji]} now`}`);
-            const big = document.createElement("div");
-            big.className = "vc-cat-catch";
-            big.textContent = emoji;
-            card.show(big);
-            const [show, keep] = card.buttons(["Show friends", "vc-cat-yes", () => { this.o.showOff(n); show.disabled = true; show.textContent = "Shown!"; }],
-                ["Keep", "", () => {
-                    keep.disabled = true;
-                    if (this.o.keep(n)) keep.textContent = "In your tank!";
-                    else card.say("Your aquarium is full! Let one go there first (click a fish in it).");
-                }, "Put it in your aquarium"], ["Again!", "", cast], ["Stop", "", stop]);
-            show.focus();
-        };
-        const book = () => {
-            timers.forEach(t => clearTimeout(t)); timers.clear();
-            biting = waiting = false;
-            const got = this.o.book(), grid = document.createElement("div");
-            grid.className = "vc-cat-book";
-            for (const [emoji, name] of FISH) {
-                const cell = document.createElement("span"), n = got[emoji] ?? 0;
-                cell.textContent = emoji;
-                cell.title = n ? `${name}: ${n}` : "Not caught yet";
-                cell.setAttribute("aria-label", cell.title);
-                if (!n) cell.classList.add("vc-cat-none");
-                else cell.append(Object.assign(document.createElement("small"), { textContent: `${n}` }));
-                grid.append(cell);
-            }
-            card.head("📖 Fish book");
-            card.say(`${FISH.filter(f => got[f[0]]).length} of ${FISH.length} found`);
-            card.show(grid);
-            card.buttons(["Fish!", "vc-cat-yes", cast], ["Close", "", stop])[0].focus();
-        };
-        cast();
-    }
-
     /** dodging lasers alone, or a race against the clock */
     solo(kind: Kind = "d") { this.begin(kind === "k" ? "solok0" : "solo00", kind, "me", ""); }
 
