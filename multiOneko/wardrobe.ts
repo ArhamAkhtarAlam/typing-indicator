@@ -3,14 +3,14 @@
  * Like cats.ts: no Discord or Vencord code in here. index.ts saves what you pick.
  */
 import { pixelate, PIXEL_CSS } from "./pixel";
-import { CAT_CSS, COATS, coatName, FACE_OPTIONS, HAIR_OPTIONS, isPerson, KINDS, lookOf, Mannequin, OUTFIT_OPTIONS, PATTERN_OPTIONS, settingsOf, SKIN_OPTIONS, SKINS } from "./cats";
+import { CAT_CSS, COATS, coatName, FACE_OPTIONS, HAIR_OPTIONS, isPerson, KINDS, lookOf, Mannequin, MOUTH_OPTIONS, OUTFIT_OPTIONS, PATTERN_OPTIONS, settingsOf, SKIN_OPTIONS, SKINS } from "./cats";
 import { HAT_OPTIONS } from "./things";
 import { lunarTime } from "./newyear";
 
 /** the goat comes with Lunar New Year */
 const kinds = () => KINDS.filter(k => k !== "goat" || lunarTime());
 
-export interface Look { animal: string; coat: string; pattern: string; patternColour: string; wears: string; skin: string; outfit: string; hair: string; face: string; }
+export interface Look { animal: string; coat: string; pattern: string; patternColour: string; wears: string; skin: string; outfit: string; hair: string; face: string; mouth: string; }
 type Key = keyof Look;
 export interface Saved { name: string; code: string; }
 interface Options { get(): Look; set(key: Key, value: string): void; icon(kind: string): string; saved(): Saved[]; save(list: Saved[]): void; copy(text: string): void;
@@ -27,13 +27,13 @@ const TABS: { name: string; keys: Key[]; for?: (animal: string) => boolean; }[] 
     { name: "Pattern", keys: ["pattern", "patternColour"] },
     { name: "Clothes", keys: ["outfit"], for: a => isPerson(a) && a !== "protogen" },
     { name: "Hair", keys: ["hair"], for: a => isPerson(a) && a !== "protogen" && a !== "furry" },
-    { name: "Face", keys: ["face"], for: a => isPerson(a) && a !== "protogen" },
+    { name: "Face", keys: ["face", "mouth"], for: a => isPerson(a) && a !== "protogen" },
     { name: "Skin", keys: ["skin"], for: a => /(boy|girl)$/.test(a) },
     { name: "Hat", keys: ["wears"] },
     { name: "Codes", keys: [] },
 ];
 const POSES: [label: string, sprite: string, frame: number][] = [["Front", "idle", 0], ["Side", "E", 0], ["Back", "N", 0], ["Waving", "scratchWallS", 0], ["Asleep", "sleeping", 0]];
-const HEADINGS: Partial<Record<Key, string>> = { patternColour: "Pattern colour" };
+const HEADINGS: Partial<Record<Key, string>> = { patternColour: "Pattern colour", face: "Eyes", mouth: "Mouth" };
 
 const swatch = (coat: string) => coat === "rainbow" ? "linear-gradient(135deg, #ff7b7b, #ffe55c, #86e08f, #7cc0ff, #c19bff)" : coat === "black" ? "#26262c" : (COATS as Record<string, string>)[coat];
 
@@ -119,7 +119,7 @@ export class Wardrobe {
         this.grid(look);
     }
 
-    private word(l: Look) { return lookOf(l.animal, l.coat, l.pattern, l.patternColour, l.wears, +l.skin, l.outfit, l.hair, l.face); }
+    private word(l: Look) { return lookOf(l.animal, l.coat, l.pattern, l.patternColour, l.wears, +l.skin, l.outfit, l.hair, l.face, l.mouth); }
 
     private choices(key: Key, look: Look): Choice[] {
         switch (key) {
@@ -130,6 +130,7 @@ export class Wardrobe {
             case "outfit": return OUTFIT_OPTIONS;
             case "hair": return HAIR_OPTIONS;
             case "face": return FACE_OPTIONS;
+            case "mouth": return MOUTH_OPTIONS;
             case "skin": return SKIN_OPTIONS.map(s => ({ ...s, swatch: SKINS[+s.value][0] }));
             case "wears": return HAT_OPTIONS.map(h => ({ ...h, price: this.o.price?.(h.value) })).map(h => h.price ? { ...h, label: `${h.label}: ${h.price} coins` } : h);
         }
@@ -244,7 +245,7 @@ export class Wardrobe {
         const animal = pick(kinds()), look: Look = {
             animal, coat: pick(Object.keys(COATS)), pattern: Math.random() < .4 ? pick(PATTERN_OPTIONS).value : "none", patternColour: "auto",
             wears: Math.random() < .7 ? pick(HAT_OPTIONS.slice(1).filter(h => !this.o.price?.(h.value))).value : "none", skin: pick(SKIN_OPTIONS).value,
-            outfit: pick(OUTFIT_OPTIONS).value, hair: pick(HAIR_OPTIONS).value, face: pick(FACE_OPTIONS).value,
+            outfit: pick(OUTFIT_OPTIONS).value, hair: pick(HAIR_OPTIONS).value, face: pick(FACE_OPTIONS).value, mouth: Math.random() < .5 ? "match" : pick(MOUTH_OPTIONS).value,
         };
         for (const key of Object.keys(look) as Key[]) this.o.set(key, look[key]);
         this.draw();

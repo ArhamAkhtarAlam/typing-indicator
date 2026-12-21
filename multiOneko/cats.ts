@@ -12,7 +12,7 @@ import { SPRITE } from "./sprite";
 import { loadFont } from "./pixel";
 import { climbSeed, emptyTree, hangSeed, isFull, isNewer, mergeTrees, nextRound, ornament, readClimb, readHang, SPOTS, STAR, Tree, TREE, treeLights, treePicture } from "./tree";
 import { withoutLetter } from "./fishes";
-import { fullMoon, moon, moonBunny, tinyFedora } from "./moon";
+import { drawNameStars, fullMoon, NAME_STARS, moon, moonBunny, tinyFedora } from "./moon";
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
 import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
@@ -28,8 +28,12 @@ const OUTFITS = Object.keys(PARTS.outfit), DRESSED = Object.keys(PARTS.hair), ST
 const OUTFIT_NAMES: Record<string, string> = { catboy: "Teal hoodie", catgirl: "Maid dress and headband", foxboy: "Purple kimono", foxgirl: "Shrine outfit", dogboy: "Striped sweater", doggirl: "Overalls", bunnyboy: "Lilac sweater and bow tie", bunnygirl: "Pink dress", furry: "Green top and bandana", wizard: "Wizard robe", knight: "Knight's armour", sailor: "Sailor uniform", frog: "Frog onesie", pyjamas: "Pyjamas", pirate: "Pirate", chef: "Chef", santa: "Santa" };
 const HAIR_NAMES: Record<string, string> = { catboy: "Messy and spiky", catgirl: "Twintails", foxboy: "Swept to the side, ponytail", foxgirl: "Long, straight bangs", dogboy: "Fluffy", doggirl: "Bob with a hairpin", bunnyboy: "Parted in the middle", bunnygirl: "Braids" };
 const options = (names: string[], labels: Record<string, string>) => [{ label: "Their own", value: "own" }, ...names.map(value => ({ label: labels[value], value }))];
-const FACE_LABELS: Record<string, string> = { sparkly: "Sparkly eyes", sleepy: "Sleepy", cat: "Cat eyes and a fang", happy: "Happy ^^", wink: "Wink", smug: "Smug", teary: "Teary", hearts: "Heart eyes", dots: "Dot eyes", calm: "Calm", derp: "Derp" };
-export const FACE_OPTIONS = options([...FACE_NAMES], FACE_LABELS);
+const FACE_LABELS: Record<string, string> = { sparkly: "Sparkly eyes", sleepy: "Sleepy", cat: "Cat eyes", happy: "Happy ^^", wink: "Wink", smug: "Half closed", teary: "Teary", hearts: "Heart eyes", dots: "Dot eyes", calm: "Calm", derp: "One eye squinting", starry: "Starry eyes", angry: "Angry", uwu: "uwu", dizzy: "x_x", catwink: "Cat eyes, winking" };
+/** the eyes. (Some faces are only there for their mouth) */
+export const FACE_OPTIONS = options(FACE_NAMES.filter(f => f in FACE_LABELS), FACE_LABELS);
+// which face each mouth comes from. The place in this list goes to friends, so only add at the end, and 16 is the most
+const MOUTHS: [face: string, label: string][] = [["own", "Their own"], ["dots", "Smile"], ["happy", "Open smile"], ["wink", "Big smile"], ["grin", "Grin"], ["cat", "Fang"], ["smug", "Smirk"], ["derp", "Tongue out"], ["sleepy", "Small"], ["teary", "Wobbly"], ["flat", "Straight"]];
+export const MOUTH_OPTIONS = [{ label: "Goes with the eyes", value: "match" }, ...MOUTHS.map(([value, label]) => ({ value, label }))];
 export const OUTFIT_OPTIONS = options(OUTFITS, OUTFIT_NAMES), HAIR_OPTIONS = options(STYLED, HAIR_NAMES);
 /** a catboy is a cat when it comes to dogs, snacks and so on */
 const species = (kind: string) => kind === "furry" ? "dog" : kind.replace(/(boy|girl)$/, "");
@@ -88,21 +92,21 @@ const ONE_LETTER = 25, HIDE = 40;
 const letters = (n: number) => String.fromCharCode(97 + Math.floor(n / 26), 97 + n % 26);
 const number = (two: string) => (two.charCodeAt(0) - 97) * 26 + two.charCodeAt(1) - 97;
 // the face is one more letter at the end. (Older versions show those as a white cat, so it only goes there when you picked one)
-export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own", face = "own") {
+export function lookOf(animal: string, coat: string, pattern = "none", second = "auto", hat = "none", skin = 0, outfit = "own", hair = "own", face = "own", mouth = "match") {
     if (hat === "match") hat = isPerson(animal) && MATCHING[outfit !== "own" && DRESSED.includes(animal) ? outfit : animal] || "none";
     const p = PATTERN_NAMES.indexOf(pattern as any), worn = HATS.indexOf(hat), far = Math.max(0, worn - ONE_LETTER + 1), h = far ? ONE_LETTER : worn;
     if (p < 0 && h < 0 && !isPerson(animal)) return (animal === "cat" ? "" : animal) + coat;
     const o = outfit === animal || !DRESSED.includes(animal) ? -1 : OUTFITS.indexOf(outfit), s = hair === animal || !STYLED.includes(animal) ? -1 : STYLED.indexOf(hair);
-    const f = DRESSED.includes(animal) ? FACE_NAMES.indexOf(face) : -1;
+    const f = DRESSED.includes(animal) ? FACE_NAMES.indexOf(face) : -1, says = DRESSED.includes(animal) ? MOUTHS.findIndex(m => m[0] === mouth) + 1 : 0;   // (which mouth hides in the colour)
     const swapped = (o < 0 && s < 0 && f < 0 ? "" : [o, s].map(i => i < 0 ? "z" : letters(i)[1]).join("")) + (f < 0 ? "" : letters(f)[1]);
-    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat)) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1 + far * HIDE) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] + swapped : h < 0 ? "" : letters(h)[1]);
+    return "x" + letters(KINDS.indexOf(animal))[1] + letters(COAT_NAMES.indexOf(coat) + says * HIDE) + (p < 0 ? "z" : letters(p)[1]) + letters(COAT_NAMES.indexOf(second) + 1 + far * HIDE) + (isPerson(animal) ? (h < 0 ? "z" : letters(h)[1]) + letters(skin)[1] + swapped : h < 0 ? "" : letters(h)[1]);
 }
-function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; outfit?: string; hair?: string; face?: string; } {
+function readLook(look: string): { animal: string; coat: string; pattern: number; second?: string; hat?: string; skin: number; outfit?: string; hair?: string; face?: string; mouth?: string; } {
     if (/^x[a-z]{6,11}$/.test(look)) {
-        const animal = KINDS[look.charCodeAt(1) - 97], coat = COAT_NAMES[number(look.slice(2, 4))], pattern = look.charCodeAt(4) - 97;
+        const animal = KINDS[look.charCodeAt(1) - 97], fur = number(look.slice(2, 4)), coat = COAT_NAMES[fur % HIDE], pattern = look.charCodeAt(4) - 97;
         const also = number(look.slice(5, 7)), far = Math.floor(also / HIDE);
         if (animal && coat && (PATTERN_NAMES[pattern] || pattern === 25))
-            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[also % HIDE - 1], hat: HATS[far ? ONE_LETTER - 1 + far : look[7] === "z" ? -1 : look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: OUTFITS[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97], face: FACE_NAMES[look.charCodeAt(11) - 97] };
+            return { animal, coat, pattern: pattern === 25 ? -1 : pattern, second: COAT_NAMES[also % HIDE - 1], hat: HATS[far ? ONE_LETTER - 1 + far : look[7] === "z" ? -1 : look.charCodeAt(7) - 97], skin: SKINS[look.charCodeAt(8) - 97] ? look.charCodeAt(8) - 97 : 0, outfit: OUTFITS[look.charCodeAt(9) - 97], hair: STYLED[look.charCodeAt(10) - 97], face: FACE_NAMES[look.charCodeAt(11) - 97], mouth: MOUTHS[Math.floor(fur / HIDE) - 1]?.[0] };
     }
     const animal = KINDS.find(k => k !== "cat" && look.startsWith(k)) ?? "cat";
     return { animal, coat: animal === "cat" ? look : look.slice(animal.length), pattern: -1, skin: 0 };
@@ -116,7 +120,7 @@ export function settingsOf(code: string) {
     if (!KINDS.includes(l.animal) || !(l.coat in COATS)) return;
     return {
         animal: l.animal, coat: l.coat, pattern: PATTERN_NAMES[l.pattern] ?? "none", patternColour: l.second ?? "auto", wears: l.hat ?? "none",
-        skin: `${l.skin}`, outfit: l.outfit ?? "own", hair: l.hair ?? "own", face: l.face ?? "own",
+        skin: `${l.skin}`, outfit: l.outfit ?? "own", hair: l.hair ?? "own", face: l.face ?? "own", mouth: l.mouth ?? "match",
     };
 }
 
@@ -134,14 +138,15 @@ async function pixels(url: string) {
 
 /** puts the parts of someone on two legs on top of each other: the picture, and where the fur patterns go */
 async function dressed(look: string) {
-    const { animal, outfit = animal, hair = animal, face } = readLook(look), furry = animal === "furry";
-    const from: Record<string, string> = { animal: PARTS.animal[furry ? "wolf" : species(animal)], outfit: PARTS.outfit[outfit], hair: PARTS.hair[furry ? animal : hair], face: PARTS.face[face ? `${animal}:${face}` : animal] };
+    const { animal, outfit = animal, hair = animal, face, mouth = face } = readLook(look), furry = animal === "furry";
+    const faceOf = (style?: string) => PARTS.face[style && style !== "own" ? `${animal}:${style}` : animal];
+    const from: Record<string, string> = { animal: PARTS.animal[furry ? "wolf" : species(animal)], outfit: PARTS.outfit[outfit], hair: PARTS.hair[furry ? animal : hair], face: faceOf(face), mouth: faceOf(mouth) };
     const parts = Object.fromEntries(await Promise.all(Object.entries(from).map(async ([k, url]) => [k, (await pixels(url)).data.data] as const)));
     const el = document.createElement("canvas"), w = el.width = 256, h = el.height = 128, g = el.getContext("2d")!;
     const data = g.createImageData(w, h), d = data.data, marks = new Uint8ClampedArray(d.length), [light, shade] = SKINS[0].map(rgb);
     const is = (a: Uint8ClampedArray, i: number, c: RGB) => a[i] === c[0] && a[i + 1] === c[1] && a[i + 2] === c[2];
     for (const [part, layer, onSkin] of LAYERS) {
-        const p = parts[part];
+        const p = parts[part === "face" && onSkin ? "mouth" : part];
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
             const i = (y * w + x) * 4, j = ((layer * h + y) * w * 2 + x) * 4, m = j + w * 4;
             if (p[j + 3] < 128 || onSkin && !is(d, i, light) && !is(d, i, shade)) continue;
@@ -2336,6 +2341,7 @@ export class Cats {
     private wishing = 0;
     /** everyone here sits together and looks up at the stars. Now and then a shooting star: they make a wish. At the end they fall asleep */
     onMoon?: () => void;
+    hatted?: (id: string) => boolean;
     private moonAt?: { x: number; y: number; };
     /** gift: it's for you */
     moonVisit(id: string, gift?: () => void, fancy = false) {
@@ -2449,6 +2455,18 @@ export class Cats {
             });
         }
         if (lanterns) return;
+        if ([...this.cats.keys()].some(id => this.hatted?.(id))) {
+            const el = document.createElement("canvas"), at = { x: cx + 62, y: cy - 180 }, start = longest + 50;
+            el.width = NAME_STARS.w; el.height = NAME_STARS.h;
+            this.play(el, i => {
+                if (this.skyAt !== began || i > total) return undefined;
+                const k = i - start;
+                if (k >= 0 && k <= NAME_STARS.steps) drawNameStars(el, k);
+                if (k === NAME_STARS.steps) this.wishing = 20;
+                el.style.opacity = `${Math.max(0, Math.min(1, (total - i) / 20)) * (k > NAME_STARS.steps && k % 24 < 4 ? .7 : 1)}`;
+                return at;
+            });
+        }
         // shooting stars
         let next = longest + 40;
         this.play(document.createElement("i"), i => {

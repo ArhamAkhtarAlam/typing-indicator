@@ -38,6 +38,7 @@ OWN = {
 }
 MORE = list(OWN)[10:]   # (those)
 COLOURS.update(R="#ff4d6d", W="#8fdcff")
+COLOURS.update({"★": "#ffc21f"})
 COLOURS.update(x="#96403f", i="#2f86e6", t="#e8476a", q="#4b5fa8", Q="#36457f")
 # in the pictures every letter can only be one colour, so these get a letter of their own
 LETTER = {(kind, c): chr(0xE000 + 16 * n + m) for n, (kind, own) in enumerate(OWN.items()) for m, c in enumerate(own)}
@@ -559,6 +560,14 @@ FACES_ = {
     "dots": (["...", "ee.", "ee."], ["..", "ee", "ee"], ["x..x", ".xx."], ["xx"]),
     "calm": (["...", "...", "eee"], ["..", "..", "ee"], ["x..x", ".xx."], ["xx"]),
     "derp": (["eee", "ewi", "eii"], ["ee", "we", "ii"], ["xxxx", "..RR"], ["xx", ".R"]),
+    "starry": (["e★e", "★★★", "e★e"], ["e★", "★★", "e★"], [".xx.", "xRRx"], ["xx", "RR"]),
+    "angry": (["e..", "eee", "eii"], [".e", "ee", "ii"], [".xx.", "x..x"], ["xx"]),
+    "uwu": (["e.e", "e.e", "eee"], ["e.e", "e.e", "eee"], ["x..x", ".xx."], ["xx"]),
+    "dizzy": (["e.e", ".e.", "e.e"], ["e.e", ".e.", "e.e"], [".xx.", ".xx."], ["xx"]),
+    "catwink": (["eee", "iei", "iei"], ["ee", "ie", "ie"], ["x..x", ".xx."], ["xx"]),
+    # only mouths: with their own eyes
+    "grin": (None, None, ["xwwx", ".xx."], ["ww", "xx"]),
+    "flat": (None, None, ["....", "xxxx"], ["xx"]),
 }
 FACE_NAMES = list(FACES_)
 
@@ -566,10 +575,11 @@ def eyes(g, x, y, kind, visor, side=False, turn=0, style=None):
     """x, y: the head's top left corner"""
     top = y + 7
     look = FACES_.get(style)
-    if look and not visor and kind != "shut" and (kind != "wide" or style in ("happy", "hearts")):
+    if look and look[0] and not visor and kind != "shut" and (kind != "wide" or style in ("happy", "hearts", "uwu", "dizzy")):
         for n, ex in enumerate([11] if side else [4 + turn // 2, 9 + turn // 2]):
             rows = look[1] if side else look[0]
-            if not side and n == 1 and style == "wink": rows = [".e.", "e.e", "..."]
+            if not side and n == 1 and style in ("wink", "catwink"): rows = [".e.", "e.e", "..."]
+            if not side and n == 1 and style == "angry": rows = [r[::-1] for r in rows[:2]] + rows[2:]
             if not side and n == 1 and style == "derp": rows = ["...", ".e.", "..."]
             put(g, rows, x + ex, top - 1)
             if style == "teary": put(g, ["W"] if side else ["..W"], x + ex, top + 2)

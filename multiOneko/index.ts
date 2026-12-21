@@ -146,6 +146,7 @@ const settings = definePluginSettings({
     outfit: { type: OptionType.CUSTOM, default: "own" },
     hair: { type: OptionType.CUSTOM, default: "own" },
     face: { type: OptionType.CUSTOM, default: "own" },
+    mouth: { type: OptionType.CUSTOM, default: "match" },
     savedLooks: { type: OptionType.CUSTOM, default: [] as Saved[] },
     size: {
         type: OptionType.SLIDER,
@@ -286,8 +287,8 @@ const isEmote = (name?: string): name is EmoteName => !!name && Object.hasOwn(EM
 const isDuo = (name?: string): name is DuoName => DUO_NAMES.includes(name as DuoName);
 const isPal = (id: string) => RelationshipStore.isFriend(id) && !RelationshipStore.isBlockedOrIgnored(id);
 
-const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face);
-const LOOK_KEYS = ["animal", "coat", "pattern", "patternColour", "wears", "skin", "outfit", "hair", "face"] as const;
+const myLook = () => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, settings.store.wears, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face, settings.store.mouth);
+const LOOK_KEYS = ["animal", "coat", "pattern", "patternColour", "wears", "skin", "outfit", "hair", "face", "mouth"] as const;
 const aquarium = new Aquarium({
     fish: () => [...(settings.store.tank ?? [])],
     save(fish) { settings.store.tank = fish.slice(0, TANK_SIZE); },
@@ -329,7 +330,7 @@ const shop: Shop = new Shop({
         cats?.startPond("me", undefined, undefined, myDecos());
         tellPond("pond");
     },
-    look: hat => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, hat, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face),
+    look: hat => lookOf(settings.store.animal, settings.store.coat, settings.store.pattern, settings.store.patternColour, hat, +settings.store.skin, settings.store.outfit, settings.store.hair, settings.store.face, settings.store.mouth),
 });
 const myDecos = () => (settings.store.pondDecos ?? []).filter(id => id in DECOS);
 /** a fish. By itself it only brings in a bit, and not all day long */
@@ -1339,6 +1340,7 @@ export default definePlugin({
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
         };
+        cats.hatted = hatted;
         cats.onMoon = () => {
             const seed = newSeed();
             perform("me", "moonbunny", [], seed);

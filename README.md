@@ -242,7 +242,7 @@ $env:PLUGINS="jollyMode"; irm https://raw.githubusercontent.com/ArhamAkhtarAlam/
 - **Emote window:** `!emotes`, or Ctrl-click (or Cmd-click) your own animal, opens a window with a button for everything it can do. Pick friends at the top to do it together. All the windows are pixel art, with their own little font.
 - **One at a time:** if your animal is still busy with an emote, the next one waits for its turn (up to 5). `!emote stop` stops it and clears the rest.
 - **Dress-up room:** `!dressup` (or the button in the plugin's settings) opens a window with everything about how your animal looks: animal, colour, pattern, clothes, hair, face, skin and hat, with a preview you can turn around and a 🎲 button.
-- **Faces:** sparkly, sleepy, cat eyes with a fang, happy ^^, wink, smug, teary, heart eyes, dot eyes, calm and derp, for everyone on two legs except the protogen. Friends need this version to see a face you picked, older ones show a white cat instead.
+- **Faces:** pick the eyes and the mouth separately in the Face tab, like cat eyes with a smile. 17 kinds of eyes (sparkly, cat, happy ^^, hearts, starry, uwu and more) and 11 mouths, for everyone on two legs except the protogen. Friends need this version to see a mouth you picked, older ones show a white cat instead.
 - **Look codes:** in `!dressup` → Codes you get a code like `oneko-xbjaz...` for your look. Send it to a friend and they wear it with `!dressup oneko-xbjaz...` (or paste it in Codes). You can also save up to 30 looks there with a name and put them back on later.
 - **Help:** `!oneko` (or `!oneko help`) lists all the commands.
 - **Photo booth:** `!emote photo @friend` (or alone, or with up to 7 friends). Smile! You get three polaroids, to save or to put in the chat.
