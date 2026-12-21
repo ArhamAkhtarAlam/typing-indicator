@@ -46,6 +46,9 @@ import { pixelEmoji } from "./pixel";
 import { DECOS, decoSeed, DISHES, readDecos } from "./things";
 import { mergeTrees, readTree, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
+import { aFood, foodName, foodOf, foodSeed, Fridge, isFood, MAX_FRIDGE, offerText, plate, readFood, worth } from "./fridge";
+import { newHabit, Pace } from "./pace";
+import { feedbackUrl, steps } from "./welcome";
 import { FriendVersion, readVersion, VERSION, versionList, versionSeed } from "./versions";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
@@ -96,7 +99,9 @@ const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
 const RED = /^\s*!emote\s+(?:red\s*)?(?:envelopes?|packets?|hongbao)\b([\s\S]*)$/i;
 // "!emote versions": who has the newest one? "!emote update" gets it
-const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update)\s*$/i;
+const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update|tutorial|feedback)\s*$/i;
+// "!emote fridge", "!emote eat pizza", "!emote give cake @friend", "!emote sell cookies 20 @friend"
+const FOOD = /^\s*!emote\s+(fridge|eat|give|sell)\b(.*)$/i;
 const LATER = "That one is for Lunar New Year. It comes out on January 2!";
 const PAY = /^\s*!emote\s+pay\b([\s\S]*)$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
@@ -161,7 +166,7 @@ const settings = definePluginSettings({
     },
     touch: { type: OptionType.BOOLEAN, description: "Animals do something when they touch each other: dogs chase cats, bears hug, mice run", default: true, onChange: (on: boolean) => { if (cats) cats.touching = on; } },
     feelings: { type: OptionType.BOOLEAN, description: "Animals react to what their owner writes (lol, 😭, ❤️...), laugh along with others, and yours jumps when you get pinged. !emote works either way", default: true },
-    typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open. Type really fast or in all caps and it gets angry", default: true },
+    typing: { type: OptionType.BOOLEAN, description: "Animals get out a tiny keyboard while their owner is typing in the chat you have open. Type a lot faster than you normally do, or in all caps, and it gets angry", default: true },
     newYear: { type: OptionType.BOOLEAN, description: "On New Year's Eve, count down to midnight with fireworks (on your own clock)", default: true },
     updates: {
         type: OptionType.SELECT,
@@ -169,6 +174,10 @@ const settings = definePluginSettings({
         options: [{ label: "Tell me, and I click to get it", value: "tell", default: true }, { label: "Get them by itself (used the next time Discord starts)", value: "auto" }, { label: "Don't look for them", value: "off" }],
     },
     // (not shown) which version each friend had the last time you saw them
+    // (not shown) how fast you normally type. Just the one number, and only on your computer
+    habit: { type: OptionType.CUSTOM, default: newHabit() },
+    // (not shown) the tutorial: "" = never started, "started" or "done"
+    toured: { type: OptionType.CUSTOM, default: "" },
     versions: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     voice: { type: OptionType.BOOLEAN, description: "Animals wear headphones while their owner is in a voice chat, and their mouth moves when they talk", default: true, onChange: () => showVoices() },
     bed: {
@@ -199,6 +208,7 @@ const settings = definePluginSettings({
     fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
     // (not shown) your pretend coins, what you bought with them, which of that is at your pond, and how many you got from idle fishing today
     coins: { type: OptionType.CUSTOM, default: START_COINS },
+    fridge: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) what you baked and saved
     bought: { type: OptionType.CUSTOM, default: [] as string[] },
     pondDecos: { type: OptionType.CUSTOM, default: [] as string[] },
     idleCoins: { type: OptionType.CUSTOM, default: { day: "", n: 0 } },
@@ -338,11 +348,31 @@ const wardrobe = new Wardrobe({
     set(key, value) { (settings.store as any)[key] = value; showMine(); },
     icon: kind => FACES[kind] ?? "",
     saved: () => [...(settings.store.savedLooks ?? [])],
-    save(list) { settings.store.savedLooks = list.slice(0, MAX_SAVED); },
+    // a copy: what comes out of the settings is wrapped, and with something wrapped back in there Vencord can't save any setting anymore
+    save(list) { settings.store.savedLooks = JSON.parse(JSON.stringify(list.slice(0, MAX_SAVED))); },
     copy: text => copyWithToast(text, "Copied the code!"),
     price,
     shop: () => shop.show("Hats"),
 });
+function feedback() {
+    hide(0);
+    games?.feedback(text => VencordNative.native.openExternal(feedbackUrl(text, VERSION)), text => copyWithToast(text, "Copied! Send it to whoever gave you this plugin"));
+}
+let tourTimer = 0;
+function tutorial() {
+    hide(0);
+    settings.store.toured ||= "started";
+    games?.guide(steps(), what => { if (what === "dress") wardrobe.show(); else if (!picker.open) picker.toggle(); }, () => { settings.store.toured = "done"; });
+}
+/** only for new people, not for everyone who had this before the tutorial existed */
+function welcome() {
+    const s = settings.store;
+    if (s.toured === "done") return;
+    const before = s.token || s.coins !== START_COINS || s.animal !== "cat" || s.coat !== "white" || s.outfit !== "own" || Object.keys(s.versions ?? {}).length || s.tree || s.tank?.length;
+    if (!s.toured && before) { s.toured = "done"; return; }
+    s.toured = "started";
+    tourTimer = window.setTimeout(tutorial, 6000);   // Discord may still be loading
+}
 /** like typing it, but what it says about it comes back instead of going in the chat */
 function runCommand(command: string) {
     let said: string | undefined;
@@ -354,6 +384,7 @@ const picker = new EmotePicker({
     run: runCommand,
     dressUp: () => wardrobe.show(),
     shop: () => shop.show(),
+    feedback,
 });
 
 // your friends see you sitting there too. They forget it after a while, so it's told again now and then
@@ -467,6 +498,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
         const tell = () => showToast({ text: `${nameOf(whose) || "A friend"} gave you a red envelope with ${coins(n)} in it! You have ${purse()} now`, variant: "success" });
         if (!cats?.redEnvelope(whose, friends[0], n, mine ? tell : undefined) && mine) tell();
     } else if (name === "paid") { if (friends.includes("me")) paid(seed); }
+    else if (name === "eatfood") { const f = readFood(seed); if (f) cats?.feed([whose, ...friends], undefined, () => plate(f.food), f.food % 2 > 0); }
+    else if (name === "givefood") { const f = readFood(seed); if (f && friends[0]) cats?.hand(whose, friends[0], plate(f.food)); }
+    else if (name === "buyfood") { const f = readFood(seed); if (f?.price && friends[0]) { cats?.pay(whose, friends[0], f.price); cats?.hand(friends[0], whose, plate(f.food)); } }
     else if (name === "gold") cats?.gold(whose);
     else if (name === "melt") cats?.melt(friends[0] ?? whose);
     else if (name === "ufo") cats?.abduct(whose, seed);
@@ -655,6 +689,105 @@ function gotPaid(from: string, seed: string, wrapped: boolean) {
     if (!wrapped) showToast({ text: `${nameOf(from) || "A friend"} gave you ${coins(n)}! You have ${purse()} now`, variant: "success" });
 }
 
+// ---------- the fridge ----------
+const foods = () => (settings.store.fridge ?? []).filter(isFood);
+function putAway(food: number) { settings.store.fridge = [...foods(), food]; fridge.refresh(); }
+function takeOut(food: number) {
+    const all = foods(), at = all.indexOf(food);
+    if (at < 0) return false;
+    all.splice(at, 1);
+    settings.store.fridge = all;
+    fridge.refresh();
+    return true;
+}
+const GONE = "You don't have that anymore.";
+// what you gave or offered, until your friend says they have it ("gotfood", "buyfood") or don't want it ("nofood")
+const trades = new Map<string, { to: string; food: number; price?: number; timer: number; back?: boolean; }>();
+function trade(to: string, food: number, price?: number) {
+    if (settings.store.multiplayer === "off") return "That needs multiplayer, and you turned that off in the settings.";
+    if (!cats?.has(to)) return "Their animal isn't on your screen right now.";
+    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < 40) return "They need a newer version of the plugin for that. Time to pressure them!";
+    if (price !== undefined && (price < 1 || price > MAX_PAY)) return `You can ask for 1 to ${MAX_PAY} coins.`;
+    if (!takeOut(food)) return GONE;
+    const seed = foodSeed(food, price ?? 0, newSeed()), name = price === undefined ? "givefood" : "sellfood";
+    if (price === undefined) perform("me", name, [to], seed);
+    gaming.push({ name, with: [to], seed });
+    trades.set(seed, { to, food, price, timer: window.setTimeout(() => comesBack(seed, "didn't answer"), price === undefined ? 40_000 : 75_000) });
+}
+function comesBack(seed: string, why: string) {
+    const t = trades.get(seed);
+    if (!t || t.back) return;
+    clearTimeout(t.timer);
+    t.back = true;
+    if (why !== "didn't answer") trades.delete(seed);   // (otherwise the answer may still come)
+    putAway(t.food);
+    showToast({ text: `${nameOf(t.to) || "Your friend"} ${why}. Your ${foodName(t.food)} is back in your fridge`, variant: "default" });
+}
+/** they have it. (Also if it took so long that you got it back already) */
+function traded(from: string, seed: string) {
+    const t = trades.get(seed);
+    if (!t || t.to !== from) return;
+    clearTimeout(t.timer);
+    trades.delete(seed);
+    if (t.back && !takeOut(t.food)) return;
+    if (t.price) earn(t.price);
+    showToast({ text: t.price ? `${nameOf(from) || "Your friend"} bought your ${offerText(t.food, t.price)}!` : `${nameOf(from) || "Your friend"} got your ${foodName(t.food)}!`, variant: "success" });
+}
+/** a friend gives you something, or wants to sell it. Only for you */
+function gotFood(from: string, name: string, seed: string) {
+    const f = readFood(seed), who = nameOf(from) || "A friend", tell = (answer: string) => { gaming.push({ name: answer, with: [from], seed }); };
+    if (!f) return;
+    const again = received.has(`${from} ${seed}`), full = foods().length >= MAX_FRIDGE;
+    if (name === "givefood") {
+        if (!again && full) return tell("nofood");
+        tell("gotfood");
+        if (again) return;
+        received.add(`${from} ${seed}`);
+        putAway(f.food);
+        showToast({ text: `${who} gave you ${aFood(f.food)}! It's in your fridge: !emote fridge`, variant: "success" });
+    } else if (!again && f.price) {
+        received.add(`${from} ${seed}`);
+        const asked = !full && games?.deal(`${who} wants to sell you ${aFood(f.food)}`, `For ${coins(f.price)}. You have ${purse()}`, plate(f.food), yes => {
+            if (!yes) return tell("nofood");
+            if (purse() < f.price) { showToast({ text: `You need ${coins(f.price - purse())} more`, variant: "critical" }); return tell("nofood"); }
+            earn(-f.price);
+            putAway(f.food);
+            perform("me", "buyfood", [from], seed);
+            tell("buyfood");
+        });
+        if (!asked) tell("nofood");
+    }
+}
+function eat(food: number, friends: string[]) {
+    if (!cats?.has("me")) return "Your own animal isn't here right now.";
+    if (!takeOut(food)) return GONE;
+    doAndTell("eatfood", friends.slice(0, 8), foodSeed(food, 0, newSeed()));
+}
+const fridge: Fridge = new Fridge({
+    foods, coins: purse, eat,
+    friends: () => (cats?.here ?? []).filter(id => id !== "me").map(id => ({ id, name: nameOf(id) || "Someone" })),
+    give: (food, to) => trade(to, food),
+    sell: (food, to, price) => trade(to, food, price),
+});
+/** "eat pizza @friend" and so on. Says what went wrong, or nothing */
+function foodCommand(what: string, rest: string) {
+    if (what === "fridge") { hide(0); fridge.show(); return; }
+    const to = [...rest.matchAll(/<@!?(\d+)>/g)].map(m => m[1]).filter(id => id !== AuthenticationStore.getId()), words = rest.replace(/<@!?\d+>/g, " ");
+    const dish = DISHES.findIndex(d => new RegExp(`\\b${d.replace(/s$/, "s?")}\\b`, "i").test(words)), fancy = /\bbeautiful\b/i.test(words);
+    // the beautiful ones are for when you ask for them, or when it's all you have
+    const all = foods().filter(f => (dish < 0 || f >> 1 === dish) && (!fancy || f % 2)).sort((a, b) => a % 2 - b % 2), food = all[0];
+    if (food === undefined) return dish < 0 && !fancy ? "Your fridge is empty. Bake something first: `!emote bake @friend`" : "You don't have that in your fridge. `!emote fridge` shows what you have";
+    if (what === "eat") {
+        if (to.some(id => !cats?.has(id))) return "Their animal isn't on your screen right now.";
+        return eat(food, to);
+    }
+    if (to.length !== 1) return `To who? Like this: \`!emote ${what} ${DISHES[food >> 1]}${what === "sell" ? " 20" : ""} @friend\``;
+    if (what === "give") return trade(to[0], food);
+    const n = words.match(/\b\d{1,7}\b/)?.[0];
+    const wrong = trade(to[0], food, n ? +n : worth(food));
+    return wrong ?? `Asking ${nameOf(to[0]) || "them"} if they want your ${offerText(food, n ? +n : worth(food))}...`;
+}
+
 /** hides everything on your screen for this many ms. 0 = show it again */
 function hide(ms: number) {
     clearTimeout(hideTimer);
@@ -662,7 +795,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { fishing.stop(); picker.close(); clearQueue(); hidingPicker.close(); }
+    if (ms) { fishing.stop(); picker.close(); fridge.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -688,7 +821,7 @@ async function leave() {
     if (userId && myToken()) await Native.sync(settings.store.serverUrl, { userId, token: myToken(), x: 0, y: 0, coat: "white", leave: true }).catch(() => { });
 }
 
-const first = (e: SentEmote) => e.name === "game" || e.name === "pay" || e.name === "redpacket" || e.name === "paid" || e.name.startsWith("letter");   // these can't get lost
+const first = (e: SentEmote) => e.name === "game" || e.name === "pay" || e.name === "redpacket" || e.name === "paid" || e.name.startsWith("letter") || /^(?:give|got|sell|buy|no)food$/.test(e.name);   // these can't get lost
 const again = (e: SentEmote) => { (first(e) ? gaming : emoting).unshift(e); };
 
 async function update(current: number) {
@@ -732,6 +865,10 @@ async function update(current: number) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
                     if ((e.name === "pay" || e.name === "redpacket") && e.with.includes(userId)) gotPaid(e.id, e.seed, e.name === "redpacket");
+                    if (!e.with.includes(userId)) continue;
+                    if (e.name === "givefood" || e.name === "sellfood") gotFood(e.id, e.name, e.seed);
+                    if (e.name === "gotfood" || e.name === "buyfood") traded(e.id, e.seed);
+                    if (e.name === "nofood" && trades.get(e.seed)?.to === e.id) comesBack(e.seed, trades.get(e.seed)!.price ? "doesn't want to buy it" : "has a full fridge");
                 }
                 wait = res.asleep ? ASLEEP : here.length ? TOGETHER : ALONE;
             }
@@ -768,7 +905,7 @@ function refresh() {
     timer = window.setTimeout(() => update(current), 150);
 }
 
-const taps: number[] = [];   // when you hit the last keys
+const pace = new Pace(newHabit());
 let caps = 0;                // capitals in a row
 let toldAngry = 0;
 
@@ -809,13 +946,16 @@ function onKey(e: KeyboardEvent) {
     const send = e.key === "Enter" && !e.shiftKey, now = Date.now();
     cats?.typing("me", send ? 0 : 2500);
     cats?.key();
-    if (send) { caps = 0; taps.length = 0; return; }
+    if (send) {
+        caps = 0;
+        pace.clear();
+        if (settings.store.habit?.n !== pace.habit.n) settings.store.habit = { ...pace.habit };
+        return;
+    }
     if (e.repeat || e.altKey) return;   // holding a key isn't fast typing
     if (/^\p{L}$/u.test(e.key)) caps = e.key !== e.key.toLowerCase() ? caps + 1 : 0;
     if (e.key.length !== 1) return;
-    taps.push(now);
-    while (taps[0] < now - 2000) taps.shift();
-    if (caps < 8 && taps.length < 20) return;   // 8 capitals in a row, or 10 keys a second
+    if (!pace.tap(now) && caps < 8) return;   // a lot faster than you normally type, or 8 capitals in a row
     cats?.rage("me", 1500);
     if (now - toldAngry < 4000 || !quiet || settings.store.multiplayer === "off") return;
     toldAngry = now;
@@ -855,15 +995,19 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
         "**`!emote tree`**: one Christmas tree for your whole friend group",
         "**`!emote shop`**: spend your pretend coins on hats, ornaments and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
+        "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
         "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one",
+        "**`!emote feedback`**: tell us an idea or what's broken. **`!emote tutorial`**: the little tour again",
         "**`!pet @friend`**: gives their animal hearts",
         "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
         "Rub your mouse on any animal to pet it. Size, multiplayer, games and the rest are in the plugin's settings.",
     ].join("\n"));
     const about = msg.content.match(VERSIONS)?.[1].toLowerCase();
     if (about === "update") { void lookForUpdate(true); return { cancel: true }; }
+    if (about === "tutorial") { tutorial(); return { cancel: true }; }
+    if (about === "feedback") { feedback(); return { cancel: true }; }
     if (about) return say(versions());
     const tankCmd = msg.content.match(TANK);
     if (tankCmd) {
@@ -929,6 +1073,11 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!quiet || deaf.has(to)) return say("They can't get coins yet: they need to update the plugins and fully restart Discord.");
         pay(to, n);
         return { cancel: true };
+    }
+    const food = msg.content.match(FOOD);
+    if (food) {
+        const said = foodCommand(food[1].toLowerCase(), food[2]);
+        return said ? say(said) : { cancel: true };
     }
     const dress = msg.content.match(DRESSUP);
     if (dress) {
@@ -1160,6 +1309,12 @@ export default definePlugin({
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
             fastest: tenths => settings.store.raceBest = tenths && (!settings.store.raceBest || tenths < settings.store.raceBest) ? tenths : settings.store.raceBest || 0,
             earn,
+            keep(dish, how) {
+                if (foods().length >= MAX_FRIDGE) return false;
+                putAway(foodOf(dish, how));
+                return true;
+            },
+            eat: (dish, how) => { eat(foodOf(dish, how), []); },
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
@@ -1180,6 +1335,8 @@ export default definePlugin({
         window.addEventListener("keydown", onSecret, true);
         ufoTimer = window.setInterval(() => { maybeUfo(); awaitMidnight(); }, 60_000);
         awaitMidnight();
+        if (settings.store.habit?.normal > 0) pace.habit = { ...settings.store.habit };
+        welcome();
         firstLook = window.setTimeout(() => void lookForUpdate(), 60_000);
         updateTimer = window.setInterval(() => void lookForUpdate(), 6 * 3_600_000);
         window.addEventListener("focus", wakeUp);
@@ -1207,6 +1364,7 @@ export default definePlugin({
         seenSince.clear();
         toldVersion = 0;
         clearInterval(updateTimer);
+        clearTimeout(tourTimer);
         clearTimeout(firstLook);
         treeDue = 0;
         letters.forEach(l => clearTimeout(l.timer));
@@ -1228,6 +1386,7 @@ export default definePlugin({
         cats = undefined;
         wardrobe.close();
         shop.close();
+        fridge.close();
         aquarium.stop();
     },
 

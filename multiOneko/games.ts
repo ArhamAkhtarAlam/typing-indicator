@@ -9,6 +9,7 @@
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
+import { MAX_FEEDBACK, Step } from "./welcome";
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { DISHES } from "./things";
 
@@ -27,12 +28,16 @@ interface Options {
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
     fastest(tenths?: number): number;   // your fastest race alone, 0 = none yet. With a number: remember it if it's faster
     earn?(coins: number): void;
+    /** you baked something good. Says if there was room for it in the fridge */
+    keep?(dish: number, how: number): boolean;
+    /** ...and you want to eat it right away */
+    eat?(dish: number, how: number): void;
 }
 interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
     pulls: Record<string, number>; done: Record<string, boolean>;
     picks: Record<string, Record<number, Throw>>; baked: Record<string, Record<number, number>>; round: number; score: Record<string, number>; times: Record<string, number>;
-    text?: string; card?: Card; timers: Set<number>; draw?: () => void;
+    text?: string; kept?: boolean; card?: Card; timers: Set<number>; draw?: () => void;
 }
 
 export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b" };
@@ -52,11 +57,11 @@ const BAKERY: { a: string; emoji: string; first: string[]; second: string[]; }[]
 const dishOf = (id: string) => { const n = parseInt(id[5], 36); return n < DISHES.length ? n : 0; };
 /** baking: stop the marker in the green part. lap: ms from one side to the other. once: it doesn't come back */
 const STEPS: { say: string; button: string; lap: number; zone: number; once?: boolean; }[] = [
-    { say: " in the green part!", button: "", lap: 1300, zone: .24 },
-    { say: " Same thing, a bit faster", button: "", lap: 950, zone: .22 },
-    { say: "It's in the oven! Take it out when it's golden", button: "TAKE IT OUT!", lap: 5000, zone: .2, once: true },
+    { say: " in the green part!", button: "", lap: 2100, zone: .24 },
+    { say: " Same thing, a bit faster", button: "", lap: 1600, zone: .22 },
+    { say: "It's in the oven! Take it out when it's golden", button: "TAKE IT OUT!", lap: 7500, zone: .2, once: true },
 ];
-const BAKE_TIME = 10_000, GOLDEN = .66;
+const BAKE_TIME = 13_000, GOLDEN = .66;
 /** steps to the flag, and the longest a race can take (tenths of a second) */
 export const RACE_STEPS = 60;
 const RACE_LONGEST = 300;
@@ -99,6 +104,8 @@ const CSS = `
 .vc-cat-card button.vc-cat-picked { background: #d6487e; opacity: 1; }
 .vc-cat-card.vc-cat-paper { background: #fff8e7; color: #3b2f2f; max-width: 380px; }
 .vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
+#vc-cat-games:has(.vc-cat-tour) { z-index: 10001; }
+.vc-cat-plate { display: block; margin: 6px auto 0; width: 80px; image-rendering: pixelated; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
 .vc-cat-rope { position: relative; height: 12px; margin-top: 10px; border-radius: 6px; background: linear-gradient(90deg, #d6487e 50%, #2f6fd0 50%); border: 2px solid #000; }
@@ -263,6 +270,17 @@ export class Games {
         this.closeAsk();
     }
 
+    private offer?: Card;
+    /** a friend wants to sell you something. False: there's already one open */
+    deal(title: string, text: string, picture: HTMLCanvasElement, answer: (yes: boolean) => void) {
+        if (this.offer || this.hidden) return false;
+        const card = this.offer = new Card(this.root, title, text), end = (yes: boolean) => { clearTimeout(timer); card.close(); if (this.offer === card) this.offer = undefined; answer(yes); };
+        const timer = window.setTimeout(() => end(false), 45_000);
+        picture.className = "vc-cat-plate";
+        card.text.before(picture);
+        card.buttons(["Buy", "vc-cat-yes", () => end(true)], ["No thanks", "", () => end(false)]);
+        return true;
+    }
     private news?: Card;
     /** something with two buttons that stays until you pick one. A new one takes the old one's place */
     tell(title: string, text: string, yes: string, click: () => void, no = "Later") {
@@ -270,6 +288,38 @@ export class Games {
         this.news?.close();
         const card = this.news = new Card(this.root, title, text);
         card.buttons([yes, "vc-cat-yes", () => { close(); click(); }], [no, "", close]);
+    }
+    private tour?: Card;
+    /** one card after the other. done: also when they skip it */
+    guide(steps: Step[], show: (what: "dress" | "emotes") => void, done: () => void) {
+        this.tour?.close();
+        const card = this.tour = new Card(this.root, ""), end = () => { card.close(); if (this.tour === card) this.tour = undefined; done(); };
+        card.el.classList.add("vc-cat-tour");   // (on top of the windows it opens)
+        const go = (n: number) => {
+            const { title, text, show: look } = steps[n], last = n === steps.length - 1;
+            card.head(title);
+            card.say(text);
+            const next = card.buttons(
+                ...look ? [[look[0], "", () => show(look[1])] as [string, string, () => void]] : [],
+                [last ? "Done" : `Next (${n + 1}/${steps.length})`, "vc-cat-yes", () => last ? end() : go(n + 1)],
+                ...last ? [] : [["Skip", "", end] as [string, string, () => void]]).find(b => b.className === "vc-cat-yes");
+            if (n) next?.focus();   // (not the first one: you may be typing)
+        };
+        go(0);
+    }
+    private idea?: Card;
+    feedback(github: (text: string) => void, copy: (text: string) => void) {
+        const old = this.idea?.el.querySelector("textarea");
+        if (this.idea?.el.isConnected && old) return old.focus();
+        const card = this.idea = new Card(this.root, "Got an idea, or is something broken?"), paper = document.createElement("textarea"), about = document.createElement("p");
+        paper.maxLength = MAX_FEEDBACK;
+        paper.placeholder = "I wish my animal could...";
+        paper.setAttribute("aria-label", "Your feedback");
+        card.text.before(paper);
+        card.say("GitHub opens in your browser with this filled in, and you press the button there. Everyone can read it. No account? Copy it and send it to whoever gave you this.");
+        const having = (then: (text: string) => void) => () => { const text = paper.value.trim(); if (!text) return paper.focus(); then(text); };
+        card.buttons(["GitHub", "vc-cat-yes", having(text => { card.close(); github(text); })], ["Copy", "", having(copy)], ["Close", "", () => card.close()]);
+        paper.focus();
     }
     private note(title: string, text = "") {
         if (this.hidden) return;
@@ -397,7 +447,11 @@ export class Games {
     }
 
     private later(g: Game, ms: number, then: () => void) {
-        const t = window.setTimeout(() => { g.timers.delete(t); then(); }, ms);
+        const t = window.setTimeout(() => {
+            g.timers.delete(t);
+            // (whatever goes wrong, no window stays behind)
+            try { then(); } catch (e) { this.end(g); throw e; }
+        }, ms);
         g.timers.add(t);
         return t;
     }
@@ -695,8 +749,12 @@ export class Games {
         g.throws = undefined;
         g.winner = winner;
         const coins = this.o.earn ? this.prize(g, text) : 0;
-        if (coins) this.o.earn!(coins);
+        try { if (coins) this.o.earn!(coins); } catch (e) { console.error("[MultiplayerOneko] couldn't save your coins", e); }
         g.text = coins ? `${text}  ·  +${coins} coin${coins === 1 ? "" : "s"}` : text;
+        if (g.kind === "b" && g.mine && g.cake && !/ left$/.test(text)) {
+            try { g.kept = !!this.o.keep?.(g.dish ?? 0, g.cake); } catch (e) { console.error("[MultiplayerOneko] couldn't save what you baked", e); }
+            g.text += g.kept ? "  ·  It's in your fridge!" : "  ·  Your fridge is full";
+        }
         if (g.watching) this.result(g); else this.end(g);
     }
     /** how many coins you get for it */
@@ -712,7 +770,7 @@ export class Games {
         card.head(left ? text : g.kind === "b" ? ["It's burnt! 🔥 And there's flour everywhere", `You baked ${dish.a}! ${dish.emoji}`, `The most beautiful ${dish.a.replace(/^a /, "")} ever! ${dish.emoji}`][g.cake ?? 0].replace("You", g.mine ? "You" : "They") : !g.b && g.kind === "k" ? g.winner ? "Made it! 🏁" : "Out of breath! 😮‍💨" : !g.b ? "You got zapped! ⚡" : !g.winner ? "It's a draw!" : g.winner === "me" ? "You win! 🎉" : `${this.o.name(g.winner)} wins!`);
         card.say(left ? "" : text);
         const close = () => this.end(g);
-        if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them], g.dish); else this.solo(g.kind); }], ["Close", "", close]);
+        if (g.mine && !left) card.buttons(["Again!", "vc-cat-yes", () => { close(); if (this.busy) return; if (them) this.ask(g.kind, [them], g.dish); else this.solo(g.kind); }], ...g.kept ? [["Eat it", "", () => { close(); this.o.eat?.(g.dish ?? 0, g.cake!); }] as [string, string, () => void]] : [], ["Close", "", close]);
         else card.buttons(["Close", "", close]);
         this.later(g, 10_000, close);
     }

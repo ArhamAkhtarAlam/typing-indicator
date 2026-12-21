@@ -1725,7 +1725,9 @@ export class Cats {
         if (!a || !b) return;
         this.parties = this.parties.filter(p => !p.cats.includes(a) && !p.cats.includes(b));
         for (const c of [a, b]) { c.reset(); c.since = Date.now(); }
-        const x = Math.min(Math.max(80, (a.x + b.x) / 2), wide() - 80), y = Math.min(Math.max(50, (a.y + b.y) / 2), high() - 40);
+        const x = Math.min(Math.max(80, (a.x + b.x) / 2), wide() - 80), low = Math.min(Math.max(50, (a.y + b.y) / 2), high() - 40);
+        // the window with the buttons is at the bottom, in the middle: stay above it
+        const y = Math.abs(x - wide() / 2) < 280 / scale ? Math.max(50, Math.min(low, high() - 360 / scale)) : low;
         const game = { show, cats: [a, b] as [Cat, Cat], x, y, there: false, i: 0, over: 0 }, side = a.x <= b.x ? -1 : 1;
         a.runTo(x + side * 42, y, 60); b.runTo(x - side * 42, y, 60);
         this.shows.push(game);
@@ -3355,24 +3357,38 @@ export class Cats {
     }
 
     /** a snack for each of them, whatever their animal likes */
-    feed(ids: string[], note?: string) {
+    /** something from the fridge goes from one to the other */
+    hand(from: string, to: string, el: HTMLCanvasElement) {
+        const a = this.cats.get(from), b = this.cats.get(to);
+        if (!a || !b || a === b || this.hidden) return;
+        this.play(el, i => {
+            const t = i / 16;
+            return t > 1 ? undefined : { x: a.x + (b.x - a.x) * t, y: a.y - 22 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 50 };
+        });
+        setTimeout(() => this.cats.get(to) === b && b.cheer("love", "Yay!"), 1600);
+    }
+    /** make: something you baked, instead of a snack. fancy: it's a beautiful one */
+    feed(ids: string[], note?: string, make?: () => HTMLCanvasElement, fancy = false) {
         for (const id of new Set(ids)) {
             const cat = this.cats.get(id);
             if (!cat || cat.asleep) continue;
-            const { x, y } = cat, side = x > wide() - 50 ? -1 : 1, el = picture(SNACKS[cat.animal] ?? SNACKS.cat);
+            const { x, y } = cat, el = make?.() ?? picture(SNACKS[cat.animal] ?? SNACKS.cat), { width: w, height: h } = el, side = x > wide() - w - 37 ? -1 : 1;
             this.parties = this.parties.filter(p => !p.cats.includes(cat));
             cat.act(x, y, i => {
                 if (i === 34) cat.eat();
                 if (i === 52 && cat.snackCount >= 5) this.later.push(() => this.toilet(cat));
                 if (i < 10) return { sprite: ["alert", 0], x: 0, icon: "shock" };
                 if (i < 34) return { sprite: [i % 4 < 2 ? "tired" : "idle", 0], x: side * 3, hop: i % 4 < 2 ? 0 : 2 };
-                return i >= 52 ? undefined : { sprite: ["tired", 0], x: 0, hop: bounce(i, 5), icon: "love", hearts: i === 35 ? 4 : 0 };
+                return i >= 52 ? undefined : { sprite: ["tired", 0], x: 0, hop: bounce(i, 5), icon: fancy ? "sparkle" : "love", hearts: i === 35 ? fancy ? 8 : 4 : 0 };
             });
             this.play(el, i => {
                 if (i >= 34 || !cat.playing || !cat.el.isConnected) return;
                 // three bites, from the side where the animal is
-                if (i === 16 || i === 22 || i === 28) el.getContext("2d")?.clearRect(side > 0 ? 0 : 13 - (i - 10) / 6 * 4, 0, (i - 10) / 6 * 4, 7);
-                return { x: x + side * 21, y: y + 9 - Math.max(0, 8 - i) * 9 };
+                if (i === 16 || i === 22 || i === 28) {
+                    const bite = (i - 10) / 6 * w * 4 / 13;
+                    el.getContext("2d")?.clearRect(side > 0 ? 0 : w - bite, 0, bite, h);
+                }
+                return { x: x + side * (w / 2 + 14.5), y: y + 12.5 - h / 2 - Math.max(0, 8 - i) * 9 };
             });
             if (note) cat.note(note);
         }
