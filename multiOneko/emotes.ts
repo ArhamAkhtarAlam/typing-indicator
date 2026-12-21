@@ -27,7 +27,7 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
     ["Cozy", "Boxes and blanket forts", [
         ["box", "box", -1], ["blanket fort", "fort", -1], ["climb in", "box", 1], ["nap inside", "box sleep", -1], ["knock", "knock", 1], ["get out", "box off", -1]]],
     ["Xmas", "One tree for you and your friends. When it's full, someone is going to climb it", [
-        ["tree", "tree", -1], ["hang", "hang", -1], ["climb it", "climb", -1], ["tree away", "tree off", -1]]],
+        ["tree", "tree", -1], ["hang", "hang", -1], ["decorate", "decorate", -1], ["climb it", "climb", -1], ["tree away", "tree off", -1]]],
     ["New Year", "Happy New Year! At midnight on New Year's Eve the countdown starts by itself", [
         ["countdown", "countdown", -1], ["fireworks", "fireworks", -1]]],
     ["Lunar", "Happy Lunar New Year! The envelope has 8 lucky coins in it", [

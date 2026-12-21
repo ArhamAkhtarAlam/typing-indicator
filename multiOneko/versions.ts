@@ -2,7 +2,7 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 42;
+export const VERSION = 43;
 /** friends' plugins say this to each other. Versions before 38 say nothing */
 export const versionSeed = () => `v${VERSION}`;
 export const readVersion = (seed: unknown) => typeof seed === "string" && /^v[1-9]\d{0,5}$/.test(seed) ? +seed.slice(1) : undefined;

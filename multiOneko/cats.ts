@@ -10,7 +10,7 @@ import { RACE_STEPS, type Show } from "./games";
 import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
 import { loadFont } from "./pixel";
-import { climbSeed, emptyTree, hangSeed, isFull, isNewer, mergeTrees, nextRound, ornament, readClimb, readHang, SPOTS, STAR, Tree, TREE, treeLights, treePicture } from "./tree";
+import { climbSeed, emptyTree, Change, hangSeed, isFull, isNewer, LIGHTS, lightLayers, looksLike, mergeTrees, nextRound, noChanges, ornament, readClimb, readHang, SPOTS, STAR, Tree, TREE, treePicture } from "./tree";
 import { withoutLetter } from "./fishes";
 import { drawNameStars, fullMoon, NAME_STARS, moon, moonBunny, tinyFedora } from "./moon";
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
@@ -594,7 +594,11 @@ export const CAT_CSS = `
 .vc-tree > .vc-tree-light { visibility: hidden; }
 .vc-tree.vc-tree-full > .vc-tree-light { visibility: visible; animation: vc-cat-twinkle 1.4s steps(1) infinite; }
 .vc-tree.vc-tree-full > .vc-tree-light + .vc-tree-light { animation-delay: -.7s; }
-@media (prefers-reduced-motion: reduce) { .vc-tree.vc-tree-full > .vc-tree-light { animation: none; } }
+.vc-tree.vc-tree-lit > .vc-tree-light { visibility: visible; animation: none; }
+.vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light { animation: vc-tree-glow 2.4s steps(6) infinite alternate; }
+.vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light + .vc-tree-light { animation-delay: -2.4s; }
+@keyframes vc-tree-glow { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .vc-tree.vc-tree-full > .vc-tree-light, .vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light { animation: none; } }
 .vc-cat .vc-cat-aura { left: -7px; top: -20px; opacity: .85; }
 .vc-cat-ghost { position: absolute; left: 0; top: 0; }
 .vc-cat .vc-cat-pillow { left: 8px; top: 6px; transform-origin: 8px 6px; }
@@ -2004,6 +2008,7 @@ export class Cats {
     private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; held?: number; up: number; side: number; since: number; seen: number; rest: number; };
     treeAt?: { x: number; y: number; };              // where you dragged it, 0 to 1
     onTree?: () => void;                             // you clicked it
+    onDecorate?: () => void;                         // right-click, or with Ctrl
     onTreeMoved?: (at: { x: number; y: number; }) => void;
     onTreeChange?: (state: Tree) => void;
     get treeUp() { return this.tree?.state; }
@@ -2016,12 +2021,11 @@ export class Cats {
     showTree(state: Tree = emptyTree()) {
         if (!this.root) return;
         if (!this.tree) {
-            const el = document.createElement("div"), green = treePicture(), lights = [treeLights(false), treeLights(true)];
+            const el = document.createElement("div"), green = treePicture();
             el.className = "vc-tree";
             green.className = "vc-tree-green";
-            green.title = "Click to hang something on it. Drag to move it";
-            for (const l of lights) l.className = "vc-tree-light";
-            el.append(green, ...lights);
+            green.title = "Click to hang something on it. Right-click to decorate it. Drag to move it";
+            el.append(green);
             this.root.prepend(el);
             this.tree = { el, state: emptyTree(state.round), bits: SPOTS.map(() => undefined), x: 0, y: 0, bringing: [] };
             this.dragTree(green);
@@ -2031,6 +2035,25 @@ export class Cats {
     }
     hideTree() { this.tree?.el.remove(); this.tree = this.mess = undefined; }
 
+    private changes = noChanges();
+    /** what you or friends changed on it later, and its lights */
+    changeTree(changes: Change[]) {
+        this.changes = changes;
+        if (this.tree) this.drawTree();
+    }
+    private drawLights() {
+        const { el } = this.tree!, kind = `${this.changes[LIGHTS].kind}`;
+        if (el.dataset.lights !== kind) {
+            el.dataset.lights = kind;
+            el.querySelectorAll(".vc-tree-light").forEach(l => l.remove());
+            const lights = lightLayers(+kind);
+            for (const l of lights) l.className = "vc-tree-light";
+            el.querySelector(".vc-tree-green")!.after(...lights);
+            el.classList.toggle("vc-tree-fancy", lights.length > 2);
+        }
+        // (the ones from the shop are already on while you're still decorating)
+        el.classList.toggle("vc-tree-lit", el.classList.contains("vc-tree-fancy") && !this.mess);
+    }
     private setTree(state: Tree) {
         const t = this.tree!;
         if (state.round !== t.state.round) { t.bringing = []; this.mess = undefined; }
@@ -2040,7 +2063,8 @@ export class Cats {
     }
     private drawTree() {
         const t = this.tree!;
-        t.state.hung.forEach((kind, spot) => {
+        this.drawLights();
+        looksLike(t.state, this.changes).forEach((kind, spot) => {
             const there = kind > 0 && !t.bringing.some(b => b.spot === spot) && !this.mess?.things.some(m => m.spot === spot), old = t.bits[spot];
             if (old && (!there || old.dataset.kind !== `${kind}`)) { old.remove(); t.bits[spot] = undefined; }
             if (!there || t.bits[spot]) return;
@@ -2060,8 +2084,10 @@ export class Cats {
         t.el.style.transform = `translate(${t.x - TREE.w / 2}px, ${t.y - TREE.h}px) rotate(${this.leaning().toFixed(1)}deg)`;
     }
     private dragTree(green: HTMLElement) {
+        green.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); });
         green.addEventListener("pointerdown", e => {
-            if (e.button !== 0 || e.ctrlKey || e.metaKey || !this.tree) return;
+            if (e.button === 2 || e.button === 0 && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return this.onDecorate?.(); }
+            if (e.button !== 0 || !this.tree) return;
             e.preventDefault();
             const { x, y } = this.tree;
             let moved = false;
@@ -2170,7 +2196,7 @@ export class Cats {
         const t = this.tree!, { dir, cat, round } = t.fall!;
         // everything rolls away, and stays there until it's put back
         const mess: NonNullable<Cats["mess"]> = { cat, things: [], up: 0, side: 1, since: Date.now(), seen: 0, rest: 0 };
-        t.state.hung.forEach((kind, spot) => {
+        looksLike(t.state, this.changes).forEach((kind, spot) => {
             if (!kind) return;
             const [sx, sy] = SPOTS[spot], x = t.x + dir * (TREE.h - sy), y = t.y - 4 - (dir > 0 ? TREE.w / 2 - sx : sx - TREE.w / 2) * .5, vx = dir * (1 + Math.random() * 5) - Math.random() * 3, tall = 10 + Math.random() * 26;
             const thing = { spot, kind, x: Math.max(12, Math.min(x + vx * 14, wide() - 12)), y: t.y - 3 };

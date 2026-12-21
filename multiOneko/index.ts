@@ -37,14 +37,15 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore,
 
 import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
-import { coins, fishCoins, IDLE_A_DAY, itemOf, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
+import { coins, fishCoins, IDLE_A_DAY, itemOf, lightKind, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
+import { Decorator } from "./decorate";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
 import { BAKED, DECOS, decoSeed, DISHES, isBobber, readDecos } from "./things";
-import { mergeTrees, readTree, Tree, treeSeed } from "./tree";
+import { change, changeSeed, CHUNKS, chunkOf, Change, hangSeedAt, isFull, LIGHTS, loadChanges, looksLike, mergeChanges, mergeTrees, readChanges, readTree, saveChanges, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { aFood, foodName, foodOf, foodSeed, Fridge, isFood, MAX_FRIDGE, offerText, plate, readFood, worth } from "./fridge";
 import { fullMoon, knowsHat } from "./moon";
@@ -94,7 +95,7 @@ const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
-const TREE_THINGS = /^\s*!emote\s+(hang|climb)\s*$/i;
+const TREE_THINGS = /^\s*!emote\s+(hang|climb|decorate|deco(?=\s*$))\s*$/i;
 // "!emote shop", "!emote coins", "!emote pay @friend 20"
 const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
@@ -206,6 +207,7 @@ const settings = definePluginSettings({
     tankOpen: { type: OptionType.CUSTOM, default: false },
     // (not shown) what hangs on the Christmas tree you share with your friends, if you put it away, and where you dragged it
     tree: { type: OptionType.CUSTOM, default: "" },
+    treeChanges: { type: OptionType.CUSTOM, default: "" },   // what someone changed on it later, and its lights
     treeAway: { type: OptionType.CUSTOM, default: false },
     treeAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },
     fishBook: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each fish you caught   // (not shown) your longest time in the laser game
@@ -275,7 +277,7 @@ let games: Games | undefined;
 let hideTimer: number | undefined;
 let hiding = false;
 /** what you did goes first. The tree and the version can wait a moment */
-const nextEmote = () => emoting.splice(Math.max(0, emoting.findIndex(e => e.name !== "tree" && e.name !== "version")), 1)[0] as SentEmote | undefined;
+const nextEmote = () => emoting.splice(Math.max(0, emoting.findIndex(e => e.name !== "tree" && e.name !== "deck" && e.name !== "version")), 1)[0] as SentEmote | undefined;
 let emoting: SentEmote[] = [];   // yours, one per update
 const petted = new Set<string>();   // friends whose cats you petted, for the next update
 
@@ -318,12 +320,17 @@ const shop: Shop = new Shop({
         if (bought().includes(item.id) || purse() < item.price) return false;
         earn(-item.price);
         settings.store.bought = [...bought(), item.id];
-        if (item.section === "Pond" || isBobber(item.id)) this.use(item, true);
+        if (item.section === "Pond" || item.section === "Lights" || isBobber(item.id)) this.use(item, true);
+        decorator.refresh();
         return true;
     },
-    using: item => item.section === "Hats" ? settings.store.wears === item.id : (settings.store.pondDecos ?? []).includes(item.id),
+    using: item => item.section === "Hats" ? settings.store.wears === item.id : item.section === "Lights" ? treeChanges()[LIGHTS].kind === lightKind(item.id) : (settings.store.pondDecos ?? []).includes(item.id),
     use(item, on) {
         if (item.section === "Hats") { settings.store.wears = on ? item.id : "none"; showMine(); }
+        if (item.section === "Lights") {
+            if (on && !cats?.treeUp) putUpTree();
+            changeTree(LIGHTS, on ? lightKind(item.id) : 0);
+        }
         if (!(item.id in DECOS)) return;
         settings.store.pondDecos = [...(settings.store.pondDecos ?? []).filter(id => id !== item.id && !(isBobber(id) && isBobber(item.id))), ...(on ? [item.id] : [])];
         if (!fishing.open) return;
@@ -345,6 +352,20 @@ function sellFish(weight: number, idle: boolean) {
     earn(n);
     return n;
 }
+
+const decorator: Decorator = new Decorator({
+    tree: () => { const tree = cats?.treeUp; return tree && { hung: looksLike(tree, treeChanges()), lights: treeChanges()[LIGHTS].kind }; },
+    bought: () => bought(),
+    put(spot, kind) {
+        const tree = cats?.treeUp;
+        if (!tree) return "The tree is gone!";
+        if (cats!.treeFalling) return "Uh oh, it's falling over right now!";
+        if (cleaning()) return cleaning();
+        if (tree.hung[spot]) changeTree(spot, kind); else doAndTell("hang", [], hangSeedAt(tree, spot, kind));
+    },
+    light(kind) { changeTree(LIGHTS, kind); return undefined; },
+    shop: tab => shop.show(tab),
+});
 
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
@@ -462,6 +483,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "game") { if (whose !== "me") games?.receive(whose, friends, seed); }
     else if (name === "trip") cats?.trip(friends[0] ?? whose, whose, seed);
     else if (name === "tree") { const tree = readTree(seed); if (tree && whose !== "me") gotTree(tree); }
+    else if (name === "deck") { if (whose !== "me") gotChanges(seed); }
     else if (name === "hang") cats?.hang(whose, seed);
     else if (name === "climb") cats?.climb(friends[0] ?? whose, seed);
     else if (name === "slip") { if (friends[0]) cats?.trip(whose, friends[0], seed); }   // you ran past them
@@ -560,6 +582,33 @@ function treeChanged(tree: Tree) {
     if (seed === settings.store.tree) return;
     settings.store.tree = seed;
     tellSoon();
+    decorator.refresh();
+}
+// what someone changed on it later travels the same way
+const treeChanges = () => loadChanges(settings.store.treeChanges);
+function saveTree(all: Change[]) {
+    settings.store.treeChanges = saveChanges(all);
+    cats?.changeTree(all);
+    decorator.refresh();
+    shop.redraw();
+}
+function tellChanges(chunk: number) {
+    const seed = changeSeed(treeChanges(), chunk);
+    emoting = emoting.filter(e => e.name !== "deck" || e.seed[0] !== `${chunk}`);   // (only the newest, when you try out a lot of things)
+    if (seed) emoting.push({ name: "deck", with: [], seed });
+}
+function changeTree(spot: number, kind: number) {
+    const now = treeChanges(), tree = cats?.treeUp;
+    if ((spot === LIGHTS || !tree ? now[spot].kind : looksLike(tree, now)[spot]) === kind) return;
+    saveTree(change(now, spot, kind));
+    if (quiet) tellChanges(chunkOf(spot));
+}
+function gotChanges(seed: string) {
+    const theirs = readChanges(seed);
+    if (!theirs) return;
+    const mine = treeChanges(), both = mergeChanges(mine, theirs.changes);
+    if (saveChanges(both) !== saveChanges(mine)) { saveTree(both); tellSoon(); }
+    if (changeSeed(both, theirs.chunk) !== seed) tellSoon();   // they don't have the newest yet
 }
 function gotTree(theirs: Tree) {
     const mine = readTree(settings.store.tree), both = mine ? mergeTrees(mine, theirs) : theirs;
@@ -574,6 +623,7 @@ function tellAboutTree(ids: string[]) {
     if (!tree || cats?.treeFalling || !ids.length || !quiet || emoting.length || now < treeDue) return;
     treeDue = now + 300_000;   // and now and then anyway, in case something got lost
     emoting.push({ name: "tree", with: [], seed: treeSeed(tree) });
+    for (let n = 0; n < CHUNKS; n++) tellChanges(n);
 }
 
 // ---------- versions ----------
@@ -1014,8 +1064,8 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
         "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
-        "**`!emote tree`**: one Christmas tree for your whole friend group",
-        "**`!emote shop`**: spend your pretend coins on hats, ornaments, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
+        "**`!emote tree`**: one Christmas tree for your whole friend group. `!emote decorate` (or right-click it) changes what hangs on it and its lights",
+        "**`!emote shop`**: spend your pretend coins on hats, ornaments, lights for the tree, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
@@ -1044,6 +1094,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (xmas[1]?.toLowerCase() === "off") {
             settings.store.treeAway = true;
             cats?.hideTree();
+            decorator.close();
             return { cancel: true };
         }
         hide(0);
@@ -1052,9 +1103,15 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     }
     const thing = msg.content.match(TREE_THINGS)?.[1].toLowerCase();
     if (thing) {
+        if (thing.startsWith("deco") && cats) {
+            if (!cats.treeUp) putUpTree();
+            hide(0);
+            decorator.show();
+            return { cancel: true };
+        }
         if (!cats?.treeUp) return say("There's no Christmas tree yet. Put one up with `!emote tree`!");
         if (cats.treeFalling) return say("Uh oh, it's falling over right now!");
-        if (thing === "hang") return hangOne() ? { cancel: true } : say(cleaning() ?? "The tree is full! Now it only has to stay up...");
+        if (thing === "hang") return hangOne() ? { cancel: true } : say(cleaning() ?? "The tree is full! Change it with `!emote decorate`, and hope that it stays up...");
         if (cleaning()) return say(cleaning()!);
         if (!cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to climb it.");
         const said = waitForTurn("climb", () => { const seed = cats?.climbSeed(); if (seed) doAndTell("climb", [], seed); });
@@ -1162,10 +1219,10 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
-            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `climb` (please don't. If it falls over, yours has to put everything back)",
+            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, yours has to put everything back)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
-            "**Coins:** `shop` (hats, ornaments, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
+            "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
@@ -1292,7 +1349,13 @@ export default definePlugin({
         cats.onTreeMoved = at => { settings.store.treeAt = at; };
         cats.onTreeChange = treeChanged;
         cats.onTempted = () => { const seed = cats?.climbSeed(); if (seed) doAndTell("climb", [], seed); };
-        cats.onTree = () => { if (!hangOne() && !cats?.treeFalling) showToast({ text: cleaning() ?? "The tree is full! Now it only has to stay up...", variant: "default" }); };
+        cats.onTree = () => {
+            if (hangOne() || !cats || cats.treeFalling) return;
+            const busy = cleaning();
+            if (busy) showToast({ text: busy, variant: "default" }); else if (cats.treeUp && isFull(cats.treeUp)) decorator.show();
+        };
+        cats.onDecorate = () => decorator.show();
+        cats.changeTree(treeChanges());
         if (!settings.store.treeAway && readTree(settings.store.tree)) cats.showTree(readTree(settings.store.tree));
         cats.onPet = id => petted.add(id);
         cats.onMenu = (x, y) => picker.toggle(x, y);
@@ -1413,6 +1476,7 @@ export default definePlugin({
         cats = undefined;
         wardrobe.close();
         shop.close();
+        decorator.close();
         fridge.close();
         aquarium.stop();
     },

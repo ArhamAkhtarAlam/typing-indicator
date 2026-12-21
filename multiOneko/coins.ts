@@ -6,13 +6,13 @@
 import { CAT_CSS, Mannequin } from "./cats";
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { coin, deco, isBobber, picture } from "./things";
-import { ornament } from "./tree";
+import { lightArt, ornament } from "./tree";
 
 export const START_COINS = 50, MAX_COINS = 9_999_999;
 /** the most you can give someone at once, and the most idle fishing brings in a day */
 export const MAX_PAY = 9999, IDLE_A_DAY = 100;
 
-export type Section = "Hats" | "Ornaments" | "Pond" | "Fishing";
+export type Section = "Hats" | "Ornaments" | "Lights" | "Pond" | "Fishing";
 export interface Item { id: string; name: string; price: number; section: Section; }
 export const SHOP: Item[] = [
     { id: "duck", name: "Rubber duck", price: 60, section: "Hats" },
@@ -39,6 +39,14 @@ export const SHOP: Item[] = [
     { id: "crescent", name: "Moon", price: 120, section: "Ornaments" },
     { id: "minifedora", name: "Tiny fedora", price: 150, section: "Ornaments" },
     { id: "bigdiamond", name: "Diamond", price: 400, section: "Ornaments" },
+    { id: "lightwarm", name: "Warm lights", price: 60, section: "Lights" },
+    { id: "lightice", name: "Icy lights", price: 90, section: "Lights" },
+    { id: "lightcandy", name: "Candy lights", price: 90, section: "Lights" },
+    { id: "lightpurple", name: "Purple lights", price: 120, section: "Lights" },
+    { id: "lightrainbow", name: "Rainbow lights", price: 180, section: "Lights" },
+    { id: "lightcandles", name: "Candles", price: 220, section: "Lights" },
+    { id: "lighthearts", name: "Heart lights", price: 260, section: "Lights" },
+    { id: "lightstars", name: "Star lights", price: 350, section: "Lights" },
     { id: "lotus", name: "Water lilies", price: 40, section: "Pond" },
     { id: "ducks", name: "Duck family", price: 80, section: "Pond" },
     { id: "gnome", name: "Gnome", price: 100, section: "Pond" },
@@ -70,6 +78,8 @@ export const itemOf = (id: string) => SHOP.find(i => i.id === id);
 const ORNAMENT_IDS = ["kitty", "donut", "snowman", "disco", "mitten", "fishy", "icecream", "ghosty", "crescent", "minifedora", "bigdiamond"];
 export const ornamentKind = (id: string) => ORNAMENT_IDS.indexOf(id) + 13;
 export const ownOrnaments = (bought: string[]) => ORNAMENT_IDS.filter(id => bought.includes(id)).map(ornamentKind);
+/** (0 is the normal ones, which everyone has) */
+export const lightKind = (id: string) => SHOP.filter(i => i.section === "Lights").findIndex(i => i.id === id) + 1;
 
 /** what a fish is worth, from how rare it is */
 export const fishCoins = (weight: number) => weight >= 5 ? 1 : weight >= 3 ? 3 : weight >= 1 ? 10 : 50;
@@ -95,7 +105,8 @@ interface Options {
 }
 const HINTS: Record<Section, string> = {
     Hats: "Your friends see them too",
-    Ornaments: "Your animal hangs these on the Christmas tree sometimes",
+    Ornaments: "Your animal hangs these on the Christmas tree sometimes. Or click a full tree and choose where",
+    Lights: "For the Christmas tree. All your friends see them on theirs too",
     Pond: "They're at your pond when you fish, and friends see them too",
     Fishing: "Your friends see your bobber too. The bait and the hook work all the time",
 };
@@ -137,6 +148,8 @@ export class Shop {
     }
     /** you got or spent some somewhere else */
     refresh() { if (this.root) this.purse(); }
+    /** someone changed the lights */
+    redraw() { if (this.root && this.section === "Lights") this.draw(); }
 
     private place(x: number, y: number) {
         const el = this.root!;
@@ -187,6 +200,7 @@ export class Shop {
         }
         if (isGear(item.id)) return big(picture(GEAR_ART[item.id]), 4);
         if (isBobber(item.id)) return big(deco(item.id), 5);
+        if (item.section === "Lights") return big(lightArt(lightKind(item.id)), 4);
         return item.section === "Ornaments" ? big(ornament(0, ornamentKind(item.id)), 5) : big(deco(item.id), 3);
     }
     private action(item: Item, yours: boolean) {
@@ -200,7 +214,7 @@ export class Shop {
             const short = item.price - this.o.coins();
             if (short > 0) return this.say(`You need ${coins(short)} more. Go fishing, bake something or win a game!`);
             if (this.o.buy(item)) then(`${item.name}: it's yours!`);
-        }) : item.section === "Ornaments" || isGear(item.id) ? button("Yours", () => {}) : button(using ? item.section === "Hats" ? "Take off" : "Put away" : item.section === "Hats" ? "Wear" : item.section === "Fishing" ? "Use" : "Put there", () => {
+        }) : item.section === "Ornaments" || isGear(item.id) ? button("Yours", () => {}) : button(using ? item.section === "Hats" || item.section === "Lights" ? "Take off" : "Put away" : item.section === "Hats" ? "Wear" : item.section === "Fishing" ? "Use" : item.section === "Lights" ? "Put on" : "Put there", () => {
             this.o.use(item, !using);
             then(HINTS[item.section]);
         });
@@ -229,7 +243,7 @@ function button(text: string, click: () => void) {
 }
 
 const CSS = `
-.vc-shop { position: fixed; z-index: 10000; width: 456px; max-width: calc(100vw - 24px); }
+.vc-shop { position: fixed; z-index: 10000; width: 476px; max-width: calc(100vw - 24px); }
 .vc-shop canvas { image-rendering: pixelated; }
 .vc-shop .vc-px-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: grab; user-select: none; touch-action: none; }
 .vc-shop .vc-px-head b { flex: 1; }
