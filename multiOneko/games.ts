@@ -11,7 +11,8 @@
 
 import { MAX_FEEDBACK, Step } from "./welcome";
 import { pixelate, PIXEL_CSS } from "./pixel";
-import { DISHES } from "./things";
+import { drawnFish } from "./fishes";
+import { BAKED } from "./things";
 
 export type Kind = "t" | "r" | "d" | "k" | "b";
 type Throw = "r" | "p" | "s";
@@ -44,7 +45,7 @@ export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", spr
 const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking" };
 const doing = (kind: Kind, dish = 0) => kind === "b" ? `bake ${BAKERY[dish].a}` : `play ${TITLES[kind]}`;
 const EGGS = ["Crack the eggs", "CRACK!"], KNEAD = ["Knead the dough", "KNEAD!"];
-/** in the same order as DISHES */
+/** in the same order as BAKED */
 const BAKERY: { a: string; emoji: string; first: string[]; second: string[]; }[] = [
     { a: "a cake", emoji: "🎂", first: EGGS, second: ["Now stir!", "STIR!"] },
     { a: "cookies", emoji: "🍪", first: EGGS, second: ["Now cut them out!", "CUT!"] },
@@ -54,7 +55,7 @@ const BAKERY: { a: string; emoji: string; first: string[]; second: string[]; }[]
     { a: "gingerbread", emoji: "🏠", first: KNEAD, second: ["Now cut out the shapes!", "CUT!"] },
 ];
 /** the last letter of a game's code says what you bake (older versions don't know that, and see a cake) */
-const dishOf = (id: string) => { const n = parseInt(id[5], 36); return n < DISHES.length ? n : 0; };
+const dishOf = (id: string) => { const n = parseInt(id[5], 36); return n < BAKED.length ? n : 0; };
 /** baking: stop the marker in the green part. lap: ms from one side to the other. once: it doesn't come back */
 const STEPS: { say: string; button: string; lap: number; zone: number; once?: boolean; }[] = [
     { say: " in the green part!", button: "", lap: 2100, zone: .24 },
@@ -67,11 +68,15 @@ export const RACE_STEPS = 60;
 const RACE_LONGEST = 300;
 
 // ---------- fishing ----------
+/** friends get the place in this list, so only ever add new ones at the end */
 export const FISH: [emoji: string, name: string, weight: number][] = [
     ["🐟", "fish", 10], ["🐠", "tropical fish", 9], ["🦐", "shrimp", 8], ["🥾", "old boot", 8], ["🧦", "soggy sock", 7], ["🐸", "frog", 7], ["🦀", "crab", 7],
     ["🐡", "pufferfish", 4], ["🦑", "squid", 4], ["🐙", "octopus", 4], ["🪼", "jellyfish", 4], ["🐢", "turtle", 3.5], ["🍣", "sushi (already made?)", 3], ["🌿", "clump of seaweed", 5],
     ["🦈", "shark", 1.4], ["🐬", "dolphin", 1.4], ["🐋", "whale", 1], ["🦞", "lobster", 1.6], ["🦆", "duck (it was just swimming)", 1.2],
     ["👑", "golden crown", .35], ["💎", "diamond", .35], ["🧜", "mermaid (she waves)", .25],
+    ...([["goldfish", 8], ["salmon", 8], ["clownfish", 7], ["sardine", 8], ["catfish (it meows)", 6], ["koi", 4], ["seahorse", 4], ["eel", 4], ["starfish", 5], ["piranha", 3],
+        ["axolotl", 1.4], ["manta ray", 1.3], ["swordfish", 1.4], ["anglerfish", 1.2], ["blobfish", 1.3], ["moonfish", .3], ["ghost fish", .3], ["fish in a fedora", .3]] as [string, number][])
+        .map(([name, weight], n): [string, string, number] => [drawnFish(n), name, weight]),
 ];
 const ODD = ["Tiny", "Chonky", "Sleepy", "Grumpy", "Fancy", "Sparkly", "Confused", "Smol", "Shy", "Dramatic", "Wiggly", "Very wet", "Majestic", "Silly", "Polite", "Suspicious"];
 export const rarity = (w: number) => w >= 5 ? "common" : w >= 3 ? "not so common" : w >= 1 ? "rare!" : "LEGENDARY!!";
@@ -329,7 +334,7 @@ export class Games {
 
     // ---------- asking ----------
     /** dish: what to bake. Nothing = a surprise */
-    ask(kind: Kind, friends: string[], dish = Math.floor(Math.random() * DISHES.length)) {
+    ask(kind: Kind, friends: string[], dish = Math.floor(Math.random() * BAKED.length)) {
         const id = Array.from({ length: 6 }, (_, n) => (n === 5 && kind === "b" ? dish : Math.floor(Math.random() * 36)).toString(36)).join("");
         const names = friends.map(this.o.name).join(", ");
         const card = new Card(this.root, `Asking ${names} to ${doing(kind, dishOf(id))}...`, friends.length > 1 ? "Whoever says yes first plays" : "");

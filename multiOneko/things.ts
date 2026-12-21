@@ -73,6 +73,8 @@ const SCARF = [".###########.", "#rrorrrorrro#", "#rrorrrorrro#", ".###########.
 const same = (p: Piece): Record<View, Piece> => ({ front: p, side: p, back: p });
 const FLOWER = ["..##...", ".#pp##.", "#pp#pp#", "#p#y#p#", "#pp#pp#", ".##pp#.", "...##..", "...e...", "..ee...", "...e...", "...e..."];
 const DUCK = ["...####.....", "..#yyyy#....", "..#ykyy#....", ".#ffyyy#..#.", "#fffyyy#.#y#", ".###yyy##yy#", "..#yyyyyyyy#", "..#yyddyyyy#", "...#yyyyyy#.", "....######.."];
+/** Tari's, but richer */
+const goldenFedora = (): Piece => ({ on: "hat", at: FEDORA.at, art: FEDORA.art.map((r, y) => r.replace(/r/g, "v").replace(/k/g, y > 6 ? "D" : "y").replace("yy", y === 2 || y === 3 ? "oy" : "yy")) });
 export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     santa: same(SANTA),
     bow: same(BOW),
@@ -141,6 +143,13 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     antlers: same({ on: "hat", at: [9, 7], art: ["#.....#.....#.....#", "n#...#n#...#n#...#n", "#n#.#n#.....#n#.#n#", ".#n##n#.....#n##n#.", "..#nnn#.....#nnn#..", "...#nn#.....#nn#...", "....#nn#####nn#....", ".....#nnn#nnn#....."] }),
     horns: same({ on: "hat", at: [7, 5], art: ["#.............#", "#r#.........#r#", "#rr#.......#rr#", "#rrr#.....#rrr#", ".#rrr#...#rrr#.", "..#rrr#.#rrr#..", "...####.####..."] }),
     diamonds: same({ on: "hat", at: [7, 5], art: ["...#...#...#...", "..#b#.#b#.#b#..", ".#bob#bob#bob#.", ".#bbbbbbbbbbb#.", ".#bwbbpopbbwb#.", ".#aaaaaaaaaaa#.", ".#############."] }),
+    cherry: same({ on: "hat", at: [6, 9], art: [".......##....", "......#e#....", ".....#e#e##..", "....#e#.#ee#.", "...#e#...#e#.", ".####...####.", "#roor#.#roor#", "#rrrr#.#rrrr#", "#rrrr#.#rrrr#", ".####...####."] }),
+    ramen: same({ on: "hat", at: [8, 9], art: ["...........##..##", "..........#n##n#.", "...####..#n##n#..", "..#owyo##n##n##..", ".#yoyyeeoyyorr#..", "#################", "#rrorrrorrrorrrr#", ".#rrrrrrrrrrrrr#.", "..#rrrrrrrrrrr#..", "...###########..."] }),
+    sharkfin: same({ on: "hat", at: [6, 9], art: [".....####....", "....#aaag#...", "...#aaag#....", "..#aaaag#....", "..#aaaagg#...", ".#aaaaagg#...", ".#aaaaaagg#..", "#aaaaaaaagg#.", "#aaaaaaaaagg#", "#############"] }),
+    cloud: same({ on: "hat", at: [8, 9], art: ["......####.......", "....##oooo##.....", "..##oooooooo###..", ".#ooooooooooooo#.", "#ooooooooooooooo#", "#wwoooowwwoooowo#", ".#wwwwwwwwwwwww#.", "..#############..", "...b...b...b.....", ".b...b...b...b..."] }),
+    fishbowl: same({ on: "hat", at: [7, 11], art: ["....#######....", "...#ooooooo#...", "..#ssssssssw#..", ".#ssssssssssw#.", "#sbbbbbbbbbbbs#", "#bbbffbbfbbbbb#", "#bbf#fffffbebb#", "#bbbffbbfbbebb#", ".#bbbbbbbbbeb#.", "..#ddddddddd#..", "...#########..."].map(r => r.replace(/s/g, "w")) }),
+    moonhat: same({ on: "hat", at: [6, 12], art: ["....#####....", "..##dddd#....", ".#dddd##...#.", ".#ddd#....#y#", "#dddd#...#yyy", "#ddd#.....#y#", "#dddd#.....#.", "#ddddd#...##.", ".#ddddd###d#.", ".#DdddddddD#.", "..##DDDDD##..", "....#####....", "......#......"] }),
+    goldfedora: same(goldenFedora()),
     // not in the settings: these go on by themselves in a voice chat
     headphones: {
         front: { on: "hat", at: [9, 1], art: ["...#############...", "..#kkkkkkkkkkkkk#..", ".#k#...........#k#.", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", "#rr#...........#rr#", ".##.............##."] },
@@ -165,10 +174,10 @@ export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
     },
 };
 // the place in this list goes into the word that friends get, so only ever add new ones at the end
-export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret", "helmet", "sailorcap", "froghood", "nightcap", "tricorn", "chefhat", "duck", "mushroom", "strawberry", "antlers", "horns", "diamonds"];
+export const HATS = ["santa", "bow", "scarf", "sunglasses", "crown", "fedora", "tophat", "beanie", "cowboy", "wizard", "party", "halo", "flowers", "wings", "bell", "maidcap", "cap", "mask", "ornament", "propeller", "straw", "beret", "helmet", "sailorcap", "froghood", "nightcap", "tricorn", "chefhat", "duck", "mushroom", "strawberry", "antlers", "horns", "diamonds", "cherry", "ramen", "sharkfin", "cloud", "fishbowl", "moonhat", "goldfedora"];
 /** outfit -> what goes with it */
 export const MATCHING: Record<string, string> = { catgirl: "maidcap", catboy: "cap", foxboy: "mask", foxgirl: "ornament", dogboy: "propeller", doggirl: "straw", bunnyboy: "beret", bunnygirl: "bow", furry: "cowboy", wizard: "wizard", knight: "helmet", sailor: "sailorcap", frog: "froghood", pyjamas: "nightcap", pirate: "tricorn", chef: "chefhat", santa: "santa" };
-export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"], ["helmet", "Knight's helmet"], ["sailorcap", "Sailor hat"], ["froghood", "Frog hood"], ["nightcap", "Nightcap"], ["tricorn", "Pirate hat"], ["chefhat", "Chef's hat"], ["duck", "Rubber duck"], ["mushroom", "Mushroom"], ["strawberry", "Strawberry"], ["antlers", "Antlers"], ["horns", "Devil horns"], ["diamonds", "Diamond crown"]].map(([value, label]) => ({ value, label }));
+export const HAT_OPTIONS = [["none", "Nothing"], ["match", "Whatever goes with the outfit"], ["santa", "Santa hat"], ["bow", "Bow"], ["scarf", "Scarf"], ["sunglasses", "Sunglasses"], ["crown", "Crown"], ["fedora", "Fedora"], ["tophat", "Top hat"], ["beanie", "Beanie"], ["cowboy", "Cowboy hat"], ["wizard", "Wizard hat"], ["party", "Party hat"], ["halo", "Halo"], ["flowers", "Flower crown"], ["wings", "Angel wings"], ["bell", "Collar with a bell"], ["maidcap", "Maid cap"], ["cap", "Baseball cap"], ["mask", "Fox mask, on the side"], ["ornament", "Hair flower with golden strings"], ["propeller", "Propeller hat"], ["straw", "Straw hat"], ["beret", "Beret"], ["helmet", "Knight's helmet"], ["sailorcap", "Sailor hat"], ["froghood", "Frog hood"], ["nightcap", "Nightcap"], ["tricorn", "Pirate hat"], ["chefhat", "Chef's hat"], ["duck", "Rubber duck"], ["mushroom", "Mushroom"], ["strawberry", "Strawberry"], ["antlers", "Antlers"], ["horns", "Devil horns"], ["diamonds", "Diamond crown"], ["cherry", "Cherries"], ["ramen", "Bowl of ramen"], ["sharkfin", "Shark fin"], ["cloud", "Rain cloud"], ["fishbowl", "Fishbowl"], ["moonhat", "Moon"], ["goldfedora", "Golden fedora"]].map(([value, label]) => ({ value, label }));
 
 // ---------- snacks ----------
 export const SNACKS: Record<string, string[]> = {
@@ -244,9 +253,10 @@ export const envelope = () => picture(["#############", "##ooooooooo##", "#o##oo
 export const boxBack = (slots = 1) => {
     const w = 38 + 16 * (slots - 1);
     return picture([
-        "..##" + ".".repeat(w - 8) + "##..", ".#nn##" + ".".repeat(w - 12) + "##nn#.", "#nnnnn" + "#".repeat(w - 12) + "nnnnn#",
-        "##nnnnn" + "k".repeat(w - 14) + "nnnnn##", "..####" + "k".repeat(w - 12) + "####..", ...Array.from({ length: 18 }, () => "....#" + "k".repeat(w - 10) + "#...."),
-    ], { ...COLOURS, n: "#b98350", k: "#4a3019" });
+        "..##" + ".".repeat(w - 8) + "##..", ".#ll##" + ".".repeat(w - 12) + "##ll#.", "#lnnnn" + "#".repeat(w - 12) + "nnnnl#",
+        "##ndnnd" + "e".repeat(w - 14) + "dnndn##", "..####" + "s".repeat(w - 12) + "####..",
+        ...Array.from({ length: 18 }, (_, y) => "....#" + Array.from({ length: w - 10 }, (_, x) => y < 2 || x < 2 || x > w - 13 ? "s" : x % 4 === 1 ? "i" : "k").join("") + "#...."),
+    ], { ...COLOURS, l: "#e6bd85", n: "#c8935a", d: "#a87442", e: "#8a5c33", s: "#38230f", i: "#543820", k: "#4a3019" });
 };
 /** with a hole in the front for each one inside, to look through */
 export const boxFront = (slots = 1) => {
@@ -256,13 +266,17 @@ export const boxFront = (slots = 1) => {
         return y === 7 ? dx < 6 : (y === 6 || y === 8) && dx < 4;
     });
     const edge = (x: number, y: number) => hole(x, y - 1) || hole(x, y + 1) || hole(x - 1, y) || hole(x + 1, y);
-    const heart = (x: number, y: number) => [".h.h.", "hhhhh", "hhhhh", ".hhh.", "..h.."][y - 10]?.[x - inner + 9] === "h";
+    const stamp = (art: string[], x0: number, y0: number) => (x: number, y: number) => art[y - y0]?.[x - x0] === "x";
+    const heart = stamp([".x.x.", "xxxxx", "xxxxx", ".xxx.", "..x.."], inner - 9, 10), shine = stamp(["x"], inner - 8, 11);
+    const paw = stamp(["x.x.x", ".....", ".xxx.", "xxxxx", ".x.x."], 4, 10);
+    const tape = (x: number, y: number) => x >= mid - 3 && x <= mid + 2 && y < (x % 2 ? 5 : 4);   // (torn off, so with little teeth)
     return picture([
         "...." + "#".repeat(inner + 2) + "....",
-        ...Array.from({ length: 17 }, (_, y) => "....#" + Array.from({ length: inner }, (_, x) => hole(x, y) ? "." : edge(x, y) ? "k"
-            : x >= mid - 2 && x <= mid + 1 && y < 6 ? "t" : heart(x, y) ? "r" : y > 14 || x > inner - 3 ? "d" : "n").join("") + "#...."),
+        ...Array.from({ length: 17 }, (_, y) => "....#" + Array.from({ length: inner }, (_, x) => hole(x, y) ? "." : edge(x, y) ? y > 7 ? "l" : "k"
+            : tape(x, y) ? x === mid - 2 ? "T" : x === mid + 2 ? "u" : "t" : shine(x, y) ? "o" : heart(x, y) ? "r" : paw(x, y) ? "p"
+                : y === 0 ? x % 3 ? "l" : "d" : y === 1 ? "d" : y > 14 || x > inner - 3 ? y === 16 || x === inner - 1 ? "D" : "d" : x < 1 ? "l" : (x * 7 + y * 11) % 41 === 0 ? "l" : (x * 5 + y * 13) % 47 === 0 ? "d" : "n").join("") + "#...."),
         "...." + "#".repeat(inner + 2) + "....",
-    ], { ...COLOURS, n: "#d09a62", d: "#b98350", t: "#ecd3a8", r: "#e8476a", k: "#6b4727" });
+    ], { ...COLOURS, n: "#d6a068", l: "#ecc48f", d: "#bd8550", D: "#9c693a", t: "#f3dfb8", T: "#fff4da", u: "#d9bd8c", r: "#e8476a", p: "#8f5f35", k: "#5a3a1e" });
 };
 /** UFO, 46 wide, with someone in the window */
 export function ufo() {
@@ -306,6 +320,22 @@ export const DECOS: Record<string, [x: number, y: number, art: string[]][]> = {
     koi: [[44, 31, ["..####..##", ".#foof##f#", "#kooffoof#", ".#fofo##f#", "..####..##"]]],
     lanterns: [[-1, 27, ["....#....", "...#g#...", "..#ggg#..", ".#ggggg#.", "#########", ".#yyyyy#.", ".#yofoy#.", ".#yyyyy#.", ".#######.", "...#g#...", "...#g#...", "..#ggg#..", ".#######."]], [68, 27, ["....#....", "...#g#...", "..#ggg#..", ".#ggggg#.", "#########", ".#yyyyy#.", ".#yofoy#.", ".#yyyyy#.", ".#######.", "...#g#...", "...#g#...", "..#ggg#..", ".#######."]]],
 };
+Object.assign(DECOS, {
+    boat: [[49, 17, ["......#......", ".....#o#.....", "....#oow#....", "...#ooow#....", "#############", ".#ooooooww#..", "..#oooow##...", "...######...."]]],
+    flamingo: [[9, -6, ["...####...", "..#pppp#..", "..#p##p#..", ".#kp##p#..", ".##.#pp#..", "...#pp#...", "..#pp####.", "..#ppppPp#".replace("P", "r"), "..#pppppp#", "...#pppp#.", "....####..", ".....n....", ".....n....", ".....n....", "....nn...."]]],
+    swan: [[13, 15, ["..###........", ".#ooo#.......", "f#o#o#.......", "ff##o#...###.", "...#o#.##oo#.", "..#oo##ooow#.", "..#ooooooow#.", "..#oowwwoo#..", "...#######..."]]],
+    campfire: [[31, 36, ["....#....", "...#f#...", "..#fyf#..", ".#ffyff#.", ".#fyoyf#.", ".#ryoyr#.", "#nnnnnnn#", "##n###n##"]]],
+    bonsai: [[50, -6, ["....#####....", "..##eeeEE##..", ".#eeeeeeEEE#.", ".#EeeeEEEE#..", "..##En##n###.", "...##nn#eeE#.", ".#ee#nn##EE#.", "..###nn#.##..", "....#nn#.....", "..#########..", "..#rrrrrrr#..", "...#rrrrr#...", "...#######..."]]],
+    fireflies: [[4, -4, [".y.", "yoy", ".y."]], [22, 4, [".y.", "yoy", ".y."]], [46, -7, [".y.", "yoy", ".y."]], [66, 3, [".y.", "yoy", ".y."]], [74, 15, [".y.", "yoy", ".y."]], [-3, 14, [".y.", "yoy", ".y."]]],
+    goldcat: [[21, -10, ["#.....#...", "##...##...", "#y###y#...", "#yyyyd#...", "#k#yk#d#..", "#yyrydd#..", ".#yyyd###.", ".#yyyydd#.", "#yyoyydd#.", "#yyoyyddd#", "#yyyyyddd#", "#y#yy#ddd#", "##########", "#aaaaaaaA#", "##########"]]],
+    // these float instead of the red and white one, and only one at a time
+    bobduck: [[0, 0, ["..###...", ".#yyy#..", "ff#yy#.#", ".#yyy##y", "#yyyyyy#", "#yddyyy#", ".######."]]],
+    bobheart: [[0, 0, [".##.##.", "#pr#rr#", "#prrrr#", "#rrrrr#", ".#rrr#.", "..#r#..", "...#..."]]],
+    bobstar: [[0, 0, ["....#....", "...#y#...", "####y####", "#yyoyyyy#", ".#yyyyy#.", ".#yy#yy#.", ".##...##."]]],
+    bobmoon: [[0, 0, ["..###..", ".#dd#..", "#dd#...", "#dd#..#", "#ddd##d", ".#dddd#", "..####."]]],
+    bobfedora: [[0, 0, ["..##.##..", "..#kkk#..", "..#rrr#..", "#########", "#kkkkkkk#", ".#######."]]],
+} satisfies typeof DECOS);
+export const isBobber = (name: string) => name.startsWith("bob");
 /** the numbers for friends: "deco" and then which ones. Nothing there = the usual pond */
 export const decoSeed = (names: string[]) => `deco${Object.keys(DECOS).reduce((n, name, i) => n + (names.includes(name) ? 2 ** i : 0), 0).toString(36)}`;
 export function readDecos(seed: unknown) {
@@ -378,7 +408,10 @@ export const umbrella = (width: number, pole: number) => {
 export const rainbow = () => picture(Array.from({ length: 34 }, (_, y) => Array.from({ length: 68 }, (_, x) => "roygbv"[Math.floor((33.5 - Math.hypot(x - 33.5, y - 33.5)) / 2)] ?? ".").join("")),
     { r: "#ff7b7b", o: "#ffb55c", y: "#ffe55c", g: "#86e08f", b: "#7cc0ff", v: "#c19bff" });
 export const bomb = () => picture(["......yr..", ".....n.y..", "....n.....", "..####....", ".#kkkk#...", "#kwkkkk#..", "#kwkkkk#..", "#kkkkkk#..", ".#kkkk#...", "..####...."]);
-export const pillow = () => picture([".##.......##.", "#oo#######oo#", "#ooooooooooo#", ".#opoopoopo#.", ".#ooooooooo#.", ".#opoopoopo#.", "#ooooooooooo#", "#oo#######oo#", ".##.......##."]);
+/** plump, with a frilly edge and a heart on it */
+export const pillow = () => picture([
+    ".##...........##.", "#pp###########pp#", "#pwwwwwwwwwwwwsp#", ".#woooohohoooos#.", ".#wooohhhhhooos#.", ".#wooohhhhhooos#.", ".#woooohhhoooos#.", ".#wooooohooooos#.", "#psssssssssssssp#", "#pp###########pp#", ".##...........##.",
+], { "#": "#000", w: "#ffffff", o: "#fdeef6", s: "#e3bfd8", p: "#ff9ecb", h: "#ff6f9f" });
 export const feather = () => picture(["...gg", "..gog", ".goog", ".gog.", "g...."]);
 export const poop = () => picture(["....##...", "...#nn#..", "..#nnn#..", ".#nnnnn#.", ".#n#n#n#.", "#nnnnnnn#", "#nnnnnnn#", ".#######."]);
 export const litterBox = () => picture([
@@ -403,10 +436,17 @@ export function bed(front: boolean) {
         const hole = inside(x, y, 38, 8, 13);
         if (!outer(x, y) || (front && (hole || y < 14))) return ".";
         if (!outer(x - 1, y) || !outer(x + 1, y) || !outer(x, y - 1) || !outer(x, y + 1)) return "#";
-        if (hole) return !inside(x, y, 37, 7, 13) ? "#" : "c";
-        return inside(x, y, 39, 9, 13) ? "#" : x % 12 < 2 && y > 22 ? "d" : "m";
+        if (hole) {
+            // a soft cushion, darker under the back edge, with little stitches
+            if (!inside(x, y, 37, 7, 13)) return "#";
+            return !inside(x, y, 37, 7, 15) ? "s" : !inside(x, y, 34, 5.5, 13.6) && inside(x, y, 35.5, 6.2, 13.6) && x % 3 ? "e" : (x + y * 3) % 17 === 0 ? "w" : "c";
+        }
+        if (inside(x, y, 39, 9, 13)) return "#";
+        const paw = ["x.x.x", ".....", ".xxx.", "xxxxx", ".x.x."][y - 25]?.[x - 43] === "x";
+        // the edge is stuffed: it's bright on top, dark at the bottom, and has folds
+        return paw ? "c" : y > 29 ? "D" : x % 12 < 1 && y > 22 && (x < 40 || x > 50) ? "D" : x % 12 === 1 && y > 21 ? "l" : y > 26 ? "d" : !inside(x, y, 42, 11.4, 14.6) && y < 14 || y > 21 && y < 24 ? "l" : "m";
     }).join(""));
-    return picture(rows, { "#": "#000", c: "#fff1dc", m: "#7f8fd9", d: "#5f6fba" });
+    return picture(rows, { "#": "#000", c: "#fff1dc", w: "#fffaf0", s: "#dcc6a8", e: "#e8d2b2", l: "#a3b1f0", m: "#7f8fd9", d: "#6a7ac6", D: "#5262a8" });
 }
 
 // ---------- baking ----------
@@ -443,7 +483,9 @@ export function cake(how: number) {
     return picture(rows.map(r => r.join("")));
 }
 /** what you can bake. The place in this list goes to friends, so only ever add new ones at the end */
-export const DISHES = ["cake", "cookies", "pizza", "bread", "cupcakes", "gingerbread"];
+export const DISHES = ["cake", "cookies", "pizza", "bread", "cupcakes", "gingerbread", "mooncake"];
+/** the last one doesn't come out of the oven */
+export const BAKED = DISHES.slice(0, 6);
 const COOKIE = ["..#####..", ".#ddndd#.", "#dnddddn#", "#ddddndd#", "#dnddddd#", ".#ddndd#.", "..#####.."], ICED = ["..#####..", ".#ppbpp#.", "#pypppep#", "#pppyppb#", "#pbppppp#", ".#ppepp#.", "..#####.."];
 const CUPCAKE = ["....###....", "....#r#....", "..##ppp##..", ".#pppwppp#.", "#ppwppppbp#", "#pppppwppp#", ".#########.", ".#bobobob#.", ".#bobobob#.", "..#bobob#..", "..#######.."], GINGER_MAN = ["...#####...", "..#nnnnn#..", "..#nonon#..", "..#nooon#..", ".###nnn###.", "#nnnnrnnnn#", "#onnnnnnno#", ".###nrn###.", "..#nnnnn#..", "..#nnrnn#..", ".#nnn#nnn#.", ".#nnn#nnn#.", ".#ooo#ooo#.", "..###.###.."];
 /** something that came out of the oven, on a plate. how: 0 burnt, 1 good, 2 the best ever */
@@ -473,6 +515,11 @@ export function treat(dish: number, how: number) {
         shape((x, y) => oval(19.5, cy, rx, ry)(x, y) || oval(19.5, cy + 2, rx, ry)(x, y), (x, y) => !oval(19.5, cy, rx - 1, ry - 1)(x, y) ? "n" : !oval(19.5, cy, rx - 3, ry - 2)(x, y) ? "D"
             : on.some(([a, b]) => Math.abs(x - 19.5 - a) < 2.2 && Math.abs(y - cy - b) < 1.3) ? "r" : best && (x * 5 + y * 7) % 17 === 0 ? "e" : best && (x * 3 + y * 11) % 19 === 0 ? "o" : "y");
         if (best) for (const x of [12, 20, 28]) for (let i = 0; i < 7; i++) put(x + Math.round(Math.sin(i * 1.3)), cy - 11 - i, "w");   // steam
+    } else if (name === "mooncake") {
+        const one = (cx: number, cy: number) => shape((x, y) => oval(cx, cy, 11, 5)(x, y) || oval(cx, cy + 5, 11, 5)(x, y) || Math.abs(x - cx) < 11 && y >= cy && y <= cy + 5,
+            (x, y) => !oval(cx, cy, 10, 4.2)(x, y) ? (x + 60) % 4 === 0 ? "n" : "D" : oval(cx, cy, 8, 3)(x, y) && !oval(cx, cy, 6.4, 2)(x, y) || Math.abs(x - cx) < 1.2 && Math.abs(y - cy) < 2 || Math.abs(y - cy) < .8 && Math.abs(x - cx) < 4 ? "n" : "d");
+        one(19.5, floor - 11);
+        if (best) one(19.5, floor - 20);
     } else if (best) {   // a whole gingerbread house
         const peak = 6, wall = (x: number, y: number) => y >= 18 && x >= 7 && x <= 32 || y >= peak + 4 && Math.abs(x - 19.5) <= (y - peak - 2) * 1.05 && y < 19;
         shape(wall, () => "n");

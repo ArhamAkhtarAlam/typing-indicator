@@ -6,11 +6,13 @@
 import { FISH, fishName, rarity } from "./games";
 import { pixelate, PIXEL_CSS } from "./pixel";
 
+export type Gear = "bait" | "hook";
 export type Bob = "calm" | "nibble" | "bite" | "out";
 interface Options {
     begin(host?: string): boolean;    // the pond appears, or you go to a friend's. False if it can't
     company(): string[];              // who else is at the pond: together they bite faster
     end(): void;
+    corner(on: boolean): void;        // idle: the pond goes to the corner, out of the way
     where(): DOMRect | undefined;     // the pond on your screen
     sitting(): boolean;               // it's there and not doing something else
     bob(how: Bob): void;
@@ -19,15 +21,18 @@ interface Options {
     caught(book: Record<string, number>): void;
     showOff(fish: number): void;      // your animal holds it up, for everyone
     keep(fish: number): boolean;      // into your aquarium. False if it's full
+    has?(gear: Gear): boolean;        // bought in the shop
     earn?(weight: number, idle: boolean): number;   // coins for it (from how rare it is). Tells how many you got
 }
 const BITE = 1300;
 /** idle: how often one that bites isn't lost, how long one takes, and how often it looks at the clock while you're away */
 const LUCK = .65, AWAY_CHECK = 15_000;
 const wait = () => 16_000 + Math.random() * 25_000;
-function pick() {
-    let roll = Math.random() * FISH.reduce((s, f) => s + f[2], 0), i = 0;
-    while (i < FISH.length - 1 && (roll -= FISH[i][2]) > 0) i++;
+/** the golden hook: rare ones come twice as often */
+export function pick(golden = false) {
+    const often = (n: number) => FISH[n][2] * (golden && FISH[n][2] < 3 ? 2 : 1);
+    let roll = Math.random() * FISH.reduce((s, _, n) => s + often(n), 0), i = 0;
+    while (i < FISH.length - 1 && (roll -= often(i)) > 0) i++;
     return i;
 }
 function grid(fish: typeof FISH, got: Record<string, number>) {
@@ -96,9 +101,17 @@ export class Fishing {
         this.o.end();
     }
 
+    private bait() { return this.o.has?.("bait") ? .7 : 1; }
+    private wait() { return wait() * this.bait(); }
     private later(ms: number, then: () => void) { clearTimeout(this.timer); this.timer = window.setTimeout(then, ms); }
     private say(text: string) { const el = this.root?.querySelector("[role=status]"); if (el && el.textContent !== text) el.textContent = text; }
-    private drawIdle() { this.root?.querySelector("[data-do=idle]")!.setAttribute("aria-pressed", `${this.idle}`); }
+    private drawIdle() {
+        if (!this.root) return;
+        this.root.querySelector("[data-do=idle]")!.setAttribute("aria-pressed", `${this.idle}`);
+        this.root.classList.toggle("vc-fishing-idle", this.idle);
+        this.o.corner(this.idle);
+        this.place();
+    }
 
     // the buttons stay with the pond
     private place = () => {
@@ -118,7 +131,7 @@ export class Fishing {
         if (document.hidden) {
             if (!this.idle || this.away) return;
             this.biting = false;
-            this.away = { last: Date.now(), time: 0, next: wait(), got: {}, fresh: 0, coins: 0 };
+            this.away = { last: Date.now(), time: 0, next: this.wait(), got: {}, fresh: 0, coins: 0 };
             return this.later(AWAY_CHECK, this.catchUp);
         }
         if (!this.away) return;
@@ -140,10 +153,10 @@ export class Fishing {
         a.last = now;
         const book = this.o.book();
         let any = false;
-        for (; a.time >= a.next; a.next = wait()) {
+        for (; a.time >= a.next; a.next = this.wait()) {
             a.time -= a.next;
             if (Math.random() >= LUCK) continue;
-            const [emoji, , weight] = FISH[pick()];
+            const [emoji, , weight] = FISH[pick(this.o.has?.("hook"))];
             if (!book[emoji]) a.fresh++;
             book[emoji] = (book[emoji] ?? 0) + 1;
             a.got[emoji] = (a.got[emoji] ?? 0) + 1;
@@ -160,24 +173,24 @@ export class Fishing {
         this.biting = false;
         if (!this.o.sitting()) {
             this.o.bob("out");
-            this.say("On the way to the pond...");
+            this.say(this.idle ? "Going there..." : "On the way to the pond...");
             return this.later(400, this.cast);
         }
         this.o.bob("calm");
         const company = this.o.company();
-        this.say(this.idle ? `Fishing by itself. Caught ${this.count}` : company.length ? `With ${company.join(", ")}!` : "Click when it goes under!");
+        this.say(this.idle ? `Idle. Caught ${this.count}` : company.length ? `With ${company.join(", ")}!` : "Click when it goes under!");
         const nibble = () => {
             this.o.bob("nibble");   // only sniffing at it
             this.later(700, () => { this.o.bob("calm"); this.later(500 + Math.random() * 2500, this.bite); });
         };
-        this.later((this.idle ? wait() - 4000 : 2000 + Math.random() * 5000) * (company.length ? .7 : 1), Math.random() < .5 ? nibble : this.bite);
+        this.later((this.idle ? this.wait() - 4000 : (2000 + Math.random() * 5000) * this.bait()) * (company.length ? .7 : 1), Math.random() < .5 ? nibble : this.bite);
     };
 
     private bite = () => {
         if (!this.o.sitting()) return this.cast();
         this.biting = true;
         this.o.bob("bite");
-        this.say("❗ NOW! Click!");
+        this.say(this.idle ? "❗ Something bites!" : "❗ NOW! Click!");
         this.later(BITE, () => {
             this.biting = false;
             if (this.idle && Math.random() < LUCK) return this.land();
@@ -198,7 +211,7 @@ export class Fishing {
     private land() {
         this.biting = false;
         this.count++;
-        const i = pick(), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
+        const i = pick(this.o.has?.("hook")), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
         got[emoji] = (got[emoji] ?? 0) + 1;
         this.o.caught(got);
         const coins = this.o.earn?.(weight, this.idle) ?? 0;
@@ -244,6 +257,10 @@ const CSS = `
 .vc-fishing button:disabled { opacity: .6; cursor: default; }
 .vc-px.vc-fishing > .vc-fishing-reel { margin: 0; padding: 0; background: none; box-shadow: none; transform: none; }
 .vc-fishing-bar { width: 264px; padding: 9px 10px; text-align: center; box-sizing: border-box; }
+/* idle: small, and you can click on what's behind the water */
+.vc-fishing-idle > .vc-fishing-bar { width: 200px; padding: 5px 6px; }
+.vc-fishing-idle > .vc-fishing-bar > span { margin-bottom: 2px; }
+.vc-fishing-idle > .vc-fishing-reel { pointer-events: none; visibility: hidden; }
 .vc-fishing-bar > span { display: block; min-height: 24px; margin-bottom: 6px; }
 .vc-fishing-got { max-width: 330px; padding: 10px 12px; text-align: center; }
 .vc-fishing-got p { margin: 0 0 8px; }

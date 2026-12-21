@@ -3,6 +3,8 @@
  * Give a window the class "vc-px", put PIXEL_CSS after its own CSS, and call pixelate() on it once.
  */
 
+import { fishArt } from "./fishes";
+import { picture } from "./things";
 import { PIXEL_FONT } from "./pixelfont";
 
 let loaded = false;
@@ -14,10 +16,18 @@ export function loadFont() {
     font.load().then(f => document.fonts.add(f), () => { loaded = false; });
 }
 
-const EMOJI = /(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*)/u;
+const EMOJI = /([\uE100-\uE1FF]|\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*)/u;
 
 /** an emoji drawn very small, so it turns into pixels. px: how big it ends up on the screen (every pixel is 2 wide) */
 export function pixelEmoji(emoji: string, px = 32) {
+    const art = fishArt(emoji);
+    if (art) {
+        const el = picture(art), size = Math.max(1, Math.round(px / Math.max(el.width, el.height)));
+        el.className = "vc-px-emoji";
+        el.style.width = `${el.width * size}px`; el.style.height = `${el.height * size}px`;
+        el.setAttribute("aria-hidden", "true");   // (its name is always next to it)
+        return el;
+    }
     const el = document.createElement("canvas"), n = Math.max(10, Math.round(px / 2));
     el.width = el.height = n;
     el.className = "vc-px-emoji";

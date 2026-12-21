@@ -11,9 +11,11 @@ import { ALONE_STEPS, comboOf, Frame, GAP, Job, JOBS } from "./jobs";
 import { SPRITE } from "./sprite";
 import { loadFont } from "./pixel";
 import { climbSeed, emptyTree, hangSeed, isFull, isNewer, mergeTrees, nextRound, ornament, readClimb, readHang, SPOTS, STAR, Tree, TREE, treeLights, treePicture } from "./tree";
+import { withoutLetter } from "./fishes";
+import { fullMoon, moon, moonBunny, tinyFedora } from "./moon";
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
-import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 // the order is in everyone's look codes, so new ones go at the very end
@@ -581,6 +583,7 @@ export const CAT_CSS = `
 .vc-ny > span { position: absolute; left: 6px; top: 6px; transform: translate(-50%, -50%); white-space: nowrap; color: #ffe08a; font: 20px/1 VcPixel, monospace; text-shadow: 2px 0 #000, -2px 0 #000, 0 2px #000, 0 -2px #000, 2px 2px #000, -2px -2px #000, 2px -2px #000, -2px 2px #000; }
 .vc-ny-big > span { color: #fff; font-size: 50px; }
 .vc-red-envelope { pointer-events: auto; cursor: pointer; }
+.vc-sky-moon { pointer-events: auto; cursor: pointer; }
 .vc-sky-lantern { filter: drop-shadow(0 0 5px #ffb04d); }
 .vc-tree > .vc-tree-green { pointer-events: auto; cursor: pointer; touch-action: none; }
 .vc-tree > .vc-tree-light { visibility: hidden; }
@@ -589,7 +592,7 @@ export const CAT_CSS = `
 @media (prefers-reduced-motion: reduce) { .vc-tree.vc-tree-full > .vc-tree-light { animation: none; } }
 .vc-cat .vc-cat-aura { left: -7px; top: -20px; opacity: .85; }
 .vc-cat-ghost { position: absolute; left: 0; top: 0; }
-.vc-cat .vc-cat-pillow { left: 10px; top: 8px; transform-origin: 6px 4px; }
+.vc-cat .vc-cat-pillow { left: 8px; top: 6px; transform-origin: 8px 6px; }
 #vc-cats > .vc-cat-feather { animation: vc-cat-feather 1.6s ease-out forwards; }
 @keyframes vc-cat-feather { from { transform: translate(var(--x), var(--y)); } 30% { transform: translate(calc(var(--x) + var(--dx)), calc(var(--y) - 22px)) rotate(120deg); opacity: 1; } to { transform: translate(calc(var(--x) + var(--dx) * 1.5), calc(var(--y) + 22px)) rotate(300deg); opacity: 0; } }
 .vc-cat-beam { position: absolute; left: 0; top: 0; height: 22px; transform-origin: 50% 50%; background: linear-gradient(#0000 45%, #ff4050 45% 55%, #0000 55%); opacity: .55; }
@@ -623,9 +626,9 @@ export const CAT_CSS = `
 #vc-cats > .vc-pond-gear { transform-origin: 0 0; }
 .vc-pond-gear i { position: absolute; left: 39px; top: 26px; animation: vc-pond-calm 1.8s steps(2) infinite; }
 .vc-pond-deco { position: absolute; }
-.vc-pond-deco[data-deco=ducks] { animation: vc-pond-calm 1.4s steps(2) infinite alternate; }
+.vc-pond-deco:is([data-deco=ducks], [data-deco=swan], [data-deco=boat]) { animation: vc-pond-calm 1.4s steps(2) infinite alternate; }
 .vc-pond-deco[data-deco=koi] { opacity: .75; animation: vc-pond-koi 14s linear infinite; }
-.vc-pond-deco[data-deco=lanterns] { filter: drop-shadow(0 0 4px #ffd23f); animation: vc-pond-glow 2.6s steps(3) infinite alternate; }
+.vc-pond-deco:is([data-deco=lanterns], [data-deco=campfire], [data-deco=fireflies]) { filter: drop-shadow(0 0 4px #ffd23f); animation: vc-pond-glow 2.6s steps(3) infinite alternate; }
 @keyframes vc-pond-koi { 0% { transform: translateX(0); } 48% { transform: translateX(-28px); } 50% { transform: translateX(-28px) scaleX(-1); } 98% { transform: scaleX(-1); } 100% { transform: translateX(0); } }
 @keyframes vc-pond-glow { from { filter: drop-shadow(0 0 2px #ffd23f); } to { filter: drop-shadow(0 0 6px #ffd23f); } }
 .vc-pond-gear[data-bob=nibble] i { animation: vc-pond-nibble .24s steps(2) infinite; }
@@ -1298,6 +1301,13 @@ class Cat {
         else if (this.raging) { this.raging = false; this.say(); this.lift(0); }
     }
 
+    /** in front of it, wherever it's going */
+    private carry(left: number, up: number) {
+        const el = this.keyboard!, x = Math.round(-left * 9), y = (up > .5 ? -7 : 0) - this.frames % 2;
+        el.style.zIndex = up > .5 ? "-1" : "";
+        if (!this.raging) el.style.transform = `translate(${x}px, ${y}px)`;
+    }
+
     private sunk = false;
     /** down in a box: nothing sticks out at the bottom */
     private sinkIn(depth?: number) {
@@ -1458,7 +1468,14 @@ class Cat {
             this.doing = null;
             this.doingFrame = 0;
             if (!this.mine && this.out === PULL.length && Math.random() < .75) this.key();
-            return this.type(typing);
+            this.type(typing);
+            // it types while it runs, and carries the keyboard along
+            const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
+            if (far < CLOSE) return;
+            this.sprinting = far > 90;
+            this.run(dx, dy, far, SPEED);
+            if (this.keyboard && this.out === PULL.length) this.carry(dx / far, dy / far);
+            return;
         }
         if (this.bedAt) return this.nap();
         const dx = this.x - this.tx, dy = this.y - this.ty, far = Math.hypot(dx, dy);
@@ -1638,7 +1655,7 @@ class Props {
     }
 }
 
-interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; decos: string[]; }>; }
+interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; home?: { x: number; y: number; }; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; decos: string[]; }>; }
 /** where they sit around a pond: x, y, and how high the rod is held (so everyone's bobber is in its own spot in the water) */
 const SEATS: [x: number, y: number, rod: number][] = [[-58, 0, 22], [58, 0, 22], [-40, -22, 12], [40, -22, 12]];
 const CLICKS = ["mousedown", "mouseup", "click", "auxclick", "contextmenu"] as const;
@@ -1847,7 +1864,6 @@ export class Cats {
             const x = Math.round(Math.min(Math.max(124, cat.x + 74), Math.max(124, wide() - 90))), y = Math.round(Math.min(Math.max(110, cat.y), high() - 190 / scale));
             const el = document.createElement("div"), sign = document.createElement("button");
             el.className = "vc-pond";
-            el.style.transform = `translate(${x - POND.w / 2}px, ${y - POND.h / 2}px)`;
             el.append(pond());
             sign.type = "button";
             sign.tabIndex = -1;   // (!emote fish @friend and the emote window do the same without a mouse)
@@ -1859,20 +1875,43 @@ export class Cats {
             this.root.append(sign);
             this.ponds.add(p);
         }
-        const taken = [...p.fishers.values()].map(f => f.seat), seat = SEATS.findIndex((_, n) => !taken.includes(n)), [dx, dy, up] = SEATS[seat];
+        const taken = [...p.fishers.values()].map(f => f.seat), seat = SEATS.findIndex((_, n) => !taken.includes(n));
         const gear = document.createElement("div"), bob = document.createElement("i");
         gear.className = "vc-pond-gear";
         bob.append(bobber());
         gear.append(rod(), document.createElement("s"), bob);
         gear.dataset.bob = "calm";
         gear.style.display = "none";
-        // from the right side it's the other way around
-        gear.style.transform = `translate(${p.x + dx + (dx < 0 ? 8 : -8)}px, ${p.y + dy - up}px)${dx < 0 ? "" : " scaleX(-1)"}`;
         this.root.append(gear);
         p.fishers.set(id, { gear, seat, seen: 0, until, decos });
         this.dressPond(p);
-        this.signs();
+        this.putPond(p, p.x, p.y);
         return true;
+    }
+    private putPond(p: Pond, x: number, y: number) {
+        p.x = x; p.y = y;
+        p.el.style.transform = `translate(${x - POND.w / 2}px, ${y - POND.h / 2}px)`;
+        for (const { gear, seat } of p.fishers.values()) {
+            const [dx, dy, up] = SEATS[seat];
+            // from the right side it's the other way around
+            gear.style.transform = `translate(${x + dx + (dx < 0 ? 8 : -8)}px, ${y + dy - up}px)${dx < 0 ? "" : " scaleX(-1)"}`;
+        }
+        this.signs();
+    }
+    /** out of the way, or back to where it was. Only on your screen. Everyone who sits there walks along */
+    cornerPond(id: string, on: boolean) {
+        const p = this.pondOf(id);
+        if (!p || on === !!p.home) return;
+        const back = p.home;
+        p.home = on ? { x: p.x, y: p.y } : undefined;
+        this.movePond(p, back ?? this.pondCorner());
+    }
+    /** above the chat box, on the side where the bed and the tree aren't */
+    private pondCorner() { return { x: Math.round(this.corner.endsWith("left") ? Math.max(124, wide() - 90) : 90), y: Math.round(Math.max(110, high() - 190 / scale)) }; }
+    private movePond(p: Pond, { x, y }: { x: number; y: number; }) {
+        if (p.x === x && p.y === y) return;
+        for (const f of p.fishers.values()) { f.seen = 0; f.gear.style.display = "none"; }
+        this.putPond(p, x, y);
     }
     endPond(id: string) {
         const p = this.pondOf(id);
@@ -1887,7 +1926,13 @@ export class Cats {
     }
     /** what everyone who's fishing there bought, together */
     private dressPond(p: Pond) {
-        const names = [...new Set([...p.fishers.values()].flatMap(f => f.decos))].sort();
+        for (const { gear, decos } of p.fishers.values()) {
+            const own = decos.find(isBobber) ?? "";
+            if ((gear.dataset.own ?? "") === own) continue;
+            gear.dataset.own = own;
+            gear.querySelector("i")?.replaceChildren(own ? deco(own) : bobber());
+        }
+        const names = [...new Set([...p.fishers.values()].flatMap(f => f.decos))].filter(n => !isBobber(n)).sort();
         if (p.el.dataset.decos === names.join()) return;
         p.el.dataset.decos = names.join();
         p.el.querySelectorAll(".vc-pond-deco").forEach(el => el.remove());
@@ -1926,6 +1971,7 @@ export class Cats {
         this.cats.get(id)?.hearts(1);
     }
     private pondStep() {
+        for (const p of this.ponds) if (p.home) this.movePond(p, this.pondCorner());   // (the window can change its size)
         for (const p of [...this.ponds]) for (const [id, f] of [...p.fishers]) {
             const cat = this.cats.get(id);
             if (!cat || Date.now() > f.until) { this.endPond(id); continue; }
@@ -1935,7 +1981,7 @@ export class Cats {
             // walks there (again, after an emote or a nap) and sits down
             const [dx, dy] = SEATS[f.seat], from = { x: cat.x, y: cat.y }, to = { x: p.x + dx, y: p.y + dy }, there = Math.ceil(Math.hypot(from.x - to.x, from.y - to.y) / 14);
             cat.act(0, 0, i => {
-                if (p.fishers.get(id) !== f) return undefined;
+                if (p.fishers.get(id) !== f || to.x !== p.x + dx || to.y !== p.y + dy) return undefined;
                 if (i < there) return { sprite: [direction(to.x - from.x, to.y - from.y), i], x: from.x + (to.x - from.x) * i / there, y: from.y + (to.y - from.y) * i / there };
                 f.seen = Date.now();
                 const how = f.gear.dataset.bob;
@@ -2200,6 +2246,9 @@ export class Cats {
     }
 
     // ---------- secrets ----------
+    isGold(id: string) { return Date.now() < (this.cats.get(id)?.golden ?? 0); }
+    /** back to its own colours */
+    ungold(id: string) { const cat = this.cats.get(id); if (cat) cat.golden = 0; }
     /** a golden 8-bit one, for a minute */
     gold(id: string) {
         const cat = this.cats.get(id);
@@ -2286,6 +2335,41 @@ export class Cats {
     private skyAt = 0;
     private wishing = 0;
     /** everyone here sits together and looks up at the stars. Now and then a shooting star: they make a wish. At the end they fall asleep */
+    onMoon?: () => void;
+    private moonAt?: { x: number; y: number; };
+    /** gift: it's for you */
+    moonVisit(id: string, gift?: () => void, fancy = false) {
+        const cat = this.cats.get(id);
+        if (!cat || this.hidden) return gift?.();
+        const from = this.moonAt ?? { x: Math.min(cat.x + 150, wide() - 20), y: Math.max(20, cat.y - 190) }, to = { x: cat.x, y: Math.min(cat.y + 28, high() - 10) }, left = to.x < from.x, off = { x: -50, y: -50 };
+        const DOWN = 36, STAY = 34, HOPS = 4;
+        const way = (t: number) => ({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t - Math.abs(Math.sin(t * HOPS * Math.PI)) * 24 });
+        const piece = (jumps: boolean, west: boolean, on: (i: number) => boolean) => {
+            const el = moonBunny(jumps, west);
+            this.play(el, i => {
+                if (i > DOWN * 2 + STAY || !cat.el.isConnected) return undefined;
+                if (!on(i)) return off;
+                const t = i < DOWN ? i / DOWN : i < DOWN + STAY ? 1 : 1 - (i - DOWN - STAY) / DOWN;
+                el.style.opacity = `${Math.min(1, t * 6)}`;
+                return t === 1 ? { ...to, y: to.y - (i % 12 < 3 ? 2 : 0) } : way(t);
+            });
+        };
+        piece(true, left, i => i < DOWN);
+        piece(false, left, i => i >= DOWN && i < DOWN + STAY);
+        piece(true, !left, i => i >= DOWN + STAY);
+        if (fancy) this.play(tinyFedora(), i => {
+            if (i > DOWN * 2 + STAY || !cat.el.isConnected) return undefined;
+            const down = i < DOWN, sits = !down && i < DOWN + STAY, west = down ? left : !left, k = i - DOWN, tip = sits && k > 6 && k < 16 ? 7 : 0;
+            if (sits) return { x: to.x + (left ? -3 : 3), y: to.y - 7 - tip - (i % 12 < 3 ? 2 : 0), turn: tip ? left ? -20 : 20 : 0 };
+            const p = way(down ? i / DOWN : 1 - (i - DOWN - STAY) / DOWN);
+            return { x: p.x + (west ? -4 : 4), y: p.y - 7 };
+        });
+        this.play(treat(DISHES.indexOf("mooncake"), fullMoon() ? 2 : 1), i => {
+            if (i === DOWN + 20) { this.wishing = 16; gift?.(); }
+            const k = i - DOWN - 6;
+            return i > DOWN + 20 ? undefined : k < 0 ? off : { x: to.x + (left ? -26 : 26), y: to.y - 12 - bounce(k, 6) };
+        });
+    }
     /** the same, but they let sky lanterns go */
     lanterns(id: string) { this.stargaze(id, "lanterns"); }
     fireworks(id: string) { this.stargaze(id, "fireworks"); }
@@ -2347,7 +2431,23 @@ export class Cats {
             sky(picture(n % 3 ? [".y.", "yoy", ".y."] : ["..y..", "..y..", "yyoyy", "..y..", "..y.."]), x, y, n % 4 ? Math.floor(Math.random() * 40) : 0);
         }
         if (party) return this.show(cx, cy, longest, total, () => this.skyAt === began, what === "countdown" ? at : 0);
-        if (night) sky(picture(["..ddd..", ".ddd...", "ddd....", "ddd....", "ddd....", ".ddd...", "..ddd.."]), cx + 160, cy - 190, 0);
+        if (night) {
+            const el = moon(fullMoon()), at = this.moonAt = { x: cx + 160, y: cy - 190 };
+            let clicks = 0, wobble = 0;
+            el.className = "vc-sky-moon";
+            el.addEventListener("click", e => {
+                e.stopPropagation();
+                if (!this.onMoon || !this.cats.has("me") || clicks > 4) return;
+                wobble = 6;
+                if (++clicks === 5) this.onMoon();
+            });
+            this.play(el, i => {
+                if (this.skyAt !== began || i > total) { if (this.moonAt === at) this.moonAt = undefined; return undefined; }
+                el.style.opacity = `${Math.min(1, i / 20, (total - i) / 20)}`;
+                if (wobble) wobble--;
+                return { x: at.x + (wobble % 2 ? 2 : 0), y: at.y - (wobble > 3 ? 2 : 0) };
+            });
+        }
         if (lanterns) return;
         // shooting stars
         let next = longest + 40;
@@ -2477,7 +2577,7 @@ export class Cats {
         setTimeout(() => this.cats.get(to) === b && b.cheer("coin", `+${n} coin${n === 1 ? "" : "s"}!`), 1800);
     }
     /** someone caught a fish and holds it up */
-    showFish(id: string, name: string) { this.cats.get(id)?.cheer("fish", name); }
+    showFish(id: string, name: string) { this.cats.get(id)?.cheer("fish", withoutLetter(name)); }
 
     private startDodging(show: Show) {
         if (this.dodge) this.stopDodging();

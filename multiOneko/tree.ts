@@ -29,6 +29,13 @@ const ORNAMENTS = [
     ["..####..", ".#ppyp#.", "#pb##pp#", "#pp##bp#", ".#yppp#.", ".#dddd#.", "..####.."],
     ["..kkk..", "..kkk..", ".kkkkk.", ".#ooo#.", "#okoko#", ".#ofo#.", "#rrrrr#", "#ooooo#", "#ookoo#", ".#####."],
     ["..###..", ".#wbw#.", "#wpwow#", "#bwyww#", "#wowbp#", ".#wpw#.", "..###.."],
+    ["..####..", ".#oooo#.", ".######.", ".#rrrr#.", "##rorr#.", "#rrrrr#.", "#rrrrr#.", ".#####.."],
+    [".........", "..####..#", ".#ffyf##f", "#k#ffyff#", "#fffyff#.", ".#ffff##f", "..####..#"],
+    ["..###..", ".#ppo#.", "#ppppp#", "#pyppb#", "#######", ".#dnd#.", ".#ndn#.", "..#d#..", "...#..."],
+    ["..###..", ".#ooo#.", "#o#o#o#", "#ooooo#", "#pooop#", "#ooooo#", "#o#o#o#", ".#.#.#."],
+    ["..####.", ".#dd#..", "#ddd#..", "#dd#...", "#ddd#..", ".#dd###", "..####."],
+    ["..##.##..", ".#kk#kk#.", ".#kkkkk#.", ".#rrrrr#.", "#########", "#kkkkkkk#", ".#######."],
+    [".#####.", "#bobbb#", "#######", "#bobba#", ".#oba#.", "..#b#..", "...#..."],
 ];
 /** the ones everyone has. (Friends can have newer ones than you: those look like the first one) */
 const FREE = 12;

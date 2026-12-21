@@ -5,14 +5,14 @@
 
 import { CAT_CSS, Mannequin } from "./cats";
 import { pixelate, PIXEL_CSS } from "./pixel";
-import { coin, deco } from "./things";
+import { coin, deco, isBobber, picture } from "./things";
 import { ornament } from "./tree";
 
 export const START_COINS = 50, MAX_COINS = 9_999_999;
 /** the most you can give someone at once, and the most idle fishing brings in a day */
 export const MAX_PAY = 9999, IDLE_A_DAY = 100;
 
-export type Section = "Hats" | "Ornaments" | "Pond";
+export type Section = "Hats" | "Ornaments" | "Pond" | "Fishing";
 export interface Item { id: string; name: string; price: number; section: Section; }
 export const SHOP: Item[] = [
     { id: "duck", name: "Rubber duck", price: 60, section: "Hats" },
@@ -21,19 +21,53 @@ export const SHOP: Item[] = [
     { id: "antlers", name: "Antlers", price: 150, section: "Hats" },
     { id: "horns", name: "Devil horns", price: 150, section: "Hats" },
     { id: "diamonds", name: "Diamond crown", price: 600, section: "Hats" },
+    { id: "cherry", name: "Cherries", price: 130, section: "Hats" },
+    { id: "ramen", name: "Bowl of ramen", price: 220, section: "Hats" },
+    { id: "sharkfin", name: "Shark fin", price: 300, section: "Hats" },
+    { id: "cloud", name: "Rain cloud", price: 350, section: "Hats" },
+    { id: "fishbowl", name: "Fishbowl", price: 450, section: "Hats" },
+    { id: "moonhat", name: "Moon", price: 800, section: "Hats" },
+    { id: "goldfedora", name: "Golden fedora", price: 1500, section: "Hats" },
     { id: "kitty", name: "Kitty", price: 40, section: "Ornaments" },
     { id: "donut", name: "Donut", price: 50, section: "Ornaments" },
     { id: "snowman", name: "Snowman", price: 80, section: "Ornaments" },
     { id: "disco", name: "Disco ball", price: 100, section: "Ornaments" },
+    { id: "mitten", name: "Mitten", price: 40, section: "Ornaments" },
+    { id: "fishy", name: "Fishy", price: 60, section: "Ornaments" },
+    { id: "icecream", name: "Ice cream", price: 70, section: "Ornaments" },
+    { id: "ghosty", name: "Little ghost", price: 90, section: "Ornaments" },
+    { id: "crescent", name: "Moon", price: 120, section: "Ornaments" },
+    { id: "minifedora", name: "Tiny fedora", price: 150, section: "Ornaments" },
+    { id: "bigdiamond", name: "Diamond", price: 400, section: "Ornaments" },
     { id: "lotus", name: "Water lilies", price: 40, section: "Pond" },
     { id: "ducks", name: "Duck family", price: 80, section: "Pond" },
     { id: "gnome", name: "Gnome", price: 100, section: "Pond" },
     { id: "koi", name: "Koi fish", price: 120, section: "Pond" },
     { id: "lanterns", name: "Stone lanterns", price: 150, section: "Pond" },
+    { id: "boat", name: "Paper boat", price: 60, section: "Pond" },
+    { id: "flamingo", name: "Flamingo", price: 110, section: "Pond" },
+    { id: "swan", name: "Swan", price: 160, section: "Pond" },
+    { id: "campfire", name: "Campfire", price: 200, section: "Pond" },
+    { id: "bonsai", name: "Little tree", price: 220, section: "Pond" },
+    { id: "fireflies", name: "Fireflies", price: 300, section: "Pond" },
+    { id: "goldcat", name: "Golden cat", price: 1200, section: "Pond" },
+    { id: "bobduck", name: "Duck bobber", price: 80, section: "Fishing" },
+    { id: "bobheart", name: "Heart bobber", price: 100, section: "Fishing" },
+    { id: "bobstar", name: "Star bobber", price: 180, section: "Fishing" },
+    { id: "bobmoon", name: "Moon bobber", price: 250, section: "Fishing" },
+    { id: "bobfedora", name: "Fedora bobber", price: 300, section: "Fishing" },
+    { id: "bait", name: "Tasty bait: they bite faster", price: 500, section: "Fishing" },
+    { id: "hook", name: "Golden hook: more rare ones", price: 1000, section: "Fishing" },
 ];
+/** these always work once they're yours */
+const isGear = (id: string) => id === "bait" || id === "hook";
+const GEAR_ART: Record<string, string[]> = {
+    bait: ["...######...", "..#aaaaaa#..", "..########..", ".#wwwwwwww#.", ".#w#pp#www#.", ".#wwwwpwpw#.", ".#wwwwwpww#.", ".#nnnnnnnn#.", ".#nnnnnnnn#.", "..########.."],
+    hook: ["....###...", "...#yyy#..", "...#y#y#..", "...#yyy#..", "....#y#...", "....#y#...", "#...#y#...", "y#..#y#...", "#y#.#d#...", ".#yy#d#...", "..#ydd#...", "...###...."],
+};
 export const itemOf = (id: string) => SHOP.find(i => i.id === id);
 /** the ones for the tree come after the 12 that everyone has */
-const ORNAMENT_IDS = ["kitty", "donut", "snowman", "disco"];
+const ORNAMENT_IDS = ["kitty", "donut", "snowman", "disco", "mitten", "fishy", "icecream", "ghosty", "crescent", "minifedora", "bigdiamond"];
 export const ornamentKind = (id: string) => ORNAMENT_IDS.indexOf(id) + 13;
 export const ownOrnaments = (bought: string[]) => ORNAMENT_IDS.filter(id => bought.includes(id)).map(ornamentKind);
 
@@ -63,6 +97,7 @@ const HINTS: Record<Section, string> = {
     Hats: "Your friends see them too",
     Ornaments: "Your animal hangs these on the Christmas tree sometimes",
     Pond: "They're at your pond when you fish, and friends see them too",
+    Fishing: "Your friends see your bobber too. The bait and the hook work all the time",
 };
 
 export class Shop {
@@ -150,6 +185,8 @@ export class Shop {
             m.pose("idle", 0);
             return m.el;
         }
+        if (isGear(item.id)) return big(picture(GEAR_ART[item.id]), 4);
+        if (isBobber(item.id)) return big(deco(item.id), 5);
         return item.section === "Ornaments" ? big(ornament(0, ornamentKind(item.id)), 5) : big(deco(item.id), 3);
     }
     private action(item: Item, yours: boolean) {
@@ -163,12 +200,12 @@ export class Shop {
             const short = item.price - this.o.coins();
             if (short > 0) return this.say(`You need ${coins(short)} more. Go fishing, bake something or win a game!`);
             if (this.o.buy(item)) then(`${item.name}: it's yours!`);
-        }) : item.section === "Ornaments" ? button("Yours", () => {}) : button(using ? item.section === "Hats" ? "Take off" : "Put away" : item.section === "Hats" ? "Wear" : "Put there", () => {
+        }) : item.section === "Ornaments" || isGear(item.id) ? button("Yours", () => {}) : button(using ? item.section === "Hats" ? "Take off" : "Put away" : item.section === "Hats" ? "Wear" : item.section === "Fishing" ? "Use" : "Put there", () => {
             this.o.use(item, !using);
             then(HINTS[item.section]);
         });
         b.dataset.item = item.id;
-        if (yours && item.section === "Ornaments") b.disabled = true;
+        if (yours && (item.section === "Ornaments" || isGear(item.id))) b.disabled = true;
         if (yours) b.setAttribute("aria-label", `${b.textContent}: ${item.name}`);
         else {
             b.prepend(big(coin(), 2), " ");

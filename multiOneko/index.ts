@@ -43,10 +43,11 @@ import { Fishing } from "./fishing";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
-import { DECOS, decoSeed, DISHES, readDecos } from "./things";
+import { BAKED, DECOS, decoSeed, DISHES, isBobber, readDecos } from "./things";
 import { mergeTrees, readTree, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { aFood, foodName, foodOf, foodSeed, Fridge, isFood, MAX_FRIDGE, offerText, plate, readFood, worth } from "./fridge";
+import { fullMoon, knowsHat } from "./moon";
 import { newHabit, Pace } from "./pace";
 import { feedbackUrl, steps } from "./welcome";
 import { FriendVersion, readVersion, VERSION, versionList, versionSeed } from "./versions";
@@ -174,6 +175,7 @@ const settings = definePluginSettings({
         options: [{ label: "Tell me, and I click to get it", value: "tell", default: true }, { label: "Get them by itself (used the next time Discord starts)", value: "auto" }, { label: "Don't look for them", value: "off" }],
     },
     // (not shown) which version each friend had the last time you saw them
+    moonDay: { type: OptionType.CUSTOM, default: "" },
     // (not shown) how fast you normally type. Just the one number, and only on your computer
     habit: { type: OptionType.CUSTOM, default: newHabit() },
     // (not shown) the tutorial: "" = never started, "started" or "done"
@@ -315,14 +317,14 @@ const shop: Shop = new Shop({
         if (bought().includes(item.id) || purse() < item.price) return false;
         earn(-item.price);
         settings.store.bought = [...bought(), item.id];
-        if (item.section === "Pond") this.use(item, true);
+        if (item.section === "Pond" || isBobber(item.id)) this.use(item, true);
         return true;
     },
     using: item => item.section === "Hats" ? settings.store.wears === item.id : (settings.store.pondDecos ?? []).includes(item.id),
     use(item, on) {
         if (item.section === "Hats") { settings.store.wears = on ? item.id : "none"; showMine(); }
-        if (item.section !== "Pond") return;
-        settings.store.pondDecos = [...(settings.store.pondDecos ?? []).filter(id => id !== item.id), ...(on ? [item.id] : [])];
+        if (!(item.id in DECOS)) return;
+        settings.store.pondDecos = [...(settings.store.pondDecos ?? []).filter(id => id !== item.id && !(isBobber(id) && isBobber(item.id))), ...(on ? [item.id] : [])];
         if (!fishing.open) return;
         cats?.startPond("me", undefined, undefined, myDecos());
         tellPond("pond");
@@ -399,6 +401,7 @@ const fishing = new Fishing({
         return true;
     },
     end() { clearInterval(pondTimer); cats?.endPond("me"); tellPond("unpond"); },
+    corner: on => cats?.cornerPond("me", on),
     company: () => (cats?.pondWith("me") ?? []).map(id => nameOf(id) || "a friend"),
     where: () => cats?.pondRect("me"),
     sitting: () => !!cats?.fishing("me"),
@@ -409,6 +412,7 @@ const fishing = new Fishing({
     showOff: fish => doAndTell("fish", [], `${fish}`),
     keep: fish => { const ok = aquarium.keep(fish); if (ok) settings.store.tankOpen = true; return ok; },
     earn: sellFish,
+    has: gear => bought().includes(gear),
 });
 const showMine = () => cats?.setMine(settings.store.myCat, myLook());
 
@@ -501,7 +505,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "eatfood") { const f = readFood(seed); if (f) cats?.feed([whose, ...friends], undefined, () => plate(f.food), f.food % 2 > 0); }
     else if (name === "givefood") { const f = readFood(seed); if (f && friends[0]) cats?.hand(whose, friends[0], plate(f.food)); }
     else if (name === "buyfood") { const f = readFood(seed); if (f?.price && friends[0]) { cats?.pay(whose, friends[0], f.price); cats?.hand(friends[0], whose, plate(f.food)); } }
-    else if (name === "gold") cats?.gold(whose);
+    else if (name === "moonbunny") cats?.moonVisit(whose, whose === "me" ? mooncake : undefined, hatted(whose));
+    else if (name === "gold") { if (NOT_GOLD.test(seed)) cats?.ungold(whose); else cats?.gold(whose); }
     else if (name === "melt") cats?.melt(friends[0] ?? whose);
     else if (name === "ufo") cats?.abduct(whose, seed);
     else if (name === "halt") cats?.halt(whose);
@@ -706,7 +711,7 @@ const trades = new Map<string, { to: string; food: number; price?: number; timer
 function trade(to: string, food: number, price?: number) {
     if (settings.store.multiplayer === "off") return "That needs multiplayer, and you turned that off in the settings.";
     if (!cats?.has(to)) return "Their animal isn't on your screen right now.";
-    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < 40) return "They need a newer version of the plugin for that. Time to pressure them!";
+    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < (food >> 1 < BAKED.length ? 40 : 41)) return "They need a newer version of the plugin for that. Time to pressure them!";
     if (price !== undefined && (price < 1 || price > MAX_PAY)) return `You can ask for 1 to ${MAX_PAY} coins.`;
     if (!takeOut(food)) return GONE;
     const seed = foodSeed(food, price ?? 0, newSeed()), name = price === undefined ? "givefood" : "sellfood";
@@ -913,13 +918,16 @@ let toldAngry = 0;
 // psst, these are secrets, so they aren't in the README or the help
 const KONAMI = "ArrowUp ArrowUp ArrowDown ArrowDown ArrowLeft ArrowRight ArrowLeft ArrowRight b a".split(" ");
 let konami = 0, ufoTimer = 0;
+/** the code again, or !emote stop: not gold anymore */
+const NOT_GOLD = /^off[0-9a-z]{8}x$/;
+const noGold = () => doAndTell("gold", [], `off${Date.now().toString(36).slice(-8).padStart(8, "0")}x`);
 function onSecret(e: KeyboardEvent) {
     if (e.repeat || !e.key) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     konami = key === KONAMI[konami] ? konami + 1 : key === "ArrowUp" ? konami === 2 ? 2 : 1 : 0;
     if (konami < KONAMI.length) return;
     konami = 0;
-    if (cats?.has("me") && !hiding) doAndTell("gold", [], newSeed());
+    if (cats?.has("me") && !hiding) cats.isGold("me") ? noGold() : doAndTell("gold", [], newSeed());
 }
 /** New Year's Eve, midnight on your own clock. Checked every minute, and then it starts exactly on time */
 let midnightTimer = 0;
@@ -934,6 +942,17 @@ function awaitMidnight() {
             showToast({ text: `Happy New Year ${new Date(at).getFullYear()}!`, variant: "success" });
         }, Math.max(0, at - Date.now()));
     }, Math.max(0, left - 15_000));
+}
+const hatted = (id: string) => knowsHat(UserStore.getUser(id === "me" ? AuthenticationStore.getId() : id)?.username);
+/** one a day, and a special one when the real moon is full */
+function mooncake() {
+    const day = new Date().toDateString();
+    if (settings.store.moonDay === day) return showToast({ text: "The moon bunny only has one mooncake a day. It just came to say hi!", variant: "default" });
+    if (foods().length >= MAX_FRIDGE) return showToast({ text: "The moon bunny has something for you, but your fridge is full!", variant: "default" });
+    settings.store.moonDay = day;
+    const food = foodOf(DISHES.indexOf("mooncake"), fullMoon() ? 2 : 1);
+    putAway(food);
+    showToast({ text: hatted("me") ? `*tips fedora* ${aFood(food)[0].toUpperCase()}${aFood(food).slice(1)} for Tari, from the moon! It's in your fridge` : `The moon bunny gave you ${aFood(food)}! It's in your fridge`, variant: "success" });
 }
 /** once every 10 hours or so */
 function maybeUfo() {
@@ -969,8 +988,9 @@ const wakeUp = () => refresh();
 function handle(channelId: string, msg: { content: string; }, say: (text: string) => { cancel: boolean; }, gui = false): { cancel: boolean; } | undefined {
     if (EMOTES_WINDOW.test(msg.content)) { hide(0); picker.toggle(); return { cancel: true }; }
     if (STOP.test(msg.content)) {
-        const was = queue.length || cats?.performing("me");
+        const gold = cats?.isGold?.("me"), was = queue.length || cats?.performing("me") || gold;
         clearQueue();
+        if (gold) noGold();
         asked = false;
         doAndTell("halt", [], newSeed());
         return was ? { cancel: true } : say("It isn't doing anything right now.");
@@ -994,7 +1014,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
         "**`!emote tree`**: one Christmas tree for your whole friend group",
-        "**`!emote shop`**: spend your pretend coins on hats, ornaments and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
+        "**`!emote shop`**: spend your pretend coins on hats, ornaments, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
@@ -1112,7 +1132,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         return { cancel: true };
     }
     // "!emote bake pizza @friend"
-    const dish = /^\s*!emote\b.*\bbake\b/i.test(msg.content) ? msg.content.match(new RegExp(`\\b(${DISHES.map(d => d.replace(/s$/, "s?")).join("|")})\\b`, "i"))?.[0] : undefined;
+    const dish = /^\s*!emote\b.*\bbake\b/i.test(msg.content) ? msg.content.match(new RegExp(`\\b(${BAKED.map(d => d.replace(/s$/, "s?")).join("|")})\\b`, "i"))?.[0] : undefined;
     const m = readEmote(dish ? msg.content.replace(dish, " ") : msg.content);
     if (!m) return;
     if ((m.name === "dragon" || m.name === "lanterns") && !lunarTime()) return say(LATER);
@@ -1144,7 +1164,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `climb` (please don't. If it falls over, yours has to put everything back)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
-            "**Coins:** `shop` (hats, ornaments and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
+            "**Coins:** `shop` (hats, ornaments, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
@@ -1163,7 +1183,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!here.length) return say("Their animal isn't on your screen right now, so they can't play.");
         if (!quiet || here.every(id => deaf.has(id))) return say("They can't play yet: they need to update the plugins and fully restart Discord.");
         hide(0);
-        games?.ask(GAMES[m.name], here.slice(0, 8), dish ? DISHES.findIndex(d => d.startsWith(dish.toLowerCase())) : undefined);
+        games?.ask(GAMES[m.name], here.slice(0, 8), dish ? BAKED.findIndex(d => d.startsWith(dish.toLowerCase())) : undefined);
         return { cancel: true };
     }
     if (isDuo(m.name) && TRIOS.includes(m.name)) {
@@ -1318,6 +1338,11 @@ export default definePlugin({
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
+        };
+        cats.onMoon = () => {
+            const seed = newSeed();
+            perform("me", "moonbunny", [], seed);
+            if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "moonbunny", with: [], seed });
         };
         cats.onSlip = by => doAndTell("slip", [by], newSeed());
         cats.onSnatched = (by, back) => showToast({ text: `${nameOf(by) || "Someone"} slipped you and ${back ? "took their stuff back" : "stole your stuff! Catch them to get it back"}`, variant: "default" });

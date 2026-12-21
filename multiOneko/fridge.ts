@@ -12,7 +12,7 @@ export const foodOf = (dish: number, how: number) => dish * 2 + how - 1;
 export const isFood = (food: unknown): food is number => Number.isInteger(food) && (food as number) >= 0 && (food as number) < DISHES.length * 2;
 export const plate = (food: number) => treat(food >> 1, food % 2 + 1);
 /** "a beautiful cake", "cookies" */
-export const aFood = (food: number) => `${["cake", "pizza"].includes(DISHES[food >> 1]) ? "a " : ""}${foodName(food)}`;
+export const aFood = (food: number) => `${["cake", "pizza", "mooncake"].includes(DISHES[food >> 1]) ? "a " : ""}${foodName(food)}`;
 export const foodName = (food: number) => `${food % 2 ? "beautiful " : ""}${DISHES[food >> 1]}`;
 /** what it's worth, about. You can ask for more or less */
 export const worth = (food: number) => food % 2 ? 25 : 10;
