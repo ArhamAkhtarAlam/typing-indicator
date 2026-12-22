@@ -25,6 +25,7 @@
  */
 
 import { sendBotMessage } from "@api/Commands";
+import * as DataStore from "@api/DataStore";
 import { definePluginSettings, Settings } from "@api/Settings";
 import { Button } from "@components/Button";
 import { copyWithToast } from "@utils/discord";
@@ -38,9 +39,11 @@ import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore,
 import { MAX_CLONES, Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { coins, fishCoins, IDLE_A_DAY, itemOf, lightKind, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
+import { Album } from "./album";
 import { Decorator } from "./decorate";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
+import { Flight } from "./fly";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
@@ -99,6 +102,9 @@ const HELP = /^\s*!(?:oneko(?:\s+help)?|help\s+oneko)\s*$/i;
 const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 // "!emote tank" shows or puts away your aquarium, "!emote tank show" shows it to friends
 const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
+// "!emote album": your photos. "!emote plane": you fly over Discord yourself
+const ALBUM = /^\s*!emote\s+(?:album|scrapbook|photos)\s*$/i;
+const PLANE = /^\s*!emote\s+(?:(?:paper\s*)?(?:air|aero)?plane|fly)\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
 const TREE_THINGS = /^\s*!emote\s+(hang|climb|clean|decorate|deco(?=\s*$))\s*$/i;
@@ -208,6 +214,7 @@ const settings = definePluginSettings({
         ],
     },
     dodgeBest: { type: OptionType.CUSTOM, default: 0 },
+    planeBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) the most rings you flew through
     raceBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your fastest race alone, in tenths of a second
     tank: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) the fish in your aquarium
     tankAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },   // (not shown) where you dragged it
@@ -374,6 +381,36 @@ const decorator: Decorator = new Decorator({
     shop: tab => shop.show(tab),
 });
 
+// opens Discord's own upload window, so you still decide if it's sent
+function sharePhoto(photo: File) {
+    const channel = ChannelStore.getChannel(SelectedChannelStore.getChannelId());
+    if (channel) UploadHandler.promptToUpload([photo], channel, 0);
+    else showToast({ text: "Open a chat first.", variant: "critical" });
+}
+async function savePhoto(photo: File) {
+    if (IS_DISCORD_DESKTOP) DiscordNative.fileManager.saveWithDialog(new Uint8Array(await photo.arrayBuffer()), photo.name);
+    else saveFile(photo);
+}
+// (not in the settings: pictures are too big for that, and those can sync to a server. This stays on your computer)
+const ALBUM_KEY = "MultiplayerOneko_album";
+const album = new Album({
+    load: () => DataStore.get(ALBUM_KEY),
+    save: photos => DataStore.set(ALBUM_KEY, photos),
+    share: sharePhoto,
+    keep: savePhoto,
+    tell: text => showToast({ text, variant: "default" }),
+});
+
+const flight = new Flight({
+    ground: () => [document.getElementById("app-mount"), document.getElementById("vc-cats")],
+    best: () => settings.store.planeBest || 0,
+    landed(rings) {
+        const best = settings.store.planeBest || 0;
+        if (rings > best) settings.store.planeBest = rings;
+        return `You landed! ${rings} ring${rings === 1 ? "" : "s"}${rings > best ? ", your best yet!" : ""}`;
+    },
+});
+
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
     set(key, value) { (settings.store as any)[key] = value; showMine(); },
@@ -514,6 +551,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "lettergot") { if (friends.includes("me")) arrived(seed); }
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
+    else if (name === "plane") cats?.paperPlane(whose);
     else if (name === "seekask") { if (whose !== "me" && friends.includes("me")) askedToHide(whose); }
     else if (name === "hideno") { if (whose !== "me" && friends.includes("me") && waitingFor === whose) { stopWaiting(); showToast({ text: `${nameOf(whose) || "Your friend"} can't hide right now`, variant: "default" }); } }
     else if (name === "hidden") {
@@ -875,7 +913,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { fishing.stop(); picker.close(); fridge.close(); clearQueue(); hidingPicker.close(); }
+    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -1094,6 +1132,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
         "**`!emote tree`**: one Christmas tree for your whole friend group. `!emote decorate` (or right-click it) changes what hangs on it and its lights",
         "**`!emote shop`**: spend your pretend coins on hats, ornaments, lights for the tree, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
+        "**`!emote album`**: your photo booth pictures, with stickers. **`!emote plane`**: fly over Discord as a paper airplane",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
@@ -1109,6 +1148,15 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     if (about && /new/.test(about)) { hide(0); games?.whatsNew(NEWS.slice(0, 3), () => { settings.store.seenNews = VERSION; }); return { cancel: true }; }
     if (about === "feedback") { feedback(); return { cancel: true }; }
     if (about) return say(versions());
+    if (ALBUM.test(msg.content)) { hide(0); void album.show(); return { cancel: true }; }
+    if (PLANE.test(msg.content)) {
+        if (flight.flying) return { cancel: true };
+        hide(0);
+        [picker, shop, wardrobe, decorator, album, fridge].forEach(w => w.close());   // (they'd be in the way)
+        doAndTell("plane", [], newSeed());
+        flight.start();
+        return { cancel: true };
+    }
     const tankCmd = msg.content.match(TANK);
     if (tankCmd) {
         const what = tankCmd[1]?.toLowerCase();
@@ -1256,7 +1304,8 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
-            "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
+            "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat, and they go in your `album`, where you can put stickers on them and write something under them",
+            "**Paper airplane:** `plane`. You fly over Discord in first person! Steer with your mouse (or the arrow keys) and go through the rings to stay up. Escape stops",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
@@ -1404,7 +1453,8 @@ export default definePlugin({
             if (!ids.includes("me")) return;   // only for whoever is on it
             // (not your own nicknames for them: the photo may end up in a chat)
             const names = ids.map(id => UserStore.getUser(id === "me" ? AuthenticationStore.getId() : id) as any).map(u => u?.globalName || u?.username).filter(x => x).join(" & ");
-            Promise.all(shots).then(done => games?.photo(done, [names, new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })].filter(x => x).join(", ")), e => logger.warn("The photo failed:", e));
+            const caption = [names, new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })].filter(x => x).join(", ");
+            Promise.all(shots).then(done => games?.photo(done, caption, { added: album.add(done, caption), open: () => void album.show() }), e => logger.warn("The photo failed:", e));
         };
         games = new Games({
             send(to, seed, instead) {
@@ -1415,16 +1465,8 @@ export default definePlugin({
             mode: () => settings.store.games,
             show: show => cats?.showGame(show),
             letter: sendLetter,
-            // opens Discord's own upload window, so you still decide if it's sent
-            share(photo) {
-                const channel = ChannelStore.getChannel(SelectedChannelStore.getChannelId());
-                if (channel) UploadHandler.promptToUpload([photo], channel, 0);
-                else showToast({ text: "Open a chat first.", variant: "critical" });
-            },
-            async save(photo) {
-                if (IS_DISCORD_DESKTOP) DiscordNative.fileManager.saveWithDialog(new Uint8Array(await photo.arrayBuffer()), photo.name);
-                else saveFile(photo);
-            },
+            share: sharePhoto,
+            save: savePhoto,
             best: tenths => settings.store.dodgeBest = Math.max(settings.store.dodgeBest || 0, tenths ?? 0),
             fastest: tenths => settings.store.raceBest = tenths && (!settings.store.raceBest || tenths < settings.store.raceBest) ? tenths : settings.store.raceBest || 0,
             earn,
@@ -1514,6 +1556,8 @@ export default definePlugin({
         shop.close();
         decorator.close();
         fridge.close();
+        album.close();
+        flight.stop();
         aquarium.stop();
     },
 

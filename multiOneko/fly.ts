@@ -1,0 +1,252 @@
+/*
+ * You are a paper airplane. The page you're looking at tips over and becomes the ground, and you fly over it in first person.
+ * It only changes how the page is drawn (one CSS transform on it), and puts that back exactly how it was when you land.
+ * Like cats.ts: no Discord or Vencord code in here.
+ */
+
+import { pixelate, PIXEL_CSS } from "./pixel";
+
+/** how much bigger the page is as ground, so there's somewhere to go */
+export const GROUND = 3;
+const INTRO = 1.6, OUTRO = .7, RING = 74, AHEAD = 3, TOP = 620;
+
+export interface Plane { x: number; y: number; z: number; /** 0 = to the top of the page, in radians, to the right */ way: number; /** nose up */ pitch: number; roll: number; speed: number; }
+export interface Ring { x: number; y: number; z: number; way: number; }
+/** where you steer: -1 to 1. right, and up */
+export interface Steer { x: number; y: number; }
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const near = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** one little bit of flying. Going down makes you faster, going up slower, and it always sinks a bit: it's only paper. rings: how many you already have, every one makes you sink faster */
+export function glide(p: Plane, steer: Steer, dt: number, w: number, h: number, rings = 0): Plane {
+    const roll = p.roll + (steer.x * .7 - p.roll) * Math.min(1, dt * 4);
+    let way = p.way + roll * 1.7 * dt;
+    // too far out, the wind turns you around
+    const out = Math.max(-p.x, p.x - w, -p.y, p.y - h) + 100;
+    if (out > 0) way += near(Math.atan2(w / 2 - p.x, -(h / 2 - p.y)) - p.way) * Math.min(1, out / 300) * 2.2 * dt;
+    const stall = clamp((200 - p.speed) / 80, 0, 1), aim = steer.y * .5 * (1 - stall) - .45 * stall - (p.z > TOP - 60 ? .3 : 0);
+    const pitch = p.pitch + (aim - p.pitch) * Math.min(1, dt * 3);
+    const speed = clamp(p.speed + (-Math.sin(pitch) * 420 - (p.speed - 260) * .12) * dt, 110, 620);
+    return {
+        x: p.x + Math.sin(way) * Math.cos(pitch) * speed * dt, y: p.y - Math.cos(way) * Math.cos(pitch) * speed * dt,
+        z: Math.min(TOP, p.z + (Math.sin(pitch) * speed - 16 - rings * 1.5) * dt), way, pitch, roll, speed,
+    };
+}
+
+/** the next one: somewhere ahead of the last one, never outside the page */
+export function nextRing(from: { x: number; y: number; z: number; way: number; }, w: number, h: number, random = Math.random): Ring {
+    const edge = 220;
+    let way = from.way + (random() - .5) * 1.3;
+    for (let n = 0; n < 24; n++) {
+        const x = from.x + Math.sin(way) * 620, y = from.y - Math.cos(way) * 620;
+        if (x > edge && x < w - edge && y > edge && y < h - edge) break;
+        way += (n % 2 ? -1 : 1) * (n + 1) * .3;
+    }
+    return { x: clamp(from.x + Math.sin(way) * 620, edge, w - edge), y: clamp(from.y - Math.cos(way) * 620, edge, h - edge), z: clamp(from.z + (random() - .5) * 170, 110, 330), way };
+}
+/** did you go through it, or past it, since the last time? */
+export function passed(ring: Ring, a: Plane, b: Plane): "through" | "past" | undefined {
+    const along = (p: Plane) => (p.x - ring.x) * Math.sin(ring.way) - (p.y - ring.y) * Math.cos(ring.way), from = along(a), to = along(b);
+    if (from < 0 === to < 0) return along(b) > 260 ? "past" : undefined;
+    const t = from / (from - to), x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
+    if (Math.hypot(x - ring.x, y - ring.y, z - ring.z) < RING + 14) return "through";
+    return from < 0 ? "past" : undefined;
+}
+/** the CSS for looking at the ground from up there. scale: how big the ground is */
+export const view = (p: Pick<Plane, "x" | "y" | "z" | "way" | "roll">, down: number, w: number, h: number, eye: number, scale: number) =>
+    `translate(${w / 2}px, ${h / 2}px) perspective(${eye}px) translateZ(${eye}px) rotateZ(${(-p.roll).toFixed(4)}rad) rotateX(${(Math.PI / 2 - down).toFixed(4)}rad) rotateZ(${(-p.way).toFixed(4)}rad) translate3d(${(-p.x).toFixed(2)}px, ${(-p.y).toFixed(2)}px, ${(-p.z).toFixed(2)}px)${scale === 1 ? "" : ` scale(${scale})`}`;
+
+interface Options {
+    /** what tips over: the whole app, and the animals on top of it */
+    ground(): (HTMLElement | null | undefined)[];
+    /** rings: how many you got. Back: what to say about it */
+    landed(rings: number): string;
+    best(): number;
+}
+
+export class Flight {
+    private root?: HTMLElement;
+    private style = document.createElement("style");
+    private sky?: HTMLElement;
+    private world?: HTMLElement;
+    private ground: { el: HTMLElement; before: string | null; }[] = [];
+    private was?: HTMLElement;   // what you were typing in
+    private frame = 0;
+    private timer = 0;
+    private keys = new Set<string>();
+    private mouse: Steer = { x: 0, y: 0 };
+    private rings: { ring: Ring; el: HTMLElement; }[] = [];
+
+    constructor(private o: Options) { this.style.textContent = PIXEL_CSS + CSS; }
+
+    get flying() { return !!this.root; }
+
+    start() {
+        if (this.root) return;
+        document.head.append(this.style);
+        this.was = document.activeElement as HTMLElement | null ?? undefined;
+        const el = this.root = document.createElement("div"), hud = document.createElement("div"), nose = paperNose(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.className = "vc-px vc-fly";
+        el.tabIndex = -1;
+        el.setAttribute("role", "application");
+        el.setAttribute("aria-label", "Paper airplane. Steer with the mouse or the arrow keys, Escape to stop");
+        hud.className = "vc-fly-hud";
+        hud.setAttribute("role", "status");
+        el.append(hud, nose);
+        this.sky = document.createElement("div");
+        this.sky.className = "vc-fly-sky";
+        this.world = document.createElement("div");
+        this.world.className = "vc-fly-world";
+        this.ground = this.o.ground().filter((e): e is HTMLElement => !!e).map(el => ({ el, before: el.getAttribute("style") }));
+        document.body.prepend(this.sky);
+        document.body.append(this.world, el);
+        pixelate(hud);
+        el.focus();
+
+        const W = innerWidth, H = innerHeight, w = W * GROUND, h = H * GROUND, eye = H * .75, top = { x: w / 2, y: h / 2, z: eye * GROUND, way: 0, roll: 0 };
+        for (const g of this.ground) Object.assign(g.el.style, { transformOrigin: "0 0", willChange: "transform", pointerEvents: "none" });
+        let p: Plane = { x: w / 2, y: h * .8, z: 230, way: 0, pitch: 0, roll: 0, speed: 260 }, last = performance.now(), t = 0, rings = 0, over = 0, said = "", ending: Plane & { down: number; } | undefined;
+        this.mouse = { x: 0, y: 0 };
+        const say = (text: string) => { if (text !== said) hud.textContent = said = text; };
+        const add = () => this.addRing(nextRing(this.rings.at(-1)?.ring ?? { ...p, z: 200 }, w, h));
+        const draw = (at: Parameters<typeof view>[0], down: number) => {
+            for (const g of this.ground) g.el.style.transform = view(at, down, W, H, eye, GROUND);
+            this.world!.style.transform = view(at, down, W, H, eye, 1);
+            // the horizon goes along with it
+            this.sky!.style.transform = `translate(${W / 2}px, ${H / 2}px) rotate(${(-at.roll).toFixed(4)}rad) translateY(${(-eye * Math.tan(clamp(down, -1.4, 1.4))).toFixed(1)}px)`;
+        };
+        const mix = (a: number, b: number, k: number) => a + (b - a) * k, soft = (k: number) => k * k * (3 - 2 * k);
+        const LEVEL = .22;   // (looking a bit down, or you'd only see the sky)
+        const step = (now: number) => {
+            if (!this.root) return;
+            this.frame = requestAnimationFrame(step);
+            const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+            last = now;
+            t += dt;
+            if (W !== innerWidth || H !== innerHeight) return this.stop();   // (everything is somewhere else now)
+            if (t < INTRO) {
+                // from how it always looks, down to just above it
+                const k = soft(t / INTRO);
+                say(calm ? "This moves a lot. Escape stops it" : "Steer with your mouse. Fly through the rings!");
+                return draw({ x: mix(top.x, p.x, k), y: mix(top.y, p.y, k), z: mix(top.z, p.z, k), way: 0, roll: 0 }, mix(Math.PI / 2, LEVEL, k));
+            }
+            if (ending) {
+                const k = soft(clamp((t - over) / OUTRO, 0, 1));
+                if (k >= 1) return this.stop();
+                return draw({ x: mix(ending.x, top.x, k), y: mix(ending.y, top.y, k), z: mix(ending.z, top.z, k), way: mix(near(ending.way), 0, k), roll: mix(ending.roll, 0, k) }, mix(ending.down, Math.PI / 2, k));
+            }
+            if (over) {   // you landed: read it, then back
+                if (t > over + 2.2) { ending = { ...p, down: LEVEL - p.pitch }; over = t; }
+                return;
+            }
+            while (this.rings.length < AHEAD) add();
+            const key = (a: string, b: string) => +(this.keys.has(a) || this.keys.has(b)), kx = key("ArrowRight", "d") - key("ArrowLeft", "a"), ky = key("ArrowUp", "w") - key("ArrowDown", "s");
+            const before = p;
+            p = glide(p, { x: kx || this.mouse.x, y: ky || this.mouse.y }, dt, w, h, rings);
+            const got = passed(this.rings[0].ring, before, p);
+            if (got) {
+                this.rings.shift()!.el.remove();
+                if (got === "through") {
+                    rings++;
+                    p = { ...p, speed: Math.min(620, p.speed + 130), z: Math.min(TOP, p.z + 12) };
+                    el.classList.remove("vc-fly-yay");
+                    void el.offsetWidth;
+                    el.classList.add("vc-fly-yay");
+                }
+                this.rings[0]?.el.classList.add("vc-fly-next");
+            }
+            p.z = Math.max(p.z, 14);
+            draw(calm ? { ...p, roll: 0 } : p, LEVEL - p.pitch);
+            nose.style.transform = `translateX(-50%) translateY(${Math.round(p.pitch * -40)}px) rotate(${(p.roll * 14).toFixed(1)}deg)`;
+            if (p.z <= 14) {
+                over = t;
+                el.classList.add("vc-fly-down");
+                return say(this.o.landed(rings));
+            }
+            say(`Rings: ${rings}   Best: ${Math.max(rings, this.o.best())}   Esc to stop${p.z < 70 ? "   Too low! Go through a ring" : ""}`);
+        };
+        // nothing you press or click goes to the chat while you fly
+        window.addEventListener("keydown", this.onKey, true);
+        window.addEventListener("keyup", this.onKey, true);
+        window.addEventListener("blur", this.onBlur);
+        el.addEventListener("pointermove", e => { this.mouse = { x: clamp((e.clientX / W - .5) * 2.4, -1, 1), y: clamp((.5 - e.clientY / H) * 2.4, -1, 1) }; });
+        this.frame = requestAnimationFrame(now => { last = now; step(now); });
+        // (if the page is too busy to draw, or hidden, it still stops in the end)
+        this.timer = window.setInterval(() => { if (document.hidden) this.stop(); }, 1000);
+    }
+
+    private addRing(ring: Ring) {
+        const el = document.createElement("canvas"), g = el.getContext("2d")!, n = 26;
+        el.width = el.height = n;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const d = Math.hypot(x - n / 2 + .5, y - n / 2 + .5);
+            if (d > n / 2 || d < n / 2 - 5) continue;
+            g.fillStyle = d > n / 2 - 1 || d < n / 2 - 4 ? "#120d1c" : x + y < n * .8 ? "#fff3b0" : "#ffd23f";
+            g.fillRect(x, y, 1, 1);
+        }
+        el.className = this.rings.length ? "vc-fly-ring" : "vc-fly-ring vc-fly-next";
+        el.style.width = el.style.height = `${RING * 2}px`;
+        el.style.transform = `translate3d(${ring.x - RING}px, ${ring.y - RING}px, ${ring.z}px) rotateZ(${ring.way}rad) rotateX(-90deg)`;
+        this.world!.append(el);
+        this.rings.push({ ring, el });
+    }
+
+    private onKey = (e: KeyboardEvent) => {
+        e.stopImmediatePropagation();
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (e.type === "keyup") this.keys.delete(key);
+        else if (key === "Escape") this.stop();
+        else this.keys.add(key);
+    };
+    private onBlur = () => this.keys.clear();
+
+    /** puts everything back. Also fine when you aren't flying */
+    stop() {
+        if (!this.root) return;
+        cancelAnimationFrame(this.frame);
+        clearInterval(this.timer);
+        window.removeEventListener("keydown", this.onKey, true);
+        window.removeEventListener("keyup", this.onKey, true);
+        window.removeEventListener("blur", this.onBlur);
+        for (const { el, before } of this.ground) before === null ? el.removeAttribute("style") : el.setAttribute("style", before);
+        this.ground = [];
+        this.rings = [];
+        this.keys.clear();
+        this.root.remove(); this.world?.remove(); this.sky?.remove(); this.style.remove();
+        this.root = this.world = this.sky = undefined;
+        this.was?.focus?.({ preventScroll: true });
+        this.was = undefined;
+    }
+}
+
+/** the front of your own airplane, seen from where you'd sit */
+function paperNose() {
+    const el = document.createElement("canvas"), w = 150, h = 46, g = el.getContext("2d")!;
+    el.width = w; el.height = h;
+    el.className = "vc-fly-nose";
+    const m = w / 2;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const dx = Math.abs(x + .5 - m), wing = 1 + y * 1.6, fold = y * .34;
+        if (dx > wing) continue;
+        g.fillStyle = dx > wing - 1.8 || Math.abs(dx - fold) < .8 && y > 3 ? "#120d1c" : dx < 1 ? "#8f96a8" : dx < fold ? (x < m ? "#c5cad8" : "#aeb5c6") : x < m ? "#ffffff" : "#e6e9f1";
+        g.fillRect(x, y, 1, 1);
+    }
+    // lines, like it's from a notebook
+    for (let y = 10; y < h; y += 7) for (let x = 0; x < w; x++) { const dx = Math.abs(x + .5 - m); if (dx > y * .34 + 2 && dx < y * 1.6 - 1.5) { g.fillStyle = "#a9c8ff"; g.fillRect(x, y, 1, 1); } }
+    return el;
+}
+
+const CSS = `
+.vc-fly { position: fixed; inset: 0; z-index: 10002; overflow: hidden; outline: none; cursor: crosshair; user-select: none; touch-action: none; }
+.vc-fly-hud { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); padding: 8px 14px; background: #2a2438; color: #fff6fb; white-space: pre-wrap; text-align: center; box-shadow: 0 -4px #120d1c, 0 4px #120d1c, -4px 0 #120d1c, 4px 0 #120d1c; }
+.vc-fly-down .vc-fly-hud { top: 40%; font-size: 30px; padding: 16px 24px; }
+.vc-fly-nose { position: absolute; left: 50%; bottom: -26px; width: 600px; height: 184px; transform: translateX(-50%); transform-origin: 50% 100%; image-rendering: pixelated; pointer-events: none; }
+.vc-fly-yay .vc-fly-hud { animation: vc-fly-yay .4s steps(4); }
+@keyframes vc-fly-yay { from { background: #d6487e; color: #ffe08a; } }
+.vc-fly-sky { position: fixed; left: -300vmax; top: -900vmax; width: 600vmax; height: 1800vmax; z-index: -1; pointer-events: none; will-change: transform; background: linear-gradient(#5fa8e8 0 calc(50% - 45vh), #7cbcf0 0 calc(50% - 26vh), #9dd0f7 0 calc(50% - 11vh), #c4e4fb 0 50%, #86b98a 0); }
+.vc-fly-world { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 9999; transform-style: preserve-3d; transform-origin: 0 0; pointer-events: none; }
+.vc-fly-ring { position: absolute; left: 0; top: 0; image-rendering: pixelated; opacity: .55; }
+.vc-fly-ring.vc-fly-next { opacity: 1; }
+`;

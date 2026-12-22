@@ -15,7 +15,8 @@ import { withoutLetter } from "./fishes";
 import { drawWriting, fullMoon, moon, moonBunny, tinyFedora, WRITINGS } from "./moon";
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
-import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { BODY, MECH, mechArm, mechAt, mechBody, mechInside, mechLeg, mechOops, mechScrap, mechSpot } from "./mech";
+import { paperPlane, DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 // the order is in everyone's look codes, so new ones go at the very end
@@ -307,7 +308,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { /** no name: it would be over the other one's face */ nameless?: boolean; fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 /** how often an animal trips you, or yours climbs the tree, when it comes that close */
 const CHANCE = .2;
 
@@ -511,6 +512,31 @@ const DUOS = {
         const p = Math.min(1, (i - sneeze) / 9);
         return { sprite: [p < 1 ? "alert" : "tired", 0], x: sway(sneeze) * (1 - p) + x * p, y: -top * (1 - p * p), hop: p < 1 ? Math.sin(p * Math.PI) * 12 : i > sneeze + 20 ? bounce(i, 4) : 0, icon: p < 1 ? me.index ? "shock" : "sleepy" : i < sneeze + 20 ? me.index ? "bonk" : "confused" : "laugh" };
     },
+    // a robot made of boxes: the one who started it does the arms, the other one the legs. The robot itself is in emote()
+    mech(i, me) {
+        const M = MECH, oops = mechOops(me.luck), home = me.side * 32;
+        if (i >= M.END) return;
+        const r = mechAt(i, { dir: me.dir, luck: me.luck, room: Math.min(1, me.track / 100) }), enter = me.first ? M.ON : M.IN;
+        if (i < enter) return { sprite: ["alert", 0], x: home, hop: i < M.BODY + 4 ? bounce(i, 6) : 0, icon: i > M.LEGS && i < M.BODY + 5 ? "sparkle" : undefined };
+        const seat = me.first ? -35 : -8;   // looking out of the top, or through the hole
+        if (i < enter + 7) { const p = (i - enter) / 7; return { sprite: ["alert", 0], x: home * (1 - p), y: seat * p, hop: Math.sin(p * Math.PI) * 38, nameless: !me.first }; }
+        if (i < M.CRASH) {
+            const feet = mechSpot(0, seat, r.lean), pose = (p: Partial<Pose>): Pose => ({ sprite: ["idle", 0], x: r.x + feet.x, y: feet.y - (r.legs[0] || r.legs[1] ? 1 : 0), fall: Math.round(r.lean), nameless: !me.first, ...p }), t = i - M.OOPS;
+            if (i < M.WALK) return pose({ sprite: ["alert", 0], icon: me.first && i > M.ARMS + 5 ? "sparkle" : undefined });
+            if (i < M.STOP) return pose({ icon: me.first ? "laugh" : undefined });
+            if (i < M.BACK) return pose({ sprite: ["alert", 0], icon: me.first ? "bulb" : undefined });
+            if (i < M.OOPS) return pose({ sprite: ["alert", 0], icon: me.first ? "angry" : undefined });   // no, the other way!
+            if (i < M.RUN) {
+                if (oops === 0) return pose(me.first ? { sprite: [t % 8 < 4 ? "alert" : "tired", 0], icon: t > 5 ? "bonk" : undefined } : { sprite: ["idle", 0] });
+                if (oops === 1) return pose({ sprite: ["tired", 0], icon: me.first ? "confused" : undefined });
+                return pose({ sprite: ["alert", 0], icon: me.first ? t < 6 ? undefined : t < 14 ? "shock" : "dots" : undefined });
+            }
+            return pose({ sprite: ["alert", 0], icon: me.first ? "shock" : undefined });
+        }
+        // thrown out of it
+        const end = mechAt(M.CRASH, { dir: me.dir, luck: me.luck, room: Math.min(1, me.track / 100) }).x, p = Math.min(1, (i - M.CRASH) / 9), from = me.first ? 35 : 10, to = me.first ? 46 : -26;
+        return { sprite: [p < 1 ? "alert" : i < M.END - 20 ? "tired" : "idle", 0], x: end + me.dir * (from + (to - from) * p), y: 0, hop: p < 1 ? Math.sin(p * Math.PI) * 24 : i > M.CRASH + 26 ? bounce(i, 5) : 0, icon: p < 1 ? "shock" : i < M.CRASH + 24 ? "bonk" : "laugh" };
+    },
     // a bomb goes round, faster and faster
     potato(i, me) {
         const { at, boom, loser } = potato(me.luck, me.count), [x, y] = circle(me.index, me.count);
@@ -558,7 +584,7 @@ export type DuoName = keyof typeof DUOS | "chase";
 export const DUO_NAMES = [...Object.keys(DUOS), "chase"] as DuoName[];
 const ALONE: Record<DuoName, EmoteName> = {   // when the friend isn't here
     scarf: "love", hug: "love", kiss: "love", highfive: "jump", boop: "confused", pat: "love", cuddle: "nap", waltz: "spin",
-    leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", picnic: "jump", letter: "sparkle", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
+    mech: "confused", leapfrog: "jump", fight: "angry", race: "zoomies", rps: "confused", chase: "zoomies", snowball: "confused", beam: "angry", senpai: "love", nuzzle: "purr", rain: "cry", picnic: "jump", letter: "sparkle", flower: "love", pillow: "angry", stack: "jump", potato: "shock",
     pyramid: "jump", conga: "dance", dragon: "dance",
 };
 
@@ -1160,6 +1186,7 @@ class Cat {
         }
         if (p.flower) this.bloom = Date.now() + 120_000;
         this.sooty(!!p.soot);
+        this.tag.style.visibility = p.nameless ? "hidden" : "";
         if (p.swing === undefined) { this.pillow?.remove(); this.pillow = undefined; }
         else {
             if (!this.pillow) {
@@ -1347,6 +1374,7 @@ class Cat {
 
     private endEmote() {
         if (this.taken) this.gone(false);
+        this.tag.style.visibility = "";
         this.flat = this.tilt = 0;
         this.hideBehind(0, false);
         if (this.sunk) this.sinkIn();
@@ -3727,7 +3755,7 @@ export class Cats {
         all.sort((a, b) => a.x - b.x);
         const order = ids.map(x => this.cats.get(x)!);
         if (name === "pyramid") all.splice(0, 3, ...[all.filter(c => c !== first)[0], first, all.filter(c => c !== first)[1]]);
-        const roomX = name === "dragon" ? DRAGON.WIDE + 30 : name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : name === "rain" ? 14 * all.length + 80 : name === "picnic" ? 17 * all.length + 50 : 0, roomY = name === "dragon" ? DRAGON.TALL + 55 : name === "conga" ? 85 : name === "rain" ? 90 : 60, tall = name === "stack" ? 21 * all.length + 10 : 0;
+        const roomX = name === "dragon" ? DRAGON.WIDE + 30 : name === "conga" ? 130 : name === "snowball" || name === "potato" ? 105 : name === "beam" ? 135 : name === "mech" ? 120 : name === "rain" ? 14 * all.length + 80 : name === "picnic" ? 17 * all.length + 50 : 0, roomY = name === "dragon" ? DRAGON.TALL + 55 : name === "conga" ? 85 : name === "rain" ? 90 : 60, tall = name === "stack" ? 21 * all.length + 10 : name === "mech" ? 80 : 0;
         const middle = (v: number[], room: number, size: number) => Math.min(Math.max(room, v.reduce((x, y) => x + y, 0) / v.length), size - room);
         const x = middle(all.map(c => c.x), Math.max(roomX, 16 + gap * (all.length - 1) / 2), wide()), y = Math.max(Math.min(tall, high() - 30), middle(all.map(c => c.y), roomY, high()));
         const spots = all.map((c, i) => ({ c, x: x + (i - (all.length - 1) / 2) * gap, y }));
@@ -3745,6 +3773,7 @@ export class Cats {
                     s.c.act(x, y, i => duo(i, role));
                 });
                 if (name === "dragon") this.dragon(order, x, y);
+                if (name === "mech") this.mech(order, x, y, { dir, luck: Math.floor(luck / 2), room: Math.min(1, Math.max(60, track) / 100) });
                 if (name === "beam") {
                     const hit = order[1], way = Math.sign(hit.x - first.x) || 1, fx = x - way * 78, off = { x: -300, y: 0 };
                     for (const [n, size] of [3, 5, 7, 9].entries()) this.play(orb(size), i => i >= 46 || !first.playing ? undefined
@@ -3811,6 +3840,61 @@ export class Cats {
                 }
             }
         });
+    }
+
+    /** the boxes. (The animals in it are in DUOS) */
+    private mech(order: Cat[], x: number, y: number, way: Parameters<typeof mechAt>[1]) {
+        const M = MECH, ground = y + 13, off = { x: -900, y: 0 }, here = () => order.every(c => c.playing && c.el.isConnected), oops = mechOops(way.luck);
+        const end = mechAt(M.CRASH, way).x;
+        /** dx, dy: where its middle is, from between the feet. from: when it drops down. fly: how far it's thrown when the robot breaks */
+        const piece = (el: HTMLCanvasElement, from: number, fly: number, at: (i: number, r: ReturnType<typeof mechAt>) => { dx: number; dy: number; turn?: number; }, lies = el.height / 2 - 1) => this.play(el, i => {
+            if (i >= M.END || !here()) return;
+            if (i < from) return off;
+            const r = mechAt(Math.min(i, M.CRASH), way), { dx, dy, turn = 0 } = at(Math.min(i, M.CRASH), r), s = mechSpot(dx, dy, r.lean);
+            const a = { x: x + r.x + s.x, y: ground + s.y - Math.max(0, from + 5 - i) * 24, turn: r.lean + turn };
+            if (i < M.CRASH) return a;
+            const p = Math.min(1, (i - M.CRASH) / 8);
+            el.style.opacity = `${Math.min(1, (M.END - i) / 8)}`;
+            return { x: a.x + (x + end + way.dir * fly - a.x) * p, y: a.y + (ground - lies - a.y) * p - Math.sin(p * Math.PI) * 26, turn: a.turn + p * (fly * 4 - a.turn % 90) };
+        });
+        const inside = mechInside();
+        piece(inside, M.BODY, 12, () => ({ dx: 0, dy: -9 - BODY.h / 2 }));
+        this.root?.prepend(inside);   // behind them
+        for (const side of [0, 1]) piece(mechLeg(), M.LEGS + side * 2, side ? 62 : -44, (_, r) => ({ dx: side ? 10 : -9, dy: -5 - r.legs[side] }));
+        piece(mechBody(), M.BODY, 12, () => ({ dx: 0, dy: -9 - BODY.h / 2 }));
+        for (const side of [0, 1]) {
+            const arm = mechArm(), falls = M.OOPS + 6;
+            let dropped: { x: number; y: number; } | undefined;
+            piece(arm, M.ARMS - 4 + side * 2, side ? 84 : -62, (_, r) => ({ dx: (side ? 1 : -1) * (r.flip ? 12 : BODY.w / 2 + 2), dy: -36, turn: (side ? -1 : 1) * r.arms[side] }), 5);
+            if (oops !== 2 || side) continue;
+            // this one falls off, and stays there
+            const toy = this.toys.at(-1)!, before = toy.at;
+            toy.at = i => {
+                const p = before(i);
+                if (!p || i < falls) return p;
+                dropped ??= { x: p.x, y: p.y };
+                const t = Math.min(1, (i - falls) / 6);
+                return { x: dropped.x - 8 * t, y: dropped.y + (ground - 4 - dropped.y) * t * t, turn: 90 };
+            };
+        }
+        for (const n of [0, 1, 2]) this.play(n ? snowball(n > 1) : mechScrap(), i => i >= M.END || !here() ? undefined : i < M.CRASH || n && i > M.CRASH + 6 ? off
+            : n ? { x: x + end + way.dir * 20 + (n > 1 ? 1 : -1) * (i - M.CRASH) * 7, y: ground - 6 - (i - M.CRASH) * 2 } : { x: x + end + way.dir * 24, y: ground - 3 });
+    }
+
+    /** a paper airplane takes off, does a loop and flies away */
+    paperPlane(id: string) {
+        const cat = this.cats.get(id);
+        if (!cat || cat.asleep) return;
+        const el = paperPlane(), { x, y } = cat, way = x < wide() / 2 ? 1 : -1;
+        this.play(el, i => {
+            if (i >= 60) return;
+            const loop = Math.min(1, Math.max(0, (i - 12) / 16)) * Math.PI * 2, along = i < 12 ? i * 7 : i < 28 ? 84 : 84 + (i - 28) * 11;
+            el.style.opacity = `${Math.min(1, (60 - i) / 8)}`;
+            const p = { x: x + way * (10 + along + Math.sin(loop) * 34), y: y - 14 - i * 1.5 - (1 - Math.cos(loop)) * 34 };
+            const turn = -way * loop * 180 / Math.PI - way * 8;
+            return { ...p, turn: way > 0 ? turn : turn + 180 };
+        });
+        if (!cat.busy) cat.emote("sparkle");
     }
 
     // whoever is there first waits for the others

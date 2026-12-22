@@ -9,6 +9,7 @@
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
+import { FULL, polaroid } from "./album";
 import { MAX_FEEDBACK, Step } from "./welcome";
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { drawnFish } from "./fishes";
@@ -176,20 +177,6 @@ class Card {
     close() { this.el.remove(); }
 }
 
-/** a white frame around it, with something written on it */
-function polaroid(shot: HTMLCanvasElement, caption: string) {
-    const el = document.createElement("canvas"), g = el.getContext("2d")!, S = 6, edge = 4, bottom = 15;
-    el.width = (shot.width + edge * 2) * S; el.height = (shot.height + edge + bottom) * S;
-    g.fillStyle = "#fbf8f1"; g.fillRect(0, 0, el.width, el.height);
-    g.imageSmoothingEnabled = false;
-    g.drawImage(shot, edge * S, edge * S, shot.width * S, shot.height * S);
-    g.strokeStyle = "#00000030"; g.lineWidth = 2; g.strokeRect(edge * S, edge * S, shot.width * S, shot.height * S);
-    g.fillStyle = "#3b3340"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = `${6.5 * S}px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive`;
-    g.fillText(caption, el.width / 2, el.height - bottom * S / 2, el.width - edge * 2 * S);
-    return el;
-}
-
 export class Games {
     private root = document.createElement("div");
     private style = document.createElement("style");
@@ -255,9 +242,11 @@ export class Games {
     }
 
     /** three pictures: [left], who's on it, and the date */
-    photo(shots: HTMLCanvasElement[], caption: string) {
+    photo(shots: HTMLCanvasElement[], caption: string, album?: { added: Promise<number | undefined>; open: () => void; }) {
         const card = new Card(this.root, "📸 Your photos!"), polaroids = shots.map(s => polaroid(s, caption));
-        let n = 0;
+        let n = 0, kept = "";
+        const count = () => card.say(`${n + 1} of ${shots.length}${kept}`);
+        void album?.added.then(got => { kept = got === shots.length ? ". They're in your album too!" : got ? `. Only ${got} fit in your album` : got === 0 ? `. ${FULL}` : ". Couldn't put them in your album"; count(); });
         const show = () => {
             const el = polaroids[n];
             card.extra?.remove();
@@ -265,10 +254,10 @@ export class Games {
             el.className = "vc-cat-polaroid";
             el.setAttribute("role", "img");
             el.setAttribute("aria-label", `${caption}, photo ${n + 1} of ${shots.length}`);
-            card.say(`${n + 1} of ${shots.length}`);
+            count();
         };
         const file = () => new Promise<File>((ok, no) => polaroids[n].toBlob(b => b ? ok(new File([b], `oneko-photo-${Date.now()}.png`, { type: "image/png" })) : no(new Error("no picture")), "image/png"));
-        card.buttons(["Next", "", () => { n = (n + 1) % shots.length; show(); }], ["Share", "vc-cat-yes", async () => this.o.share(await file()), "Puts it in the chat you have open. You still press send yourself"], ["Save", "", async () => this.o.save(await file())], ["Close", "", () => card.close()]);
+        card.buttons(["Next", "", () => { n = (n + 1) % shots.length; show(); }], ["Share", "vc-cat-yes", async () => this.o.share(await file()), "Puts it in the chat you have open. You still press send yourself"], ["Save", "", async () => this.o.save(await file())], ...album ? [["Album", "", () => { card.close(); album.open(); }] as [string, string, () => void]] : [], ["Close", "", () => card.close()]);
         show();
     }
 

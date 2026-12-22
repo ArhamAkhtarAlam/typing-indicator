@@ -540,3 +540,5 @@ export function treat(dish: number, how: number) {
 export const dough = () => picture(["......########......", "...###dddddddd###...", ".##dddddddddddddd##.", "#ddddoddddddddddddd#", "#dddddddddddddodddd#", ".##dddddddddddddd##.", "...###dddddddd###...", "......########......"], { ...COLOURS, d: "#fbe7b8" });
 /** smoke, or flour */
 export const puff = (flour: boolean) => picture(["...####...", ".##oooo##.", "#oooooooo#", "#oooooooo#", "#ooooowww#", ".##wwww##.", "...####..."], { "#": flour ? "#cfc6ba" : "#3a3a40", o: flour ? "#fffdf6" : "#77777f", w: flour ? "#eee6d8" : "#5b5b62" });
+/** seen from the side, flying to the right */
+export const paperPlane = () => picture(["##..............", "#o###...........", ".#ooo###........", ".#wooooo###.....", "..#wwoooooo###..", "...#gwwwwwwwww##", "..#wg########...", ".#www#..........", ".####..........."]);
