@@ -395,21 +395,24 @@ function tutorial() {
     settings.store.toured ||= "started";
     games?.guide(steps(), what => { if (what === "dress") wardrobe.show(); else if (!picker.open) picker.toggle(); }, () => { settings.store.toured = "done"; });
 }
-/** only for new people, not for everyone who had this before the tutorial existed */
+/** The tutorial for new people (not for everyone who had this before it existed), and once after every update what's new */
 function welcome() {
-    const s = settings.store;
-    if (s.toured === "done") return;
+    const s = settings.store, fresh = !s.toured;
+    if (s.toured === "done") return showNews();
     const before = s.token || s.coins !== START_COINS || s.animal !== "cat" || s.coat !== "white" || s.outfit !== "own" || Object.keys(s.versions ?? {}).length || s.tree || s.tank?.length;
-    if (!s.toured && before) { s.toured = "done"; return; }
+    if (!s.toured && before) { s.toured = "done"; return showNews(); }
     s.toured = "started";
+    if (fresh) s.seenNews = VERSION;   // everything is new to them
+    // someone who left the tutorial open last time isn't new: the news first, or they'd never see it
+    else if (showNews(() => { if (s.toured !== "done") tutorial(); })) return;
     tourTimer = window.setTimeout(tutorial, 6000);   // Discord may still be loading
 }
 let newsTimer = 0;
-/** once after every update */
-function showNews() {
+/** true = there is some */
+function showNews(then?: () => void) {
     const s = settings.store, news = newsSince(s.seenNews ?? 0);
-    if (s.toured !== "done") s.seenNews = VERSION;   // everything is new to them
-    else if (news.length) newsTimer = window.setTimeout(() => games?.whatsNew(news, () => { s.seenNews = VERSION; }), 6000);
+    if (news.length) newsTimer = window.setTimeout(() => games?.whatsNew(news, () => { s.seenNews = VERSION; then?.(); }), 6000);
+    return !!news.length;
 }
 /** like typing it, but what it says about it comes back instead of going in the chat */
 function runCommand(command: string) {
@@ -1459,7 +1462,6 @@ export default definePlugin({
         awaitMidnight();
         if (settings.store.habit?.normal > 0) pace.habit = { ...settings.store.habit };
         welcome();
-        showNews();
         firstLook = window.setTimeout(() => void lookForUpdate(), 60_000);
         updateTimer = window.setInterval(() => void lookForUpdate(), 6 * 3_600_000);
         window.addEventListener("focus", wakeUp);
