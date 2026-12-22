@@ -110,6 +110,10 @@ const CSS = `
 .vc-cat-card.vc-cat-paper { background: #fff8e7; color: #3b2f2f; max-width: 380px; }
 .vc-cat-paper p { margin: 8px 2px 4px; max-height: 40vh; overflow: auto; white-space: pre-wrap; text-align: left; user-select: text; }
 #vc-cat-games:has(.vc-cat-tour) { z-index: 10001; }
+.vc-cat-news { max-height: 56vh; margin-top: 6px; overflow-y: auto; text-align: left; }
+.vc-cat-news span { color: #ffe08a; }
+.vc-cat-news ul { margin: 2px 0 8px; padding-left: 20px; list-style: square; }
+.vc-cat-news li { margin: 4px 0; font-family: VcPixel, var(--font-primary, sans-serif); font-size: 20px; line-height: 21px; }
 .vc-cat-plate { display: block; margin: 6px auto 0; width: 80px; image-rendering: pixelated; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
@@ -293,6 +297,21 @@ export class Games {
         this.news?.close();
         const card = this.news = new Card(this.root, title, text);
         card.buttons([yes, "vc-cat-yes", () => { close(); click(); }], [no, "", close]);
+    }
+    private added?: Card;
+    /** what the update added. done: you closed it */
+    whatsNew(news: [version: number, added: string[]][], done: () => void) {
+        this.added?.close();
+        const card = this.added = new Card(this.root, "What's new"), list = document.createElement("div");
+        list.className = "vc-cat-news";
+        for (const [version, added] of news) {
+            const head = document.createElement("span"), ul = document.createElement("ul");
+            head.textContent = `Version ${version}`;
+            ul.append(...added.map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
+            list.append(head, ul);
+        }
+        card.text.before(list);
+        card.buttons(["Nice!", "vc-cat-yes", () => { card.close(); if (this.added === card) this.added = undefined; done(); }]);
     }
     private tour?: Card;
     /** one card after the other. done: also when they skip it */

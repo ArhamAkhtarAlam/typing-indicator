@@ -48,10 +48,10 @@ import { BAKED, DECOS, decoSeed, DISHES, isBobber, readDecos } from "./things";
 import { change, changeSeed, CHUNKS, chunkOf, Change, hangSeedAt, isFull, LIGHTS, loadChanges, looksLike, mergeChanges, mergeTrees, readChanges, readTree, saveChanges, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { aFood, foodName, foodOf, foodSeed, Fridge, isFood, MAX_FRIDGE, offerText, plate, readFood, worth } from "./fridge";
-import { fullMoon, knowsHat } from "./moon";
+import { fullMoon, readSky, skySeed, starsFor } from "./moon";
 import { newHabit, Pace } from "./pace";
 import { feedbackUrl, steps } from "./welcome";
-import { FriendVersion, readVersion, VERSION, versionList, versionSeed } from "./versions";
+import { FriendVersion, NEWS, newsSince, readVersion, VERSION, versionList, versionSeed } from "./versions";
 import { Look, MAX_SAVED, Saved, Wardrobe } from "./wardrobe";
 
 type SentEmote = import("./native").SentEmote;
@@ -101,7 +101,7 @@ const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
 const RED = /^\s*!emote\s+(?:red\s*)?(?:envelopes?|packets?|hongbao)\b([\s\S]*)$/i;
 // "!emote versions": who has the newest one? "!emote update" gets it
-const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update|tutorial|feedback)\s*$/i;
+const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update|tutorial|feedback|news|whats?new)\s*$/i;
 // "!emote fridge", "!emote eat pizza", "!emote give cake @friend", "!emote sell cookies 20 @friend"
 const FOOD = /^\s*!emote\s+(fridge|eat|give|sell)\b(.*)$/i;
 const LATER = "That one is for Lunar New Year. It comes out on January 2!";
@@ -182,6 +182,7 @@ const settings = definePluginSettings({
     habit: { type: OptionType.CUSTOM, default: newHabit() },
     // (not shown) the tutorial: "" = never started, "started" or "done"
     toured: { type: OptionType.CUSTOM, default: "" },
+    seenNews: { type: OptionType.CUSTOM, default: 0 },   // which version's news you saw last
     versions: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     voice: { type: OptionType.BOOLEAN, description: "Animals wear headphones while their owner is in a voice chat, and their mouth moves when they talk", default: true, onChange: () => showVoices() },
     bed: {
@@ -397,6 +398,13 @@ function welcome() {
     s.toured = "started";
     tourTimer = window.setTimeout(tutorial, 6000);   // Discord may still be loading
 }
+let newsTimer = 0;
+/** once after every update */
+function showNews() {
+    const s = settings.store, news = newsSince(s.seenNews ?? 0);
+    if (s.toured !== "done") s.seenNews = VERSION;   // everything is new to them
+    else if (news.length) newsTimer = window.setTimeout(() => games?.whatsNew(news, () => { s.seenNews = VERSION; }), 6000);
+}
 /** like typing it, but what it says about it comes back instead of going in the chat */
 function runCommand(command: string) {
     let said: string | undefined;
@@ -506,7 +514,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     } else if (name === "seek") cats?.seek(whose, friends[0] ?? whose);
     else if (name === "joinbox") { if (friends[0]) cats?.joinBox(whose, friends[0]); }
     else if (name === "boxnap") cats?.boxNap(whose);
-    else if (name === "stargaze") cats?.stargaze(whose);
+    else if (name === "stargaze") cats?.stargaze(whose, "stars", 0, readSky(seed));
     else if (name === "version") { if (whose !== "me") gotVersion(whose, seed); }
     else if (name === "lanterns") cats?.lanterns(whose);
     else if (name === "fireworks") cats?.fireworks(whose);
@@ -994,7 +1002,11 @@ function awaitMidnight() {
         }, Math.max(0, at - Date.now()));
     }, Math.max(0, left - 15_000));
 }
-const hatted = (id: string) => knowsHat(UserStore.getUser(id === "me" ? AuthenticationStore.getId() : id)?.username);
+const starsOf = (id: string) => {
+    const user = UserStore.getUser(id === "me" ? AuthenticationStore.getId() : id) as any;
+    return starsFor(user?.username, user?.globalName);
+};
+const hatted = (id: string) => (starsOf(id) & 1) > 0;
 /** one a day, and a special one when the real moon is full */
 function mooncake() {
     const day = new Date().toDateString();
@@ -1069,7 +1081,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
-        "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one",
+        "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one, and **`!emote news`** says what it added",
         "**`!emote feedback`**: tell us an idea or what's broken. **`!emote tutorial`**: the little tour again",
         "**`!pet @friend`**: gives their animal hearts",
         "**`!hide 1m`** / **`!unhide`**: hides all the animals for a while, only on your screen",
@@ -1078,6 +1090,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     const about = msg.content.match(VERSIONS)?.[1].toLowerCase();
     if (about === "update") { void lookForUpdate(true); return { cancel: true }; }
     if (about === "tutorial") { tutorial(); return { cancel: true }; }
+    if (about && /new/.test(about)) { hide(0); games?.whatsNew(NEWS.slice(0, 3), () => { settings.store.seenNews = VERSION; }); return { cancel: true }; }
     if (about === "feedback") { feedback(); return { cancel: true }; }
     if (about) return say(versions());
     const tankCmd = msg.content.match(TANK);
@@ -1314,7 +1327,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     }
     // already in one, but the other kind: keeps the time it had left, and changes
     if (m.name === "box" && !friends.length && !m.seconds && cats?.boxOf("me") && cats.fortOf("me") !== m.fort) m.seconds = Math.max(10, cats.boxOf("me") / 1000);
-    const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && friends.length ? "joinbox" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds || m.fort ? boxSeed(m.seconds, m.fort) : newSeed();
+    const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && friends.length ? "joinbox" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds || m.fort ? boxSeed(m.seconds, m.fort) : name === "stargaze" ? skySeed(cats?.starsHere() ?? 0, newSeed()): newSeed();
     const go = () => {
         perform("me", name, friends, seed);
         if (settings.store.multiplayer !== "off") {
@@ -1358,7 +1371,8 @@ export default definePlugin({
         cats.changeTree(treeChanges());
         if (!settings.store.treeAway && readTree(settings.store.tree)) cats.showTree(readTree(settings.store.tree));
         cats.onPet = id => petted.add(id);
-        cats.onMenu = (x, y) => picker.toggle(x, y);
+        cats.onMenu = () => picker.toggle();
+        cats.aside = (x, y) => picker.aside(x, y);
         cats.onMelt = id => doAndTell("melt", id === "me" ? [] : [id], newSeed());
         cats.onJoin = id => { const said = runCommand(`!emote fish <@${id}>`); if (said) showToast({ text: said, variant: "default" }); };
         cats.onFound = (hider, tenths) => {
@@ -1403,7 +1417,7 @@ export default definePlugin({
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
         };
-        cats.hatted = hatted;
+        cats.starsOf = starsOf;
         cats.onMoon = () => {
             const seed = newSeed();
             perform("me", "moonbunny", [], seed);
@@ -1427,6 +1441,7 @@ export default definePlugin({
         awaitMidnight();
         if (settings.store.habit?.normal > 0) pace.habit = { ...settings.store.habit };
         welcome();
+        showNews();
         firstLook = window.setTimeout(() => void lookForUpdate(), 60_000);
         updateTimer = window.setInterval(() => void lookForUpdate(), 6 * 3_600_000);
         window.addEventListener("focus", wakeUp);
@@ -1455,6 +1470,7 @@ export default definePlugin({
         toldVersion = 0;
         clearInterval(updateTimer);
         clearTimeout(tourTimer);
+        clearTimeout(newsTimer);
         clearTimeout(firstLook);
         treeDue = 0;
         letters.forEach(l => clearTimeout(l.timer));

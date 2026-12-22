@@ -19,7 +19,7 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
     ["Play", "Some work alone, some need a friend", [
         ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1], ["trip", "trip", 0],
         ["power up", "powerup", -1], ["clones", "clones", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0],
-        ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1], ["versions", "versions", -1], ["update", "update", -1], ["tutorial", "tutorial", -1]]],
+        ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1], ["versions", "versions", -1], ["update", "update", -1], ["what's new", "news", -1], ["tutorial", "tutorial", -1]]],
     ["Games", "Your friend has to click Yes first", [
         ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
     ["Bake", "Your friend has to click Yes first. Then you make it together", [
@@ -58,8 +58,8 @@ export class EmotePicker {
 
     get open() { return !!this.root; }
 
-    /** x, y: where you clicked. Again closes it */
-    toggle(x?: number, y?: number) {
+    /** in the corner, or where you dragged it. Again closes it */
+    toggle() {
         if (this.root) return this.close();
         document.head.append(this.style);
         const el = this.root = document.createElement("div");
@@ -80,7 +80,7 @@ export class EmotePicker {
         this.draw();
         pixelate(el);
         const w = el.offsetWidth, h = el.offsetHeight;
-        this.place(x === undefined ? this.at?.x ?? innerWidth - w - 28 : x + 30, y === undefined ? this.at?.y ?? innerHeight - h - 110 : y - h / 2);
+        this.place(this.at?.x ?? innerWidth - w - 28, this.at?.y ?? innerHeight - h - 110);
         // friends come and go
         this.timer = window.setInterval(() => { if (this.who() !== this.shown) this.draw(); }, 1000);
         el.querySelector<HTMLElement>(".vc-emo-tabs [aria-selected=true]")?.focus();
@@ -91,6 +91,16 @@ export class EmotePicker {
         this.root?.remove();
         this.root = undefined;
         this.style.remove();
+    }
+
+    /** your mouse is on the window: where your animal should wait, so nothing covers it. On the side with the most room */
+    aside(x: number, y: number) {
+        const r = this.root?.getBoundingClientRect();
+        if (!r || x < r.left || x > r.right || y < r.top || y > r.bottom) return undefined;
+        const left = r.left, right = innerWidth - r.right, side = Math.max(left, right);
+        if (side < 90) return { x: r.left + r.width / 2, y: r.top > innerHeight - r.bottom ? r.top / 2 : (r.bottom + innerHeight) / 2 };   // (a tiny window)
+        const away = Math.min(130, side / 2);
+        return { x: left >= right ? left - away : r.right + away, y: r.top + r.height * .6 };
     }
 
     private who() { return this.o.friends().map(f => f.id + f.name).join(); }

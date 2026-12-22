@@ -12,7 +12,7 @@ import { SPRITE } from "./sprite";
 import { loadFont } from "./pixel";
 import { climbSeed, emptyTree, Change, hangSeed, isFull, isNewer, LIGHTS, lightLayers, looksLike, mergeTrees, nextRound, noChanges, ornament, readClimb, readHang, SPOTS, STAR, Tree, TREE, treePicture } from "./tree";
 import { withoutLetter } from "./fishes";
-import { drawNameStars, fullMoon, NAME_STARS, moon, moonBunny, tinyFedora } from "./moon";
+import { drawWriting, fullMoon, moon, moonBunny, tinyFedora, WRITINGS } from "./moon";
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
 import { DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
@@ -2367,7 +2367,9 @@ export class Cats {
     private wishing = 0;
     /** everyone here sits together and looks up at the stars. Now and then a shooting star: they make a wish. At the end they fall asleep */
     onMoon?: () => void;
-    hatted?: (id: string) => boolean;
+    starsOf?: (id: string) => number;
+    /** who's here that the stars know */
+    starsHere() { return [...this.cats.keys()].reduce((all, id) => all | (this.starsOf?.(id) ?? 0), 0); }
     private moonAt?: { x: number; y: number; };
     /** gift: it's for you */
     moonVisit(id: string, gift?: () => void, fancy = false) {
@@ -2412,7 +2414,7 @@ export class Cats {
         this.stargaze(id, "countdown", at);
         return true;
     }
-    stargaze(id: string, what: "stars" | "lanterns" | "fireworks" | "countdown" = "stars", at = 0) {
+    stargaze(id: string, what: "stars" | "lanterns" | "fireworks" | "countdown" = "stars", at = 0, also = 0) {
         const lanterns = what === "lanterns", party = what === "fireworks" || what === "countdown";
         const first = this.cats.get(id);
         if (!first || this.hidden) return;
@@ -2481,18 +2483,20 @@ export class Cats {
             });
         }
         if (lanterns) return;
-        if ([...this.cats.keys()].some(id => this.hatted?.(id))) {
-            const el = document.createElement("canvas"), at = { x: cx + 62, y: cy - 180 }, start = longest + 50;
-            el.width = NAME_STARS.w; el.height = NAME_STARS.h;
+        const stars = also | this.starsHere();
+        WRITINGS.forEach((w, n) => {
+            if (!(stars & 1 << n)) return;
+            const el = document.createElement("canvas"), at = { x: cx + w.x, y: cy + w.y }, start = longest + 50;
+            el.width = w.w; el.height = w.h;
             this.play(el, i => {
                 if (this.skyAt !== began || i > total) return undefined;
                 const k = i - start;
-                if (k >= 0 && k <= NAME_STARS.steps) drawNameStars(el, k);
-                if (k === NAME_STARS.steps) this.wishing = 20;
-                el.style.opacity = `${Math.max(0, Math.min(1, (total - i) / 20)) * (k > NAME_STARS.steps && k % 24 < 4 ? .7 : 1)}`;
+                if (k >= 0 && k <= w.steps) drawWriting(el, w, k);
+                if (k === w.steps) this.wishing = 20;
+                el.style.opacity = `${Math.max(0, Math.min(1, (total - i) / 20)) * (k > w.steps && k % 24 < 4 ? .7 : 1)}`;
                 return at;
             });
-        }
+        });
         // shooting stars
         let next = longest + 40;
         this.play(document.createElement("i"), i => {
@@ -3563,18 +3567,19 @@ export class Cats {
     get here() { return [...this.cats.keys()]; }
 
     private onMouse = (e: MouseEvent) => {
-        const mx = e.clientX / scale, my = e.clientY / scale;
+        const mine = this.cats.get("me"), aside = mine && !mine.dodging && this.laser?.owner !== mine ? this.aside?.(e.clientX, e.clientY) : undefined;
+        const mx = (aside?.x ?? e.clientX) / scale, my = (aside?.y ?? e.clientY) / scale;
         this.mouse = { x: Math.min(1, Math.max(0, mx / wide())), y: Math.min(1, Math.max(0, my / high())) };
-        const mine = this.cats.get("me");
         if (mine) { mine.tx = mx; mine.ty = my; mine.since = Date.now(); if (this.laser?.owner === mine) this.laser.el.style.transform = `translate(${mx}px, ${my}px)`; }
-        if (this.hidden || mine?.dodging) return;
+        if (this.hidden || mine?.dodging || aside) return;
         this.petting(mx, my);
         this.spinning(e.clientX, e.clientY);
     };
 
     private pets = { id: "", n: 0, at: 0 };
     onMelt?: (id: string) => void;   // you petted this one 50 times in a row
-    onMenu?: (x: number, y: number) => void;   // you Ctrl-clicked (or Cmd-clicked) your own one
+    aside?: (x: number, y: number) => { x: number; y: number; } | undefined;   // your mouse is somewhere it would cover your own one: it waits here instead
+    onMenu?: () => void;   // you Ctrl-clicked (or Cmd-clicked) your own one
     private menuAt = 0;
     // the animals let clicks through, so this looks where the mouse is. What comes with that click (on a Mac Ctrl-click is a right click) is for nobody else
     private onClick = (e: MouseEvent) => {
@@ -3585,7 +3590,7 @@ export class Cats {
             if ((e.target as Element | null)?.closest?.(".vc-px")) return;
             if (Math.hypot(mine.x - e.clientX / scale, mine.y - e.clientY / scale) > 24 * Math.max(1, mine.size)) return;
             this.menuAt = Date.now();
-            this.onMenu(e.clientX, e.clientY);
+            this.onMenu();
         } else if (Date.now() - this.menuAt > 1000) return;
         e.preventDefault();
         e.stopPropagation();

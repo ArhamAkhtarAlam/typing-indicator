@@ -2,7 +2,15 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 43;
+export const VERSION = 44;
+/** what each one added, the newest first. Shown once after an update, and with "!emote news". (Easter eggs stay secret!) */
+export const NEWS: [version: number, added: string[]][] = [
+    [44, ["The emote window opens in the corner, and your animal waits next to it, so you can see what it does", "After an update you see what's new. Like now!", "Stargazing has a new secret..."]],
+    [43, ["Lights for the Christmas tree: eight kinds in the shop", "Choose what hangs where on the tree: click it when it's full, or !emote decorate"]],
+    [42, ["Pick the eyes and the mouth separately in the dress-up room, with new ones for both"]],
+];
+/** everything since the version you had, but not a whole book */
+export const newsSince = (seen: number) => NEWS.filter(([v]) => v > seen).slice(0, 3);
 /** friends' plugins say this to each other. Versions before 38 say nothing */
 export const versionSeed = () => `v${VERSION}`;
 export const readVersion = (seed: unknown) => typeof seed === "string" && /^v[1-9]\d{0,5}$/.test(seed) ? +seed.slice(1) : undefined;
