@@ -5,17 +5,19 @@
  * Messages go through the server like emotes: a game's code (6 letters) and then what happened.
  *   a<kind> asks, y = yes, n = no, s<kind> = it starts (with whoever said yes first), q = left
  *   c<n> = pulled n times so far (or dodged for n tenths of a second, or ran n steps), f<n> = and that was all (in a race: got there after n tenths of a second). p<round><r|p|s> = picked that
+ *   Airplane race: v<7 letters> = where your airplane is (fly.ts), f<n> = finished after n tenths of a second
  *   Baking: p<step><0|1|2> = how well that step went (missed, good, perfect)
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
 import { FULL, polaroid } from "./album";
+import { FLY_LONGEST, Race, raceCourse, readFlySpot, RINGS, Spot, spotSeed } from "./fly";
 import { MAX_FEEDBACK, Step } from "./welcome";
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { drawnFish } from "./fishes";
 import { BAKED } from "./things";
 
-export type Kind = "t" | "r" | "d" | "k" | "b";
+export type Kind = "t" | "r" | "d" | "k" | "b" | "w";
 type Throw = "r" | "p" | "s";
 /** what the animals act out */
 export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; pulls?: Record<string, number>; round?: number; marks?: [number, number]; cake?: 0 | 1 | 2; dish?: number; }
@@ -30,6 +32,10 @@ interface Options {
     best(tenths?: number): number;   // your longest time dodging lasers. With a number: remember it if it's longer
     fastest(tenths?: number): number;   // your fastest race alone, 0 = none yet. With a number: remember it if it's faster
     earn?(coins: number): void;
+    /** you fly an airplane race. Nothing = stop flying. False: it didn't start */
+    fly?(race?: Race): boolean;
+    /** you're in the air, so you can't click on anything */
+    flying?(): boolean;
     /** you baked something good. Says if there was room for it in the fridge */
     keep?(dish: number, how: number): boolean;
     /** ...and you want to eat it right away */
@@ -39,12 +45,13 @@ interface Game extends Show {
     id: string; mine: boolean; watching: boolean;
     pulls: Record<string, number>; done: Record<string, boolean>;
     picks: Record<string, Record<number, Throw>>; baked: Record<string, Record<number, number>>; round: number; score: Record<string, number>; times: Record<string, number>;
+    where: Record<string, Spot & { at: number; }>;
     text?: string; kept?: boolean; card?: Card; timers: Set<number>; draw?: () => void;
 }
 
-export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b" };
-const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking" };
-const doing = (kind: Kind, dish = 0) => kind === "b" ? `bake ${BAKERY[dish].a}` : `play ${TITLES[kind]}`;
+export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b", planerace: "w" };
+const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking", w: "an airplane race" };
+const doing = (kind: Kind, dish = 0) => kind === "w" ? "race you in paper airplanes" : kind === "b" ? `bake ${BAKERY[dish].a}` : `play ${TITLES[kind]}`;
 const EGGS = ["Crack the eggs", "CRACK!"], KNEAD = ["Knead the dough", "KNEAD!"];
 /** in the same order as BAKED */
 const BAKERY: { a: string; emoji: string; first: string[]; second: string[]; }[] = [
@@ -69,16 +76,22 @@ export const RACE_STEPS = 60;
 const RACE_LONGEST = 300;
 
 // ---------- fishing ----------
-/** friends get the place in this list, so only ever add new ones at the end */
-export const FISH: [emoji: string, name: string, weight: number][] = [
+// (the drawings are in fishes.ts: first the ones that never had an emoji, then the first 22)
+const FIRST_FISH: [emoji: string, name: string, weight: number][] = [
     ["🐟", "fish", 10], ["🐠", "tropical fish", 9], ["🦐", "shrimp", 8], ["🥾", "old boot", 8], ["🧦", "soggy sock", 7], ["🐸", "frog", 7], ["🦀", "crab", 7],
     ["🐡", "pufferfish", 4], ["🦑", "squid", 4], ["🐙", "octopus", 4], ["🪼", "jellyfish", 4], ["🐢", "turtle", 3.5], ["🍣", "sushi (already made?)", 3], ["🌿", "clump of seaweed", 5],
     ["🦈", "shark", 1.4], ["🐬", "dolphin", 1.4], ["🐋", "whale", 1], ["🦞", "lobster", 1.6], ["🦆", "duck (it was just swimming)", 1.2],
     ["👑", "golden crown", .35], ["💎", "diamond", .35], ["🧜", "mermaid (she waves)", .25],
-    ...([["goldfish", 8], ["salmon", 8], ["clownfish", 7], ["sardine", 8], ["catfish (it meows)", 6], ["koi", 4], ["seahorse", 4], ["eel", 4], ["starfish", 5], ["piranha", 3],
-        ["axolotl", 1.4], ["manta ray", 1.3], ["swordfish", 1.4], ["anglerfish", 1.2], ["blobfish", 1.3], ["moonfish", .3], ["ghost fish", .3], ["fish in a fedora", .3]] as [string, number][])
-        .map(([name, weight], n): [string, string, number] => [drawnFish(n), name, weight]),
 ];
+const MORE_FISH: [string, number][] = [["goldfish", 8], ["salmon", 8], ["clownfish", 7], ["sardine", 8], ["catfish (it meows)", 6], ["koi", 4], ["seahorse", 4], ["eel", 4], ["starfish", 5], ["piranha", 3],
+    ["axolotl", 1.4], ["manta ray", 1.3], ["swordfish", 1.4], ["anglerfish", 1.2], ["blobfish", 1.3], ["moonfish", .3], ["ghost fish", .3], ["fish in a fedora", .3]];
+/** friends get the place in this list, so only ever add new ones at the end */
+export const FISH: [picture: string, name: string, weight: number][] = [
+    ...FIRST_FISH.map(([, name, weight], n): [string, string, number] => [drawnFish(MORE_FISH.length + n), name, weight]),
+    ...MORE_FISH.map(([name, weight], n): [string, string, number] => [drawnFish(n), name, weight]),
+];
+/** what the fish book calls it. The first ones were emoji once, and are still saved like that */
+export const bookKey = (n: number) => FIRST_FISH[n]?.[0] ?? FISH[n][0];
 const ODD = ["Tiny", "Chonky", "Sleepy", "Grumpy", "Fancy", "Sparkly", "Confused", "Smol", "Shy", "Dramatic", "Wiggly", "Very wet", "Majestic", "Silly", "Polite", "Suspicious"];
 export const rarity = (w: number) => w >= 5 ? "common" : w >= 3 ? "not so common" : w >= 1 ? "rare!" : "LEGENDARY!!";
 /** "Chonky pufferfish", from the number that goes to friends: fish * 16 + how it is */
@@ -128,6 +141,8 @@ const CSS = `
 .vc-cat-bake i { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 2px #120d1c; }
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
+
+const flown = (tenths: number) => tenths >= FLY_LONGEST ? "didn't finish" : seconds(tenths);
 
 class Card {
     readonly el = document.createElement("div");
@@ -195,6 +210,7 @@ export class Games {
     }
 
     stop() {
+        this.choices.forEach(done => done());
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -210,6 +226,7 @@ export class Games {
         this.hidden = on;
         this.root.style.display = on ? "none" : "";
         if (!on) return;
+        this.choices.forEach(done => done());
         this.quitMine();
         this.cancelAsk();
         if (this.invite) this.answer(false);
@@ -334,6 +351,16 @@ export class Games {
         card.buttons(["GitHub", "vc-cat-yes", having(text => { card.close(); github(text); })], ["Copy", "", having(copy)], ["Close", "", () => card.close()]);
         paper.focus();
     }
+    /** something to choose. No answer: then(undefined) */
+    choose(title: string, text: string, yes: string, no: string, ms: number, then: (answer?: boolean) => void) {
+        if (this.hidden) return;
+        const card = new Card(this.root, title, text), done = (answer?: boolean) => { clearTimeout(timer); this.choices.delete(done); card.close(); then(answer); };
+        const timer = window.setTimeout(done, ms);
+        this.choices.add(done);
+        card.buttons([yes, "vc-cat-yes", () => done(true)], [no, "", () => done(false)]);
+        return () => { if (this.choices.has(done)) done(); };
+    }
+    private choices = new Set<(answer?: boolean) => void>();
     private note(title: string, text = "") {
         if (this.hidden) return;
         const card = new Card(this.root, title, text);
@@ -373,9 +400,9 @@ export class Games {
             this.invite = { id, kind, from, card: new Card(this.root, `${TITLES[kind]} ${kind === "b" ? "with" : "vs"} ${this.o.name(from)}`), yes: false, timer: 0 };
             return this.answer(true);
         }
-        if (this.hidden || this.o.mode() === "off" || this.busy) return this.o.send([from], `${id}n`);
+        if (this.hidden || this.o.mode() === "off" || this.busy || this.o.flying?.()) return this.o.send([from], `${id}n`);
         if (this.invite) this.answer(false);
-        const card = new Card(this.root, `${this.o.name(from)} wants to ${doing(kind, dishOf(id))}${kind === "b" ? " with you" : ""}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!", b: "Three steps, and you both have to click at the right time. Don't burn it!" }[kind]);
+        const card = new Card(this.root, `${this.o.name(from)} wants to ${doing(kind, dishOf(id))}${kind === "b" ? " with you" : ""}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!", b: "Three steps, and you both have to click at the right time. Don't burn it!", w: `You both fly over your own Discord, through the same ${RINGS} rings. Steer with your mouse. It moves a lot!` }[kind]);
         card.buttons(["Yes!", "vc-cat-yes", () => this.answer(true)], ["No", "", () => this.answer(false)]);
         this.invite = { id, kind, from, card, yes: false, timer: window.setTimeout(() => this.answer(false), ANSWER_TIME) };
     }
@@ -400,7 +427,7 @@ export class Games {
     // ---------- messages ----------
     /** from a friend. `to`: who it's for, "me" for yourself */
     receive(from: string, to: string[], seed: string) {
-        const m = seed.match(/^([0-9a-z]{6})([ayncfspq])([0-9a-z]*)$/);
+        const m = seed.match(/^([0-9a-z]{6})([ayncfspqv])([0-9a-z]*)$/);
         if (!m || from === "me") return;
         const [, id, what, rest] = m, forMe = to.includes("me"), kind = rest as Kind, g = this.games.get(id);
         if (what === "a") { if (forMe && TITLES[kind]) this.invited(from, id, kind); return; }
@@ -433,7 +460,21 @@ export class Games {
             if (pick && g.kind === "r") { g.picks[from][+pick[1]] ??= pick[2] as Throw; this.reveal(g); }
             return;
         }
+        if (what === "v") {
+            const spot = g.kind === "w" && !g.done[from] ? readFlySpot(rest) : undefined;
+            if (!spot) return;
+            g.where[from] = { ...spot, at: Date.now() };
+            return g.draw?.();
+        }
         const n = parseInt(rest, 10);
+        if (g.kind === "w") {
+            if (what !== "f" || !(n > 0)) return;
+            g.times[from] = Math.min(n, FLY_LONGEST);
+            g.done[from] = true;
+            if (g.where[from] && n < FLY_LONGEST) g.where[from].rings = RINGS;
+            g.draw?.();
+            return this.landed(g);
+        }
         if (g.kind === "r" || g.kind === "b" || !(n >= 0 && n < 10_000)) return;
         if (g.kind === "k") {
             if (what === "f") { g.times[from] = Math.min(n, RACE_LONGEST); g.done[from] = true; g.pulls[from] = RACE_STEPS; }
@@ -449,7 +490,7 @@ export class Games {
     private begin(id: string, kind: Kind, a: string, b: string) {
         const mine = a === "me" || b === "me", mode = this.o.mode();
         if (!mine && (this.hidden || mode === "mine" || mode === "off")) return;
-        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, dish: kind === "b" ? dishOf(id) : undefined, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, baked: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, timers: new Set() };
+        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, dish: kind === "b" ? dishOf(id) : undefined, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, baked: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, where: {}, timers: new Set() };
         this.games.set(id, g);
         this.later(g, 240_000, () => this.end(g));   // whatever happens
         if (mine) return this.start(g);
@@ -470,7 +511,9 @@ export class Games {
     }
     private end(g: Game) {
         g.timers.forEach(t => clearTimeout(t));
+        const flying = g.kind === "w" && g.mine && !g.over && !g.done.me;
         g.over = g.closed = true;
+        if (flying) this.o.fly?.();
         g.card?.close();
         this.games.delete(g.id);
     }
@@ -482,6 +525,7 @@ export class Games {
         g.card.buttons(["Stop watching", "", () => this.end(g)]);
         if (g.kind === "t") this.rope(g); else if (g.kind === "r") g.draw = () => g.card?.say(`${g.score[g.a]} : ${g.score[g.b]}`);
         else if (g.kind === "k") g.draw = () => g.card?.say(`${this.o.name(g.a)} ${Math.round(g.pulls[g.a] / RACE_STEPS * 100)}%  ·  ${this.o.name(g.b)} ${Math.round(g.pulls[g.b] / RACE_STEPS * 100)}%`);
+        else if (g.kind === "w") { const how = (id: string) => `${this.o.name(id)}: ${g.done[id] ? flown(g.times[id]) : `ring ${Math.min(RINGS, (g.where[id]?.rings ?? 0) + 1)} of ${RINGS}`}`; g.draw = () => g.card?.say(`${how(g.a)}  ·  ${how(g.b)}`); }
         else if (g.kind === "b") g.draw = () => g.card?.say(["Cracking eggs...", "Stirring...", "It's in the oven..."][g.round - 1]);
         g.draw?.();
         this.o.show(g);
@@ -505,6 +549,7 @@ export class Games {
         if (g.kind === "b") return this.bake(g, them);
         if (g.kind === "d") return this.dodge(g, them);
         if (g.kind === "k") return this.race(g, them);
+        if (g.kind === "w") return this.planes(g, them);
         this.rope(g);
         const [pull] = card.buttons(["3", "vc-cat-yes vc-cat-pull", () => {
             if (pull.disabled) return;
@@ -619,6 +664,46 @@ export class Games {
             };
             tick();
         });
+    }
+
+    /** the flying itself is in fly.ts */
+    private planes(g: Game, them: string) {
+        const card = g.card!, began = Date.now();
+        let told = 0;
+        card.el.style.display = "none";   // (you couldn't click on it, and it'd be in the way)
+        const done = (tenths: number) => {
+            if (g.over || g.done.me) return;
+            g.done.me = true;
+            g.times.me = tenths;
+            this.o.send([them], `${g.id}f${tenths}`, `${g.id}v`);
+            card.el.style.display = "";
+            card.buttons(["Leave", "", () => { this.o.send([them], `${g.id}q`); this.end(g); }]);
+            const wait = () => {
+                if (g.over) return;
+                // (someone who left the game open without flying, or whose Discord is gone)
+                if (Date.now() - (g.where[them]?.at ?? began) > 20_000) return this.finish(g, undefined, `${this.o.name(them)} left`);
+                card.say(`${flown(tenths)}  ·  Waiting for ${this.o.name(them)}, at ring ${Math.min(RINGS, (g.where[them]?.rings ?? 0) + 1)} of ${RINGS}...`);
+                this.later(g, 500, wait);
+            };
+            this.landed(g);
+            wait();
+        };
+        const started = this.o.fly?.({
+            course: raceCourse(g.id), side: g.a === "me" ? -1 : 1, name: this.o.name(them), done, other: () => g.where[them],
+            tell: spot => {
+                if (g.over || Date.now() - told < 350) return;
+                told = Date.now();
+                this.o.send([them], `${g.id}v${spotSeed(spot)}`, `${g.id}v`);
+                // (their Discord is gone)
+                if (!g.done[them] && Date.now() - (g.where[them]?.at ?? began) > 15_000) this.finish(g, undefined, `${this.o.name(them)} left`);
+            },
+        });
+        if (!started) done(FLY_LONGEST);
+    }
+    private landed(g: Game) {
+        if (!g.done[g.a] || !g.done[g.b]) return;
+        const a = g.times[g.a], b = g.times[g.b], [x, y] = g.b === "me" ? [b, a] : [a, b];
+        this.finish(g, a === b ? undefined : a < b ? g.a : g.b, `${flown(x)} : ${flown(y)}`);
     }
 
     /** one step: a marker goes over the bar, and you stop it */
@@ -761,6 +846,8 @@ export class Games {
         g.over = true;
         g.throws = undefined;
         g.winner = winner;
+        if (g.kind === "w" && g.mine && !g.done.me) this.o.fly?.();   // they left: you can stop
+        if (g.card) g.card.el.style.display = "";
         const coins = this.o.earn ? this.prize(g, text) : 0;
         try { if (coins) this.o.earn!(coins); } catch (e) { console.error("[MultiplayerOneko] couldn't save your coins", e); }
         g.text = coins ? `${text}  ·  +${coins} coin${coins === 1 ? "" : "s"}` : text;
@@ -774,6 +861,7 @@ export class Games {
     private prize(g: Game, text: string) {
         if (!g.mine || / left$/.test(text)) return 0;
         if (g.kind === "b") return [2, 10, 20][g.cake ?? 0];
+        if (g.kind === "w" && g.times.me >= FLY_LONGEST) return 0;   // (you have to get there)
         if (!g.b) return g.kind === "k" ? g.winner ? 3 : 1 : Math.min(15, Math.floor(g.pulls.me / 40));   // (one for every 4 seconds)
         return g.winner === "me" ? 15 : g.winner ? 5 : 8;
     }

@@ -3,7 +3,7 @@
  * Idle: it catches things by itself, but slower, and some get away. Also while Discord is minimised.
  */
 
-import { FISH, fishName, rarity } from "./games";
+import { bookKey, FISH, fishName, rarity } from "./games";
 import { pixelate, PIXEL_CSS } from "./pixel";
 
 export type Gear = "bait" | "hook";
@@ -16,7 +16,7 @@ interface Options {
     where(): DOMRect | undefined;     // the pond on your screen
     sitting(): boolean;               // it's there and not doing something else
     bob(how: Bob): void;
-    leap(emoji: string): void;        // out of the water it comes
+    leap(fish: string): void;         // out of the water it comes
     book(): Record<string, number>;   // how many of each fish you caught
     caught(book: Record<string, number>): void;
     showOff(fish: number): void;      // your animal holds it up, for everyone
@@ -35,11 +35,12 @@ export function pick(golden = false) {
     while (i < FISH.length - 1 && (roll -= often(i)) > 0) i++;
     return i;
 }
-function grid(fish: typeof FISH, got: Record<string, number>) {
+function grid(got: Record<string, number>, all = true) {
     const el = document.createElement("div");
     el.className = "vc-cat-book";
-    for (const [emoji, name] of fish) {
-        const cell = document.createElement("span"), n = got[emoji] ?? 0;
+    for (const [i, [emoji, name]] of FISH.entries()) {
+        const cell = document.createElement("span"), n = got[bookKey(i)] ?? 0;
+        if (!n && !all) continue;
         cell.textContent = emoji;
         cell.title = n ? `${name}: ${n}` : "Not caught yet";
         if (!n) cell.classList.add("vc-cat-none");
@@ -142,7 +143,7 @@ export class Fishing {
         if (!n) return;
         const text = document.createElement("p");
         text.textContent = `While you were away: caught ${n}!${fresh ? ` ${fresh} new!` : ""}${coins ? ` +${coins} coin${coins === 1 ? "" : "s"}` : ""}`;
-        this.show(20_000, text, grid(FISH.filter(f => got[f[0]]), got));
+        this.show(20_000, text, grid(got, false));
     };
     private catchUp = () => {
         const a = this.away;
@@ -156,11 +157,11 @@ export class Fishing {
         for (; a.time >= a.next; a.next = this.wait()) {
             a.time -= a.next;
             if (Math.random() >= LUCK) continue;
-            const [emoji, , weight] = FISH[pick(this.o.has?.("hook"))];
-            if (!book[emoji]) a.fresh++;
-            book[emoji] = (book[emoji] ?? 0) + 1;
-            a.got[emoji] = (a.got[emoji] ?? 0) + 1;
-            a.coins += this.o.earn?.(weight, true) ?? 0;
+            const i = pick(this.o.has?.("hook")), key = bookKey(i);
+            if (!book[key]) a.fresh++;
+            book[key] = (book[key] ?? 0) + 1;
+            a.got[key] = (a.got[key] ?? 0) + 1;
+            a.coins += this.o.earn?.(FISH[i][2], true) ?? 0;
             this.count++;
             any = true;
         }
@@ -211,8 +212,8 @@ export class Fishing {
     private land() {
         this.biting = false;
         this.count++;
-        const i = pick(this.o.has?.("hook")), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), fresh = !got[emoji];
-        got[emoji] = (got[emoji] ?? 0) + 1;
+        const i = pick(this.o.has?.("hook")), n = i * 16 + Math.floor(Math.random() * 16), [emoji, , weight] = FISH[i], got = this.o.book(), key = bookKey(i), fresh = !got[key];
+        got[key] = (got[key] ?? 0) + 1;
         this.o.caught(got);
         const coins = this.o.earn?.(weight, this.idle) ?? 0;
         this.o.bob("out");
@@ -248,8 +249,8 @@ export class Fishing {
         const box = this.root!.querySelector<HTMLElement>(".vc-fishing-got")!, old = box.querySelector(".vc-cat-book");
         if (old && !box.hidden) { box.hidden = true; return; }
         const got = this.o.book(), text = document.createElement("p");
-        text.textContent = `📖 Fish book: ${FISH.filter(f => got[f[0]]).length} of ${FISH.length}`;
-        this.show(0, text, grid(FISH, got));
+        text.textContent = `📖 Fish book: ${FISH.filter((_, i) => got[bookKey(i)]).length} of ${FISH.length}`;
+        this.show(0, text, grid(got));
     }
 }
 

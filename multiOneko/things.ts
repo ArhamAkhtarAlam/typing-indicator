@@ -75,7 +75,13 @@ const FLOWER = ["..##...", ".#pp##.", "#pp#pp#", "#p#y#p#", "#pp#pp#", ".##pp#."
 const DUCK = ["...####.....", "..#yyyy#....", "..#ykyy#....", ".#ffyyy#..#.", "#fffyyy#.#y#", ".###yyy##yy#", "..#yyyyyyyy#", "..#yyddyyyy#", "...#yyyyyy#.", "....######.."];
 /** Tari's, but richer */
 const goldenFedora = (): Piece => ({ on: "hat", at: FEDORA.at, art: FEDORA.art.map((r, y) => r.replace(/r/g, "v").replace(/k/g, y > 6 ? "D" : "y").replace("yy", y === 2 || y === 3 ? "oy" : "yy")) });
+// how the ones on four legs look angry or sad
+const BROWS: Piece = { on: "eyes", at: [5, 3], art: ["##.......##", ".###...###.", "...#...#..."] }, BROWS_SIDE: Piece = { on: "eyes", at: [4, 3], art: ["##...", ".###.", "...#."] };
+const light = (p: Piece): Piece => ({ ...p, art: p.art.map(l => l.replace(/#/g, "o")) });
+const TEARS: Piece = { on: "eyes", at: [5, -1], art: [".b.......b.", "bwb.....bwb", ".b.......b."] }, TEARS_SIDE: Piece = { on: "eyes", at: [2, -1], art: [".b.", "bwb", ".b."] };
 export const WEAR: Record<string, Partial<Record<View, Piece>>> = {
+    brows: { front: BROWS, side: BROWS_SIDE }, lightbrows: { front: light(BROWS), side: light(BROWS_SIDE) },
+    tears: { front: TEARS, side: TEARS_SIDE },
     santa: same(SANTA),
     bow: same(BOW),
     crown: same(CROWN),
@@ -542,3 +548,36 @@ export const dough = () => picture(["......########......", "...###dddddddd###..
 export const puff = (flour: boolean) => picture(["...####...", ".##oooo##.", "#oooooooo#", "#oooooooo#", "#ooooowww#", ".##wwww##.", "...####..."], { "#": flour ? "#cfc6ba" : "#3a3a40", o: flour ? "#fffdf6" : "#77777f", w: flour ? "#eee6d8" : "#5b5b62" });
 /** seen from the side, flying to the right */
 export const paperPlane = () => picture(["##..............", "#o###...........", ".#ooo###........", ".#wooooo###.....", "..#wwoooooo###..", "...#gwwwwwwwww##", "..#wg########...", ".#www#..........", ".####..........."]);
+
+// ---------- revenge ----------
+const BULBS = ["#ff4d6d", "#ffd23f", "#4aa8ff", "#8be37c", "#ff9ecb"];
+export const lightBulb = (n: number) => picture([".##.", "#xo#", "#xx#", ".##."], { ...COLOURS, x: BULBS[n % BULBS.length] });
+/** a small tree, for tying someone to when there's no Christmas tree on your screen */
+export function spareTree() {
+    const w = 53, h = 58, m = 26, half = (y: number) => y < 9 ? -1 : y < 25 ? 3 + (y - 9) * .8 : y < 41 ? 8 + (y - 25) * .8 : 12 + (y - 41) * .85, leaf = (x: number, y: number) => y < h && Math.abs(x - m) <= half(y);
+    const star = ["....#....", "...#y#...", "####y####", "#yyyoyyy#", ".#yyyyy#.", ".#yyyyy#.", "#yy###yy#", "###...###"];
+    return picture(Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
+        const s = star[y]?.[x - m + 4];
+        if (s && s !== ".") return s;
+        if (!leaf(x, y)) return ".";
+        if (!leaf(x - 1, y) || !leaf(x + 1, y) || !leaf(x, y - 1) || !leaf(x, y + 1)) return "#";
+        return half(y + 2) < half(y) ? "o" : x > m + 6 + y % 7 ? "S" : (x * 5 + y * 3) % 11 < 2 ? "L" : "M";
+    }).join("")), { ...COLOURS, M: "#3f9b52", S: "#2c7a43", L: "#66c274" });
+}
+/** the string of lights around them and the tree. on: which half of them shines */
+export function tieLights(on: number) {
+    const w = 46, h = 25, dots = Array.from({ length: h }, () => Array<string>(w).fill("."));
+    const put = (x: number, y: number, c: string) => { if (dots[y]?.[x]) dots[y][x] = c; };
+    const sag = (x: number) => Math.round(Math.sin(x / (w - 1) * Math.PI) * 4);
+    [2, 13].forEach((top, row) => {
+        // a dark edge around it, so it shows on a green tree too
+        for (let x = 1; x < w - 1; x++) { put(x, top + sag(x) - 1, "#"); put(x, top + sag(x) + 1, "#"); }
+        for (let x = 0; x < w; x++) put(x, top + sag(x), x % (w - 1) ? "g" : "#");
+        for (let n = 0; n < 7; n++) {
+            const x = 2 + n * 6, y = top + sag(x) - 1, lit = (n + row) % 2 === on;
+            ["####", "#bb#", "#bb#", "#bb#", "####"].forEach((r, dy) => [...r].forEach((c, dx) => put(x + dx, y + dy, c === "b" ? lit ? `${(n + row * 2) % BULBS.length}` : "k" : "#")));
+            if (lit) put(x + 1, y + 1, "o");
+        }
+    });
+    return picture(dots.map(r => r.join("")), { ...COLOURS, g: "#e8d9a0", ...Object.fromEntries(BULBS.map((c, n) => [n, c])) });
+}

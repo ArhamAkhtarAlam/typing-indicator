@@ -2,9 +2,10 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 47;
+export const VERSION = 48;
 /** what each one added, the newest first. Shown once after an update, and with "!emote news". (Easter eggs stay secret!) */
 export const NEWS: [version: number, added: string[]][] = [
+    [48, ["Race a friend in paper airplanes: !emote plane @friend. The same 15 rings for both of you, and you see each other fly", "Knocked over the tree? Now you can choose: clean it up, or leave it for someone else", "Choose what swims in your aquarium, from everything you ever caught: !emote tank edit", "Hand-drawn pictures for all the fish", "Your animal's face shows how it feels: angry, crying, in love..."]],
     [47, ["Fly over Discord yourself, as a paper airplane: !emote plane", "A photo album for your photo booth pictures, with stickers: !emote album. Old ones you saved can go in too", "Build a robot out of boxes with a friend: !emote mech @friend"]],
     [46, ["This card now also shows up if you never finished the tutorial"]],
     [45, ["Help a friend put everything back when the tree falls over: click the tree, or !emote clean", "More clones: !emote clones 20, up to 60", "Hold your mouse on an idle pond to see and click what's behind it", "An X on the fishing cards"]],

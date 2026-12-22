@@ -5,6 +5,7 @@
  */
 
 import { pixelate, PIXEL_CSS } from "./pixel";
+import { picture } from "./things";
 
 /** how much bigger the page is as ground, so there's somewhere to go */
 export const GROUND = 3;
@@ -57,6 +58,36 @@ export function passed(ring: Ring, a: Plane, b: Plane): "through" | "past" | und
 export const view = (p: Pick<Plane, "x" | "y" | "z" | "way" | "roll">, down: number, w: number, h: number, eye: number, scale: number) =>
     `translate(${w / 2}px, ${h / 2}px) perspective(${eye}px) translateZ(${eye}px) rotateZ(${(-p.roll).toFixed(4)}rad) rotateX(${(Math.PI / 2 - down).toFixed(4)}rad) rotateZ(${(-p.way).toFixed(4)}rad) translate3d(${(-p.x).toFixed(2)}px, ${(-p.y).toFixed(2)}px, ${(-p.z).toFixed(2)}px)${scale === 1 ? "" : ` scale(${scale})`}`;
 
+// ---------- a race ----------
+/** a race is over the same field for everyone, however big their Discord is. The page lies in the middle of it */
+export const FIELD = { w: 4200, h: 2800 }, RINGS = 15, MISSED = 20, FLY_LONGEST = 1200;   // (tenths of a second)
+const COUNT = 3.2;
+/** the same rings for both, from the game's code */
+export function raceCourse(seed: string) {
+    let n = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483647, 7) || 1;
+    const random = () => (n = n * 16807 % 2147483647) / 2147483647, rings: Ring[] = [];
+    while (rings.length < RINGS) rings.push(nextRing(rings.at(-1) ?? { x: FIELD.w / 2, y: FIELD.h * .85, z: 200, way: 0 }, FIELD.w, FIELD.h, random));
+    return rings;
+}
+export interface Spot { x: number; y: number; z: number; way: number; rings: number; }
+const two = (v: number) => clamp(Math.round(v), 0, 1295).toString(36).padStart(2, "0"), one = (v: number) => clamp(Math.round(v), 0, 35).toString(36);
+/** where you are, in 7 letters */
+export const spotSeed = (p: Spot) => `${two((p.x + 600) / 5)}${two((p.y + 600) / 5)}${one(p.z / 18)}${one((near(p.way) + Math.PI) / Math.PI / 2 * 35)}${one(p.rings)}`;
+export function readFlySpot(text: string): Spot | undefined {
+    if (!/^[0-9a-z]{7}$/.test(text)) return undefined;
+    const n = (from: number, to: number) => parseInt(text.slice(from, to), 36);
+    return { x: n(0, 2) * 5 - 600, y: n(2, 4) * 5 - 600, z: n(4, 5) * 18, way: n(5, 6) / 35 * Math.PI * 2 - Math.PI, rings: Math.min(n(6, 7), RINGS) };
+}
+export interface Race {
+    course: Ring[]; side: 1 | -1; name: string;
+    /** the last thing you heard from the other one */
+    other(): (Spot & { at: number; }) | undefined;
+    /** where you are now */
+    tell(spot: Spot): void;
+    /** once, when you're through the last ring or stopped. FLY_LONGEST = didn't make it */
+    done(tenths: number): void;
+}
+
 interface Options {
     /** what tips over: the whole app, and the animals on top of it */
     ground(): (HTMLElement | null | undefined)[];
@@ -77,13 +108,16 @@ export class Flight {
     private keys = new Set<string>();
     private mouse: Steer = { x: 0, y: 0 };
     private rings: { ring: Ring; el: HTMLElement; }[] = [];
+    private race?: Race;
 
     constructor(private o: Options) { this.style.textContent = PIXEL_CSS + CSS; }
 
     get flying() { return !!this.root; }
 
-    start() {
+    /** alone until you land, or a race */
+    start(race?: Race) {
         if (this.root) return;
+        this.race = race;
         document.head.append(this.style);
         this.was = document.activeElement as HTMLElement | null ?? undefined;
         const el = this.root = document.createElement("div"), hud = document.createElement("div"), nose = paperNose(), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -104,14 +138,17 @@ export class Flight {
         pixelate(hud);
         el.focus();
 
-        const W = innerWidth, H = innerHeight, w = W * GROUND, h = H * GROUND, eye = H * .75, top = { x: w / 2, y: h / 2, z: eye * GROUND, way: 0, roll: 0 };
+        const W = innerWidth, H = innerHeight, w = race ? FIELD.w : W * GROUND, h = race ? FIELD.h : H * GROUND, off = { x: (w - W * GROUND) / 2, y: (h - H * GROUND) / 2 }, eye = H * .75, top = { x: w / 2, y: h / 2, z: eye * GROUND, way: 0, roll: 0 };
         for (const g of this.ground) Object.assign(g.el.style, { transformOrigin: "0 0", willChange: "transform", pointerEvents: "none" });
-        let p: Plane = { x: w / 2, y: h * .8, z: 230, way: 0, pitch: 0, roll: 0, speed: 260 }, last = performance.now(), t = 0, rings = 0, over = 0, said = "", ending: Plane & { down: number; } | undefined;
+        let p: Plane = { x: w / 2 + (race ? race.side * 60 : 0), y: h * (race ? .85 : .8), z: 230, way: 0, pitch: 0, roll: 0, speed: 260 }, last = performance.now(), t = 0, rings = 0, over = 0, missed = 0, oops = 0, said = "", ending: Plane & { down: number; } | undefined;
         this.mouse = { x: 0, y: 0 };
         const say = (text: string) => { if (text !== said) hud.textContent = said = text; };
-        const add = () => this.addRing(nextRing(this.rings.at(-1)?.ring ?? { ...p, z: 200 }, w, h));
+        const course = [...race?.course ?? []], total = course.length;
+        const add = () => this.addRing(race ? course.shift()! : nextRing(this.rings.at(-1)?.ring ?? { ...p, z: 200 }, w, h), !!race && !course.length);
+        const rival = race && this.rival(race.name);
+        let there: Spot | undefined;
         const draw = (at: Parameters<typeof view>[0], down: number) => {
-            for (const g of this.ground) g.el.style.transform = view(at, down, W, H, eye, GROUND);
+            for (const g of this.ground) g.el.style.transform = view({ ...at, x: at.x - off.x, y: at.y - off.y }, down, W, H, eye, GROUND);
             this.world!.style.transform = view(at, down, W, H, eye, 1);
             // the horizon goes along with it
             this.sky!.style.transform = `translate(${W / 2}px, ${H / 2}px) rotate(${(-at.roll).toFixed(4)}rad) translateY(${(-eye * Math.tan(clamp(down, -1.4, 1.4))).toFixed(1)}px)`;
@@ -121,14 +158,26 @@ export class Flight {
         const step = (now: number) => {
             if (!this.root) return;
             this.frame = requestAnimationFrame(step);
-            const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+            // alone, a slow computer flies in slow motion. In a race everyone's clock is the same: it flies further between two pictures instead
+            const since = Math.max(0, (now - last) / 1000), times = race ? clamp(Math.ceil(since / .05), 1, 40) : 1, dt = Math.min(.05, since / times);
             last = now;
-            t += dt;
+            t += dt * times;
             if (W !== innerWidth || H !== innerHeight) return this.stop();   // (everything is somewhere else now)
+            if (rival) {
+                // you only hear where they are now and then: in between it flies on by itself, and moves over smoothly
+                const heard = race!.other();
+                if (heard) {
+                    const late = Math.min(1.2, (Date.now() - heard.at) / 1000) * (heard.rings < total ? 300 : 0), x = heard.x + Math.sin(heard.way) * late, y = heard.y - Math.cos(heard.way) * late, k = Math.min(1, dt * times * 3);
+                    there = there ? { ...heard, x: mix(there.x, x, k), y: mix(there.y, y, k), z: mix(there.z, heard.z, k) } : { ...heard, x, y };
+                } else there ??= { x: w / 2 - race!.side * 60, y: h * .85, z: 230, way: 0, rings: 0 };
+                rival.style.transform = `translate3d(${there.x}px, ${there.y}px, ${there.z}px) rotateZ(${p.way}rad) rotateX(-90deg) translate(-50%, -50%)`;
+                rival.style.opacity = Math.hypot(there.x - p.x, there.y - p.y) < 110 ? "0" : "1";   // (or you'd see nothing but them)
+            }
+            if (race && t >= INTRO && t < COUNT) { while (this.rings.length < AHEAD && course.length) add(); say(t < COUNT - .8 ? "2" : "1"); return draw(p, LEVEL); }
             if (t < INTRO) {
                 // from how it always looks, down to just above it
                 const k = soft(t / INTRO);
-                say(calm ? "This moves a lot. Escape stops it" : "Steer with your mouse. Fly through the rings!");
+                say(race ? `3 - Go through all ${total} rings! Missing one costs ${MISSED / 10} seconds` : calm ? "This moves a lot. Escape stops it" : "Steer with your mouse. Fly through the rings!");
                 return draw({ x: mix(top.x, p.x, k), y: mix(top.y, p.y, k), z: mix(top.z, p.z, k), way: 0, roll: 0 }, mix(Math.PI / 2, LEVEL, k));
             }
             if (ending) {
@@ -140,25 +189,42 @@ export class Flight {
                 if (t > over + 2.2) { ending = { ...p, down: LEVEL - p.pitch }; over = t; }
                 return;
             }
-            while (this.rings.length < AHEAD) add();
             const key = (a: string, b: string) => +(this.keys.has(a) || this.keys.has(b)), kx = key("ArrowRight", "d") - key("ArrowLeft", "a"), ky = key("ArrowUp", "w") - key("ArrowDown", "s");
-            const before = p;
-            p = glide(p, { x: kx || this.mouse.x, y: ky || this.mouse.y }, dt, w, h, rings);
-            const got = passed(this.rings[0].ring, before, p);
-            if (got) {
-                this.rings.shift()!.el.remove();
-                if (got === "through") {
-                    rings++;
-                    p = { ...p, speed: Math.min(620, p.speed + 130), z: Math.min(TOP, p.z + 12) };
-                    el.classList.remove("vc-fly-yay");
-                    void el.offsetWidth;
-                    el.classList.add("vc-fly-yay");
+            for (let n = 0; n < times; n++) {
+                while (this.rings.length < AHEAD && (!race || course.length)) add();
+                const before = p;
+                p = glide(p, { x: kx || this.mouse.x, y: ky || this.mouse.y }, dt, w, h, race ? 0 : rings);
+                if (!this.rings.length) break;
+                const got = passed(this.rings[0].ring, before, p);
+                if (got) {
+                    this.rings.shift()!.el.remove();
+                    if (got === "through") {
+                        rings++;
+                        p = { ...p, speed: Math.min(620, p.speed + 130), z: Math.min(TOP, p.z + 12) };
+                        el.classList.remove("vc-fly-yay");
+                        void el.offsetWidth;
+                        el.classList.add("vc-fly-yay");
+                    }
+                    else if (race) { missed++; oops = t; }
+                    this.rings[0]?.el.classList.add("vc-fly-next");
                 }
-                this.rings[0]?.el.classList.add("vc-fly-next");
+                if (race && p.z < 24) p = { ...p, z: 24, pitch: .35, speed: Math.max(170, p.speed * .6) };   // (in a race you bounce)
             }
             p.z = Math.max(p.z, 14);
             draw(calm ? { ...p, roll: 0 } : p, LEVEL - p.pitch);
             nose.style.transform = `translateX(-50%) translateY(${Math.round(p.pitch * -40)}px) rotate(${(p.roll * 14).toFixed(1)}deg)`;
+            if (race) {
+                const time = Math.round((t - COUNT) * 10) + missed * MISSED, gone = rings + missed;
+                race.tell({ x: p.x, y: p.y, z: p.z, way: p.way, rings: gone });
+                if (gone >= total || time >= FLY_LONGEST) {
+                    over = t;
+                    el.classList.add("vc-fly-down");
+                    this.race = undefined;
+                    race.done(Math.min(time, FLY_LONGEST));
+                    return say(time < FLY_LONGEST ? `Finished! ${(time / 10).toFixed(1)} seconds${missed ? `, you missed ${missed}` : ""}` : "Out of time!");
+                }
+                return say(`Ring ${gone + 1} of ${total}   ${(time / 10).toFixed(1)} s   ${race.name}: ${there!.rings >= total ? "finished!" : `ring ${there!.rings + 1}`}${oops && t - oops < 1.5 ? `   Missed one! +${MISSED / 10} s` : ""}`);
+            }
             if (p.z <= 14) {
                 over = t;
                 el.classList.add("vc-fly-down");
@@ -176,13 +242,24 @@ export class Flight {
         this.timer = window.setInterval(() => { if (document.hidden) this.stop(); }, 1000);
     }
 
-    private addRing(ring: Ring) {
+    /** the other one's airplane, from behind, with their name */
+    private rival(name: string) {
+        const el = document.createElement("div"), tag = document.createElement("span"), art = picture(["..........##..........", ".........#oo#.........", "......####oo####......", "...###wwwwoowwww###...", "###wwwwwwwoowwwwwww###", "##########gg##########", ".........#gg#.........", "..........##.........."]);
+        el.className = "vc-px vc-fly-rival";
+        tag.textContent = name;
+        el.append(tag, art);
+        this.world!.append(el);
+        return el;
+    }
+
+    /** last: the finish */
+    private addRing(ring: Ring, last = false) {
         const el = document.createElement("canvas"), g = el.getContext("2d")!, n = 26;
         el.width = el.height = n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
             const d = Math.hypot(x - n / 2 + .5, y - n / 2 + .5);
             if (d > n / 2 || d < n / 2 - 5) continue;
-            g.fillStyle = d > n / 2 - 1 || d < n / 2 - 4 ? "#120d1c" : x + y < n * .8 ? "#fff3b0" : "#ffd23f";
+            g.fillStyle = d > n / 2 - 1 || d < n / 2 - 4 ? "#120d1c" : last ? (x >> 1) + (y >> 1) & 1 ? "#ffffff" : "#d6487e" : x + y < n * .8 ? "#fff3b0" : "#ffd23f";
             g.fillRect(x, y, 1, 1);
         }
         el.className = this.rings.length ? "vc-fly-ring" : "vc-fly-ring vc-fly-next";
@@ -218,6 +295,9 @@ export class Flight {
         this.root = this.world = this.sky = undefined;
         this.was?.focus?.({ preventScroll: true });
         this.was = undefined;
+        const { race } = this;
+        this.race = undefined;
+        race?.done(FLY_LONGEST);   // (you stopped in the middle of it)
     }
 }
 
@@ -249,4 +329,7 @@ const CSS = `
 .vc-fly-world { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 9999; transform-style: preserve-3d; transform-origin: 0 0; pointer-events: none; }
 .vc-fly-ring { position: absolute; left: 0; top: 0; image-rendering: pixelated; opacity: .55; }
 .vc-fly-ring.vc-fly-next { opacity: 1; }
+.vc-fly-rival { position: absolute; left: 0; top: 0; text-align: center; transform-origin: 0 0; }
+.vc-fly-rival canvas { display: block; width: 110px; margin: 4px auto 0; image-rendering: pixelated; }
+.vc-fly-rival span { padding: 1px 6px; background: #120d1ccc; color: #fff; white-space: nowrap; }
 `;

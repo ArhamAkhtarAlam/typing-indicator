@@ -16,7 +16,7 @@ import { drawWriting, fullMoon, moon, moonBunny, tinyFedora, WRITINGS } from "./
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
 import { BODY, MECH, mechArm, mechAt, mechBody, mechInside, mechLeg, mechOops, mechScrap, mechSpot } from "./mech";
-import { paperPlane, DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { lightBulb, spareTree, tieLights, paperPlane, DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 // the order is in everyone's look codes, so new ones go at the very end
@@ -137,9 +137,19 @@ async function pixels(url: string) {
     return { el, g, data: g.getImageData(0, 0, el.width, el.height) };
 }
 
+// how it feels: the face it makes for that [eyes, mouth]. The ones on four legs only have dots for eyes, so they get eyebrows
+const MOODS = {
+    angry: { face: ["angry", "flat"] }, sad: { face: ["teary", "teary"] }, happy: { face: ["happy", "happy"] },
+    love: { face: ["hearts", "happy"] }, amazed: { face: ["starry", "happy"] }, dizzy: { face: ["dizzy", "teary"] },
+    confused: { face: ["derp", "flat"] }, sleepy: { face: ["sleepy", "sleepy"] }, smug: { face: ["smug", "smug"] },
+} as const;
+export type Mood = keyof typeof MOODS;
+/** the bubbles that go with a face */
+const FEELS: Partial<Record<Icon, Mood>> = { angry: "angry", cry: "sad", laugh: "happy", music: "happy", love: "love", kiss: "love", sparkle: "amazed", dizzy: "dizzy", sick: "dizzy", confused: "confused", sleepy: "sleepy" };
+
 /** puts the parts of someone on two legs on top of each other: the picture, and where the fur patterns go */
-async function dressed(look: string) {
-    const { animal, outfit = animal, hair = animal, face, mouth = face } = readLook(look), furry = animal === "furry";
+async function dressed(look: string, mood?: Mood) {
+    const { animal, outfit = animal, hair = animal, face: own, mouth: ownMouth = own } = readLook(look), [face, mouth] = mood ? MOODS[mood].face : [own, ownMouth], furry = animal === "furry";
     const faceOf = (style?: string) => PARTS.face[style && style !== "own" ? `${animal}:${style}` : animal];
     const from: Record<string, string> = { animal: PARTS.animal[furry ? "wolf" : species(animal)], outfit: PARTS.outfit[outfit], hair: PARTS.hair[furry ? animal : hair], face: faceOf(face), mouth: faceOf(mouth) };
     const parts = Object.fromEntries(await Promise.all(Object.entries(from).map(async ([k, url]) => [k, (await pixels(url)).data.data] as const)));
@@ -174,10 +184,10 @@ function coloursOf(look: string) {
 
 const painted = new Map<string, Promise<string>>();
 /** the whole sheet with the pattern on it */
-function paint(look: string): Promise<string> {
+function paint(look: string, mood?: Mood): Promise<string> {
     const { animal, coat, pattern, skin } = readLook(look);
     const make = async () => {
-        const { sheet, marks } = DRESSED.includes(animal) ? await dressed(look) : { sheet: await pixels(SHEETS[animal]), marks: (await pixels(MARKS[animal])).data.data };
+        const { sheet, marks } = DRESSED.includes(animal) ? await dressed(look, mood) : { sheet: await pixels(SHEETS[animal]), marks: (await pixels(MARKS[animal])).data.data };
         const d = sheet.data.data, w = sheet.el.width;
         const { base, colours } = coloursOf(look);
         const fur = new Map<number, RGB>();
@@ -207,7 +217,7 @@ function paint(look: string): Promise<string> {
         return sheet.el.toDataURL();
     };
     // (what it wears isn't in the picture, so that doesn't need a new one)
-    const key = JSON.stringify({ ...readLook(look), hat: 0 });
+    const key = JSON.stringify({ ...readLook(look), hat: 0, mood });
     if (!painted.has(key)) painted.set(key, make());
     return painted.get(key)!;
 }
@@ -308,7 +318,7 @@ export const EMOTES = {
 export type EmoteName = keyof typeof EMOTES;
 
 // ---------- emotes for two ----------
-interface Pose { /** no name: it would be over the other one's face */ nameless?: boolean; fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
+interface Pose { /** the face it makes, if not the one that goes with the icon */ mood?: Mood; /** no name: it would be over the other one's face */ nameless?: boolean; fall?: number; sink?: number; peek?: number; tap?: boolean; sprite: [name: string, frame: number]; x: number; y?: number; hop?: number; icon?: Icon; hearts?: number; cloud?: boolean; shot?: { x: number; y: number; big?: boolean; }; buried?: boolean; swing?: number; feathers?: number; soot?: boolean; flower?: boolean; wears?: "blush" | "hair" | "longscarf" | "longscarfL"; aura?: boolean; props?: Frame["props"]; hands?: Frame["hands"]; }   // x, y: from the middle. shot: throws a snowball there. swing: holds a pillow, at this angle
 /** how often an animal trips you, or yours climbs the tree, when it comes that close */
 const CHANCE = .2;
 
@@ -815,14 +825,30 @@ class Cat {
             style.animation = rainbow ? "vc-cat-rainbow 4s linear infinite" : "";
             if (!parts) style.backgroundColor = rainbow ? "" : colour || COATS.white;
             if (!parts) style.filter = colour ? "" : "invert(.88)";
-            if (pattern >= 0 || this.person) paint(look).then(url => {
-                if (this.look_ !== look) return;
+            const mood = this.mood = parts ? this.mood : undefined;
+            this.canFeel = parts;
+            if (pattern >= 0 || this.person) paint(look, mood).then(url => {
+                if (this.look_ !== look || this.mood !== mood) return;
                 style.maskImage = style.backgroundImage = `url(${url})`;
                 style.backgroundColor = style.filter = "";
             }, () => { });   // then it's just the colour
         }
         this.name = name;
         this.label();
+    }
+
+    private mood?: Mood;         // the face it makes now...
+    private canFeel = false;     // (the ones on four legs have no such faces)
+    private feeling?: Mood;      // ...because of what it's doing. (Otherwise it goes with the bubble)
+    private get feels() { return this.scene && this.feeling || this.icon && FEELS[this.icon]; }
+    /** makes a face that goes with how it feels, and its own one again after that */
+    private makeFace() {
+        const mood = this.canFeel ? this.feels : undefined, look = this.look_;
+        if (mood === this.mood) return;
+        this.mood = mood;
+        paint(look, mood).then(url => {
+            if (this.look_ === look && this.mood === mood) this.body.style.maskImage = this.body.style.backgroundImage = `url(${url})`;
+        }, () => { });   // then it keeps the one it has
     }
 
     private label(note?: string) {
@@ -886,6 +912,7 @@ class Cat {
     sprinting = false;         // on its way to a mouse that is far away
     private shiny = false;
     golden = 0;       // the Konami code, until then
+    tied = 0;         // to the Christmas tree, until then
     private dusty = false;
     floury = 0;       // the cake went wrong, until then
     alien = 0;        // wears what the UFO gave it, until then
@@ -904,10 +931,11 @@ class Cat {
         if (this.snacks && Date.now() >= this.digest) { this.snacks--; this.digest = Date.now() + 60_000; this.lift(0); }
         if (this.job && this.job.at !== this.frames) this.dropJob();   // something else came up
         const h: Head = (this.person ? PEOPLE_HEADS : HEADS)[this.cell];
-        const alien = Date.now() < this.alien;
+        const alien = Date.now() < this.alien, feels = this.feels, extra = !this.sleeping && (feels === "sad" ? "tears" : feels === "angry" && !this.canFeel && (this.fur === FUR_BLACK ? "lightbrows" : "brows"));
+        this.makeFace();
         if (this.shiny !== Date.now() < this.golden) this.el.classList.toggle("vc-cat-gold", this.shiny = !this.shiny);
         if (this.dusty !== Date.now() < this.floury) this.el.classList.toggle("vc-cat-flour", this.dusty = !this.dusty);
-        const on = new Set([alien && "alien", !alien && !this.robbed && this.hat, this.hat === "bell" && !this.robbed && "ball", this.hat === "propeller" && !this.robbed && "blade", this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
+        const on = new Set([alien && "alien", !alien && !this.robbed && this.hat, this.hat === "bell" && !this.robbed && "ball", this.hat === "propeller" && !this.robbed && "blade", this.stolen && `${this.stolen} stolen`, this.soot && "soot", this.extra, extra, Date.now() < this.bloom && "flower", this.inCall && "headphones", this.talking && !this.asleep && this.frames % 4 < 2 && "mouth"].filter(x => !!x).map(x => `${h.view} ${x}`));
         for (const [key, el] of this.pieces) if (!on.has(key)) el.style.display = "none";
         for (const key of on) {
             const [view, name, stolen] = key.split(" "), piece = WEAR[name as string]?.[view as "front"], spot = piece && (name === "mouth" && h.mouth || h[piece.on]);
@@ -1176,6 +1204,7 @@ class Cat {
         if (p.shot) this.toss?.(this.x, this.y - 6, scene!.x + p.shot.x, scene!.y + p.shot.y, p.shot.big);
         if (p.feathers) this.fluff?.(this.x + (p.swing ?? 0) / 5, this.y, p.feathers);
         this.extra = p.wears;
+        this.feeling = p.mood;
         this.stage?.show(p, Math.round(p.hop ?? 0));
         if (p.aura || this.flames) this.flames?.remove();
         this.flames = undefined;
@@ -1695,6 +1724,9 @@ class Props {
 }
 
 export const MAX_CLONES = 60;
+/** how long you can think about cleaning up, how long it stays on the floor if you don't, and how long you're tied to the tree after someone's revenge */
+const THINK_TIME = 25_000, LEFT_FOR = 300_000;
+export const TIED_FOR = 60_000;
 /** someone cleaning up under the tree: which one it's after, and if it already carries it */
 interface Worker { spot?: number; held: boolean; up: number; side: number; seen: number; rest: number; }
 const idleWorker = (): Worker => ({ spot: undefined, held: false, up: 0, side: 1, seen: 0, rest: 0 });
@@ -1781,6 +1813,7 @@ export class Cats {
     showGame(show: Show) {
         if (show.kind === "d") return this.startDodging(show);
         if (show.kind === "k") return this.race(show);
+        if (show.kind === "w") return this.planeRace(show);
         const a = this.cats.get(show.a), b = this.cats.get(show.b);
         if (!a || !b) return;
         this.parties = this.parties.filter(p => !p.cats.includes(a) && !p.cats.includes(b));
@@ -2037,9 +2070,9 @@ export class Cats {
     }
 
     // ---------- the Christmas tree ----------
-    private tree?: { el: HTMLElement; state: Tree; bits: (HTMLCanvasElement | undefined)[]; x: number; y: number; bringing: { cat: Cat; spot: number; kind: number; since: number; seen: number; gone?: boolean; }[]; fall?: { cat?: Cat; i: number; run: number; dir: 1 | -1; round: number; }; };   // x, y: the middle of its foot
+    private tree?: { el: HTMLElement; state: Tree; bits: (HTMLCanvasElement | undefined)[]; x: number; y: number; bringing: { cat: Cat; spot: number; kind: number; since: number; seen: number; gone?: boolean; }[]; fall?: { cat?: Cat; i: number; run: number; dir: 1 | -1; round: number; choice?: "clean" | "leave"; }; };   // x, y: the middle of its foot
     /** what fell off and still lies on the floor. Whoever climbed it has to put it back, and friends can help */
-    private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; workers: Map<Cat, Worker>; since: number; rest: number; };
+    private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; workers: Map<Cat, Worker>; since: number; rest: number; until: number; left: boolean; cleaners: Set<Cat>; };   // until: whoever did it can still choose. left: they left it for someone else
     treeAt?: { x: number; y: number; };              // where you dragged it, 0 to 1
     onTree?: () => void;                             // you clicked it
     onDecorate?: () => void;                         // right-click, or with Ctrl
@@ -2050,6 +2083,15 @@ export class Cats {
     get treeFalling() { return !!this.tree?.fall; }
     /** who's putting everything back on the tree */
     get tidying() { return this.tree && this.mess && ([...this.cats].find(([, c]) => c === this.mess!.cat)?.[0] ?? ""); }
+
+    /** whoever knocks it over can choose if they clean it up. Without this they always do */
+    asksFirst = false;
+    onMess?: (id: string) => void;                                // this one's animal made a mess, and can choose now
+    onCleaned?: (culprit: string, cleaners: string[]) => void;    // others did all the work
+    /** whoever did it doesn't feel like cleaning */
+    get messLeft() { return !!this.mess?.left; }
+    get undecided() { return !!this.mess?.until; }
+    private idOf(cat?: Cat) { return [...this.cats].find(([, c]) => c === cat)?.[0]; }
 
     helps(id: string) { const cat = this.cats.get(id); return !!cat && !!this.mess?.workers.has(cat); }
 
@@ -2231,7 +2273,7 @@ export class Cats {
     private crash() {
         const t = this.tree!, { dir, cat, round } = t.fall!;
         // everything rolls away, and stays there until it's put back
-        const mess: NonNullable<Cats["mess"]> = { cat, things: [], workers: new Map(cat ? [[cat, idleWorker()]] : []), since: Date.now(), rest: 0 };
+        const mess: NonNullable<Cats["mess"]> = { cat, things: [], workers: new Map(cat && !this.asksFirst ? [[cat, idleWorker()]] : []), since: Date.now(), rest: 0, until: cat && this.asksFirst ? Date.now() + THINK_TIME : 0, left: false, cleaners: new Set() };
         looksLike(t.state, this.changes).forEach((kind, spot) => {
             if (!kind) return;
             const [sx, sy] = SPOTS[spot], x = t.x + dir * (TREE.h - sy), y = t.y - 4 - (dir > 0 ? TREE.w / 2 - sx : sx - TREE.w / 2) * .5, vx = dir * (1 + Math.random() * 5) - Math.random() * 3, tall = 10 + Math.random() * 26;
@@ -2247,25 +2289,54 @@ export class Cats {
         // (the same things go back to the same spots, so everyone's tree already knows how it ends)
         // (a friend whose tree fell a bit sooner may have told us already: that's the same fall)
         this.setTree({ round: isNewer(nextRound(round), t.state.round) ? nextRound(round) : t.state.round, hung: t.state.hung });
-        if (mess.things.length) this.mess = mess;
+        if (mess.things.length) {
+            this.mess = mess;
+            const id = this.idOf(cat), { choice } = t.fall!;
+            // (they may have chosen before it fell over here)
+            if (id !== undefined && choice === "leave") this.leaveMess(id); else if (id !== undefined && choice) this.help(id);
+            else if (id !== undefined && this.asksFirst) this.onMess?.(id);
+        }
         this.drawTree();
         for (const c of this.cats.values()) if (c !== cat && !c.busy && !c.sleeping) c.emote("shock");
     }
     /** comes to help whoever has to clean up. False: there's nothing to clean, or it's already doing that */
     help(id: string) {
-        const cat = this.cats.get(id), m = this.mess;
+        const cat = this.cats.get(id), m = this.mess, f = this.tree?.fall;
+        if (cat && !m && f?.cat === cat) f.choice = "clean";
         if (!cat || !m || !this.tree || m.workers.has(cat)) return false;
+        if (m.left) m.since = Date.now();
+        if (m.cat === cat) { m.until = 0; m.left = false; }
         m.workers.set(cat, idleWorker());
         if (cat.free) cat.emote("jump");
+        return true;
+    }
+    /** "someone else can do it" */
+    leaveMess(id: string) {
+        const cat = this.cats.get(id), m = this.mess, f = this.tree?.fall;
+        if (cat && !m && f?.cat === cat) f.choice = "leave";
+        if (!cat || m?.cat !== cat || m.left) return false;
+        const w = m.workers.get(cat);
+        if (w) Object.assign(w, idleWorker());
+        m.workers.delete(cat);
+        m.until = 0;
+        m.left = true;
+        m.since = Date.now();
+        if (cat.free) cat.emote("dance");
         return true;
     }
     /** you break it, you fix it: picks everything up, one by one, and hangs it back. The star goes last. Friends can help */
     private tidy() {
         const m = this.mess!, now = Date.now(), here = new Set(this.cats.values()), able: [Cat, Worker][] = [];
+        if (m.until && now > m.until) {   // no answer: then it just cleans up
+            m.until = 0;
+            m.since = now;
+            if (m.cat && !m.workers.has(m.cat)) m.workers.set(m.cat, idleWorker());
+        }
         for (const [cat, w] of m.workers) {
             if (here.has(cat) && !cat.asleep) able.push([cat, w]);
             else Object.assign(w, idleWorker());   // (what it was carrying is for someone else now)
         }
+        if (!able.length && (m.until || m.left && now - m.since < LEFT_FOR)) return;
         // they all left, fell asleep or have been busy for ages: then everything goes back by itself
         if (!able.length || now - m.since > 150_000) {
             if (++m.rest % 4 === 0) this.hungBack((m.things.find(x => x.spot !== STAR) ?? m.things[0]).spot);
@@ -2273,11 +2344,17 @@ export class Cats {
         }
         for (const [cat, w] of able) if (this.mess === m) this.tidyOne(cat, w);
     }
-    private hungBack(spot: number) {
+    private hungBack(spot: number, by?: Cat) {
         const m = this.mess!;
+        if (by) m.cleaners.add(by);
         m.things = m.things.filter(x => x.spot !== spot);
         for (const w of m.workers.values()) if (w.spot === spot) Object.assign(w, idleWorker());
-        if (!m.things.length) { this.mess = undefined; this.treeCalm = Date.now() + 180_000; }
+        if (!m.things.length) {
+            this.mess = undefined;
+            this.treeCalm = Date.now() + 180_000;
+            const culprit = this.idOf(m.cat);
+            if (culprit !== undefined && m.cleaners.size && !m.cleaners.has(m.cat!)) this.onCleaned?.(culprit, [...m.cleaners].map(c => this.idOf(c)).filter((id): id is string => id !== undefined));
+        }
         this.drawTree();
         if (this.treeFull && !this.tree!.bringing.length) for (const c of this.cats.values()) if (!c.busy && !c.sleeping) c.emote("jump");
     }
@@ -2310,7 +2387,7 @@ export class Cats {
             if (n < 0) return walk(there, goal(), n + second, second);
             const up = n < 2 || n >= 10 ? 0 : Math.sin((n - 2) / 8 * Math.PI) * tall;
             if (!done) w.up = up;
-            if (n === 6) { done = true; this.hungBack(spot); }
+            if (n === 6) { done = true; this.hungBack(spot, cat); }
             return n >= 12 ? undefined : { sprite: [n < 2 ? "alert" : n < 10 ? side < 0 ? "scratchWallE" : "scratchWallW" : "idle", n >> 1], ...goal(), hop: up };
         });
     }
@@ -2326,6 +2403,63 @@ export class Cats {
             if (this.mess) this.tidy();
         }
         this.placeTree();
+    }
+
+    /** tied to the tree right now */
+    isTied(id: string) { return Date.now() < (this.cats.get(id)?.tied ?? 0); }
+    /** revenge for leaving the mess to someone else: drags them to the Christmas tree and ties them to it with the lights. No tree here: then it brings one */
+    tie(id: string, at: string, note?: string) {
+        const who = this.cats.get(id), cat = this.cats.get(at);
+        if (!cat || !who || who === cat || cat.asleep || cat.dodging) return;
+        const t = this.tree && !this.tree.fall ? this.tree : undefined, able = !who.asleep && !who.dodging;
+        this.parties = this.parties.filter(p => !p.cats.includes(cat) && !(able && p.cats.includes(who)));
+        who.since = cat.since = Date.now();
+        const own = { x: Math.min(Math.max(60, cat.x), wide() - 60), y: Math.min(Math.max(70, cat.y), high() - 30) };
+        const foot = () => t ? { x: t.x, y: t.y - 16 } : own, UP = t ? 24 : 10, WIDE = t ? 38 : 32;
+        const from = { x: who.x, y: who.y }, start = { x: cat.x, y: cat.y }, side = who.x < cat.x ? -1 : 1, near = { x: start.x + side * 20, y: start.y };
+        const steps = (a: { x: number; y: number; }, b: { x: number; y: number; }) => Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 16));
+        const there = able ? steps(from, near) : 0, arrive = there + steps(start, foot()), LAPS = 45, end = arrive + LAPS;
+        const walk = (a: { x: number; y: number; }, b: { x: number; y: number; }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+        const round = (i: number) => { const a = (i - arrive) / LAPS * Math.PI * 6, f = foot(); return { x: f.x + Math.cos(a) * WIDE, y: f.y + 6 + Math.sin(a) * 8 }; };
+        let beat = 0, whoBeat = 0;
+        cat.tied = 0;
+        cat.act(0, 0, i => {
+            beat = i;
+            // (the tree fell over, or was put away: free!)
+            if (t && (this.tree !== t || t.fall)) return undefined;
+            const f = foot();
+            if (i < there) return { sprite: ["alert", 0], ...start };
+            if (i < arrive) return { sprite: ["alert", 0], ...walk(start, f, (i - there) / (arrive - there)), hop: bounce(i, 6), icon: "shock" };
+            const up = UP * Math.min(1, (i - arrive) / 12);
+            if (i < end) return { sprite: ["alert", 0], x: f.x, y: f.y - up, icon: "shock" };
+            if (i === end) { cat.tied = Date.now() + TIED_FOR; if (note) cat.note(note); }
+            if (Date.now() >= cat.tied) return undefined;
+            // wriggles, looks angry, gives up for a bit, tries again
+            const k = (i - end) % 90, wild = k < 24;
+            return { sprite: [k > 75 ? "tired" : "alert", 0], x: f.x + (wild ? i % 2 * 2 - 1 : 0), y: f.y - up, fall: wild ? Math.sin(i * 1.4) * 9 : 0, nameless: i - end > 32, mood: i - end < 40 ? "angry" : "sad", icon: i - end < 40 ? "angry" : k > 50 ? "cry" : undefined };
+        });
+        if (able) who.act(0, 0, i => {
+            whoBeat = i;
+            if (i < there) return { sprite: [direction(near.x - from.x, near.y - from.y), i], ...walk(from, near, i / there), icon: "angry" };
+            if (i > beat + 3) return undefined;   // (they got away)
+            const f = foot();
+            if (i < arrive) return { sprite: [direction(f.x - start.x, f.y - start.y), i], ...walk(near, { x: f.x + WIDE, y: f.y + 6 }, (i - there) / (arrive - there)), mood: "smug" };
+            if (i < end) { const a = round(i), b = round(i + 1); return { sprite: [direction(b.x - a.x, b.y - a.y), i], ...a, mood: "smug" }; }
+            return i >= end + 30 ? undefined : { sprite: ["alert", 0], x: f.x + WIDE + 14, y: f.y, hop: bounce(i, 6), icon: "sparkle" };
+        });
+        const on = (i: number) => i <= 1 || i <= beat + 3;
+        const off = { x: -200, y: -200 };
+        // the string of lights it pulls along, and then it's around both of them
+        for (let n = 1; n <= 9; n++) this.play(lightBulb(n), i => !on(i) || i >= end ? undefined : i - n * .8 < arrive || able && i > whoBeat + 3 ? off : round(i - n * .8));
+        for (const n of [0, 1]) this.play(tieLights(n), i => {
+            if (!on(i) || i > end + 2 && Date.now() >= cat.tied) { if (i > end) cat.tied = 0; return undefined; }
+            const f = foot();
+            return i <= end || (i >> 2) % 2 !== n ? off : { x: f.x, y: f.y - UP + 11 };
+        });
+        if (t) return;
+        const tree = spareTree();
+        this.play(tree, i => !on(i) ? undefined : i < there ? off : { x: own.x, y: own.y - 13 });
+        this.root?.prepend(tree);
     }
 
     // ---------- secrets ----------
@@ -3879,6 +4013,24 @@ export class Cats {
         }
         for (const n of [0, 1, 2]) this.play(n ? snowball(n > 1) : mechScrap(), i => i >= M.END || !here() ? undefined : i < M.CRASH || n && i > M.CRASH + 6 ? off
             : n ? { x: x + end + way.dir * 20 + (n > 1 ? 1 : -1) * (i - M.CRASH) * 7, y: ground - 6 - (i - M.CRASH) * 2 } : { x: x + end + way.dir * 24, y: ground - 3 });
+    }
+
+    /** two friends race: an airplane goes round above each of them, until it's over */
+    private planeRace(show: Show) {
+        for (const [n, id] of [show.a, show.b].entries()) {
+            const cat = this.cats.get(id), el = paperPlane();
+            if (!cat) continue;
+            this.play(el, i => {
+                if (show.closed || !cat.el.isConnected || i > 2400) return;
+                if (show.over) {
+                    if (show.winner) this.later.push(() => { if (!cat.busy && !cat.asleep) cat.emote(show.winner === id ? "jump" : "confused"); });
+                    return;
+                }
+                const a = i / 5 + n * 2, left = Math.sin(a) > 0;
+                el.style.scale = left ? "-1 1" : "1 1";
+                return { x: cat.x + Math.cos(a) * 26, y: cat.y - 34 + Math.sin(a) * 7 };
+            });
+        }
     }
 
     /** a paper airplane takes off, does a loop and flies away */

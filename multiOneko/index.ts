@@ -101,17 +101,19 @@ const LETTER = /^\s*!emote\s+letter\b([\s\S]*)$/i;
 const HELP = /^\s*!(?:oneko(?:\s+help)?|help\s+oneko)\s*$/i;
 const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 // "!emote tank" shows or puts away your aquarium, "!emote tank show" shows it to friends
-const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
-// "!emote album": your photos. "!emote plane": you fly over Discord yourself
+const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on|edit))?\s*$/i;
+// "!emote album": your photos. "!emote plane": you fly over Discord yourself. "!emote plane @friend": a race
 const ALBUM = /^\s*!emote\s+(?:album|scrapbook|photos)\s*$/i;
-const PLANE = /^\s*!emote\s+(?:(?:paper\s*)?(?:air|aero)?plane|fly)\s*$/i;
+const PLANE = /^\s*!emote\s+(?:(?:paper\s*)?(?:air|aero)?plane|fly)(?:\s+race)?((?:\s+<@!?\d+>)*)\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
-const TREE_THINGS = /^\s*!emote\s+(hang|climb|clean|decorate|deco(?=\s*$))\s*$/i;
+const TREE_THINGS = /^\s*!emote\s+(hang|climb|clean|leave|decorate|deco(?=\s*$))\s*$/i;
 // "!emote shop", "!emote coins", "!emote pay @friend 20"
 const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
 const RED = /^\s*!emote\s+(?:red\s*)?(?:envelopes?|packets?|hongbao)\b([\s\S]*)$/i;
+// "!emote revenge @friend": you cleaned up their mess
+const REVENGE = /^\s*!emote\s+revenge((?:\s+<@!?\d+>)*)\s*$/i;
 // "!emote versions": who has the newest one? "!emote update" gets it
 const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update|tutorial|feedback|news|whats?new)\s*$/i;
 // "!emote fridge", "!emote eat pizza", "!emote give cake @friend", "!emote sell cookies 20 @friend"
@@ -194,6 +196,7 @@ const settings = definePluginSettings({
     habit: { type: OptionType.CUSTOM, default: newHabit() },
     // (not shown) the tutorial: "" = never started, "started" or "done"
     toured: { type: OptionType.CUSTOM, default: "" },
+    grudges: { type: OptionType.CUSTOM, default: [] as string[] },   // (not shown) you cleaned up their mess
     seenNews: { type: OptionType.CUSTOM, default: 0 },   // which version's news you saw last
     versions: { type: OptionType.CUSTOM, default: {} as Record<string, number> },
     voice: { type: OptionType.BOOLEAN, description: "Animals wear headphones while their owner is in a voice chat, and their mouth moves when they talk", default: true, onChange: () => showVoices() },
@@ -308,6 +311,7 @@ const LOOK_KEYS = ["animal", "coat", "pattern", "patternColour", "wears", "skin"
 const aquarium = new Aquarium({
     fish: () => [...(settings.store.tank ?? [])],
     save(fish) { settings.store.tank = fish.slice(0, TANK_SIZE); },
+    book: () => ({ ...settings.store.fishBook }),
     at: () => settings.store.tankAt ?? undefined,
     move(at) { settings.store.tankAt = at; },
     showFriends: () => showTank(),
@@ -411,6 +415,9 @@ const flight = new Flight({
     },
 });
 
+/** your windows would be in the way */
+const clearSky = () => { for (const w of [picker, shop, wardrobe, decorator, album, fridge]) w.close(); };
+
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
     set(key, value) { (settings.store as any)[key] = value; showMine(); },
@@ -484,7 +491,7 @@ const fishing = new Fishing({
     bob: how => cats?.bob("me", how),
     leap: emoji => cats?.leap("me", pixelEmoji(emoji, 32)),
     book: () => ({ ...settings.store.fishBook }),
-    caught: book => { settings.store.fishBook = book; },
+    caught: book => { settings.store.fishBook = book; aquarium.refresh(); },
     showOff: fish => doAndTell("fish", [], `${fish}`),
     keep: fish => { const ok = aquarium.keep(fish); if (ok) settings.store.tankOpen = true; return ok; },
     earn: sellFish,
@@ -545,6 +552,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "powerup") cats?.powerUp(whose);
     else if (name === "clones") cats?.clones(whose, cloneCount(seed));
     else if (name === "tidyup") cats?.help(whose);
+    else if (name === "leaveit") cats?.leaveMess(whose);
+    else if (name === "revenge") { if (friends[0]) cats?.tie(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)}'s revenge!` : undefined); }
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
     else if (name === "box" || name === "boxed" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed), isFort(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
@@ -627,12 +636,54 @@ function hangOne() {
 /** yours helps to put everything back after the tree fell over */
 function helpClean() {
     if (!cats?.has("me") || cats.tidying === undefined || cats.helps("me")) return false;
+    if (fishing.open) fishing.stop();   // (an animal that's fishing can't clean)
     doAndTell("tidyup", [], newSeed());
     return true;
+}
+function leaveMess() {
+    if (cats?.tidying !== "me" || cats.messLeft) return false;
+    doAndTell("leaveit", [], newSeed());
+    return true;
+}
+/** your animal knocked it over */
+let closeMess: (() => void) | undefined;
+function madeMess() {
+    closeMess?.();
+    closeMess = games?.choose("Oops, you knocked over the tree!", "Do you want to clean it up, or leave it for someone else?", "Clean it up", "Leave it", 24_000, answer => {
+        closeMess = undefined;
+        if (answer === true) helpClean(); else if (answer === false) leaveMess();
+    });
+}
+/** you did all the work for them: that's worth one revenge. It keeps until you use it */
+function cleanedFor(culprit: string) {
+    const all = [...settings.store.grudges ?? []];
+    settings.store.grudges = [...all.filter(id => id !== culprit), culprit].slice(-50);
+    const who = nameOf(culprit) || "Your friend";
+    games?.choose(`You cleaned up ${who}'s mess!`, "Do you want revenge? You can also save it for later: !emote revenge", "REVENGE!", "Not now", 30_000, answer => {
+        const said = answer && revenge(culprit);
+        if (said) showToast({ text: said, variant: "default" });
+    });
+}
+/** says what's wrong, if it can't */
+function revenge(who?: string): string | undefined {
+    const all = settings.store.grudges ?? [], to = who ?? [...all].reverse().find(id => cats?.has(id));
+    if (!cats?.has("me")) return "Your own animal is turned off in the settings, so there's nobody to take revenge.";
+    if (!all.length) return "You have nobody to take revenge on. Clean up the tree when someone else knocked it over and left it, and then come back!";
+    if (!to || !cats.has(to)) return "Their animal isn't on your screen right now. Your revenge can wait...";
+    if (!all.includes(to)) return `${nameOf(to) || "Your friend"} didn't leave you with a mess, so there's nothing to take revenge for. Yet.`;
+    if (cats.isTied(to)) return "They're already tied to the tree! Save it for later.";
+    if (cats.sleepingNow(to)) return "They're asleep. Revenge is better when they're awake, so save it for later.";
+    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < 48) return "They need a newer version of the plugin to feel your revenge. Time to pressure them!";
+    return waitForTurn("revenge", () => {
+        if (!cats?.has(to) || cats.sleepingNow(to) || !settings.store.grudges.includes(to)) return;
+        settings.store.grudges = settings.store.grudges.filter(id => id !== to);
+        doAndTell("revenge", [to], newSeed());
+    });
 }
 /** who has to clean up the tree right now, if anyone */
 const cleaning = () => {
     const who = cats?.tidying;
+    if (who !== undefined && cats?.messLeft && !cats.helps("me")) return who === "me" ? "You left the mess for someone else. Click the tree if you feel bad about it" : `${who && nameOf(who) || "Someone"} knocked it over and left it like that! Click the tree to clean it up`;
     return who === undefined ? undefined : `${who === "me" ? "Yours" : who && nameOf(who) || "Someone"} has to put everything back on the tree first!${cats?.has("me") && !cats.helps("me") ? " Click the tree to help" : ""}`;
 };
 // One tree for you, your friends, their friends and so on. No server keeps it: everyone does, and tells their friends what's on theirs.
@@ -1129,7 +1180,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote`**: the list of everything your animal can do. Like `!emote dance`, `!emote hug @friend`, `!emote outfit`, `!emote photo`, `!emote box 20m`",
         "**`!emote letter @friend hi`**: your animal brings them a letter only they can open",
         "**`!emote sprint @friend`**, **`!emote fish`**, **`!emote seek @friend`**: a race you mash, fishing, and hide and seek. `!emote` has the other games",
-        "**`!emote tank`**: your aquarium (put fish in it with Keep when you catch them). `!emote tank show` shows it to friends",
+        "**`!emote tank`**: your aquarium. `!emote tank edit` lets you choose which of your fish swim in it. `!emote tank show` shows it to friends",
         "**`!emote tree`**: one Christmas tree for your whole friend group. `!emote decorate` (or right-click it) changes what hangs on it and its lights",
         "**`!emote shop`**: spend your pretend coins on hats, ornaments, lights for the tree, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote album`**: your photo booth pictures, with stickers. **`!emote plane`**: fly over Discord as a paper airplane",
@@ -1149,10 +1200,18 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     if (about === "feedback") { feedback(); return { cancel: true }; }
     if (about) return say(versions());
     if (ALBUM.test(msg.content)) { hide(0); void album.show(); return { cancel: true }; }
-    if (PLANE.test(msg.content)) {
+    const plane = msg.content.match(PLANE);
+    const angry = msg.content.match(REVENGE);
+    if (angry) {
+        const said = revenge(angry[1].match(/\d+/)?.[0]);
+        return said ? say(said) : { cancel: true };
+    }
+    if (plane?.[1].trim()) msg = { content: `!emote planerace${plane[1]}` };   // (the rest is the same as for every game)
+    else if (plane) {
         if (flight.flying) return { cancel: true };
+        if (games?.busy) return say("Finish the other game first!");
         hide(0);
-        [picker, shop, wardrobe, decorator, album, fridge].forEach(w => w.close());   // (they'd be in the way)
+        clearSky();
         doAndTell("plane", [], newSeed());
         flight.start();
         return { cancel: true };
@@ -1161,6 +1220,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     if (tankCmd) {
         const what = tankCmd[1]?.toLowerCase();
         if (what === "show") { showTank(); return { cancel: true }; }
+        if (what === "edit") { settings.store.tankOpen = true; hide(0); aquarium.edit(true); return { cancel: true }; }
         const open = what === "on" || what !== "off" && !aquarium.open;
         settings.store.tankOpen = open;
         if (open) { hide(0); aquarium.show(); } else aquarium.close();
@@ -1192,6 +1252,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             if (!cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to help.");
             return helpClean() ? { cancel: true } : say(cats.helps("me") ? "Yours is already cleaning up!" : "Nothing to clean up. The tree is still standing!");
         }
+        if (thing === "leave") return leaveMess() ? (closeMess?.(), { cancel: true }) : say(cats.messLeft && cats.tidying === "me" ? "You already left it. So mean!" : "It isn't your mess!");
         if (thing === "hang") return hangOne() ? { cancel: true } : say(cleaning() ?? "The tree is full! Change it with `!emote decorate`, and hope that it stays up...");
         if (cleaning()) return say(cleaning()!);
         if (!cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to climb it.");
@@ -1300,12 +1361,12 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
-            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, yours has to put everything back), `clean` (or click the tree: yours helps whoever has to put it all back)",
+            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, you choose: clean it up, or `leave` it for someone else), `clean` (or click the tree: yours helps to put it all back)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat, and they go in your `album`, where you can put stickers on them and write something under them",
-            "**Paper airplane:** `plane`. You fly over Discord in first person! Steer with your mouse (or the arrow keys) and go through the rings to stay up. Escape stops",
+            "**Paper airplane:** `plane`. You fly over Discord in first person! Steer with your mouse (or the arrow keys) and go through the rings to stay up. Escape stops. `plane @friend` is a race: the same 15 rings for both of you, and you see each other's airplane",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
@@ -1431,6 +1492,9 @@ export default definePlugin({
         cats.onTreeMoved = at => { settings.store.treeAt = at; };
         cats.onTreeChange = treeChanged;
         cats.onTempted = () => { const seed = cats?.climbSeed(); if (seed) doAndTell("climb", [], seed); };
+        cats.asksFirst = true;
+        cats.onMess = id => { if (id === "me") madeMess(); };
+        cats.onCleaned = (culprit, cleaners) => { if (culprit !== "me" && cleaners.includes("me")) cleanedFor(culprit); };
         cats.onTree = () => {
             if (hangOne() || !cats || cats.treeFalling) return;
             const busy = cleaning();
@@ -1476,6 +1540,14 @@ export default definePlugin({
                 return true;
             },
             eat: (dish, how) => { eat(foodOf(dish, how), []); },
+            fly(race) {
+                flight.stop();
+                if (!race) return false;
+                clearSky();
+                flight.start(race);
+                return flight.flying;
+            },
+            flying: () => flight.flying,
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });

@@ -21,13 +21,13 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
         ["power up", "powerup", -1], ["clones", "clones", -1], ["20 clones", "clones 20", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0], ["album", "album", -1], ["fly a plane", "plane", -1],
         ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1], ["versions", "versions", -1], ["update", "update", -1], ["what's new", "news", -1], ["tutorial", "tutorial", -1]]],
     ["Games", "Your friend has to click Yes first", [
-        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
+        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["plane race", "plane", 1], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
     ["Bake", "Your friend has to click Yes first. Then you make it together", [
         ["fridge", "fridge", -1], ["surprise", "bake", 1], ["cake", "bake cake", 1], ["cookies", "bake cookies", 1], ["pizza", "bake pizza", 1], ["bread", "bake bread", 1], ["cupcakes", "bake cupcakes", 1], ["gingerbread", "bake gingerbread", 1]]],
     ["Cozy", "Boxes and blanket forts", [
         ["box", "box", -1], ["blanket fort", "fort", -1], ["climb in", "box", 1], ["nap inside", "box sleep", -1], ["knock", "knock", 1], ["get out", "box off", -1]]],
     ["Xmas", "One tree for you and your friends. When it's full, someone is going to climb it", [
-        ["tree", "tree", -1], ["hang", "hang", -1], ["decorate", "decorate", -1], ["climb it", "climb", -1], ["help clean", "clean", -1], ["tree away", "tree off", -1]]],
+        ["tree", "tree", -1], ["hang", "hang", -1], ["decorate", "decorate", -1], ["climb it", "climb", -1], ["help clean", "clean", -1], ["leave mess", "leave", -1], ["tree away", "tree off", -1]]],
     ["New Year", "Happy New Year! At midnight on New Year's Eve the countdown starts by itself", [
         ["countdown", "countdown", -1], ["fireworks", "fireworks", -1]]],
     ["Lunar", "Happy Lunar New Year! The envelope has 8 lucky coins in it", [
