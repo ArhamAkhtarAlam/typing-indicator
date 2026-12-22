@@ -40,7 +40,10 @@ import { MAX_CLONES, Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS 
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { coins, fishCoins, IDLE_A_DAY, itemOf, lightKind, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
 import { Album } from "./album";
+import { Claw, isPlush, plushArt, PLUSHIES } from "./claw";
 import { Decorator } from "./decorate";
+import { mirror, Painter } from "./doodle";
+import { Doodle, doodleSeed, readDoodle } from "./ink";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
 import { Flight } from "./fly";
@@ -118,6 +121,10 @@ const REVENGE = /^\s*!emote\s+revenge((?:\s+<@!?\d+>)*)\s*$/i;
 const VERSIONS = /^\s*!(?:emote|oneko)\s+(versions?|update|tutorial|feedback|news|whats?new)\s*$/i;
 // "!emote fridge", "!emote eat pizza", "!emote give cake @friend", "!emote sell cookies 20 @friend"
 const FOOD = /^\s*!emote\s+(fridge|eat|give|sell)\b(.*)$/i;
+// "!emote draw @friend": on their face, while they're asleep. "!emote wash": yours is clean again. "!emote claw": the claw machine
+const DRAW = /^\s*!emote\s+(?:draw|doodle)(?:\s+on)?((?:\s+<@!?\d+>)*)\s*$/i;
+const WASH = /^\s*!emote\s+wash(?:\s+face)?\s*$/i;
+const CLAW = /^\s*!emote\s+(?:claw(?:\s+machine)?|plush(?:ies?)?)\s*$/i;
 const LATER = "That one is for Lunar New Year. It comes out on January 2!";
 const PAY = /^\s*!emote\s+pay\b([\s\S]*)$/i;
 const UNHIDE = /^\s*!(?:un-?hide|show)\s*$/i;
@@ -232,6 +239,8 @@ const settings = definePluginSettings({
     coins: { type: OptionType.CUSTOM, default: START_COINS },
     fridge: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) what you baked and saved
     bought: { type: OptionType.CUSTOM, default: [] as string[] },
+    plushies: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each you won
+    scribble: { type: OptionType.CUSTOM, default: null as { by: string; seed: string; seen: number; } | null },   // (not shown) what a friend drew on your face, and when you found out
     pondDecos: { type: OptionType.CUSTOM, default: [] as string[] },
     idleCoins: { type: OptionType.CUSTOM, default: { day: "", n: 0 } },
     names: { type: OptionType.BOOLEAN, description: "Show names above your friends' cats", default: true },
@@ -328,6 +337,7 @@ const purse = () => Math.max(0, Math.floor(settings.store.coins ?? START_COINS) 
 function earn(n: number) {
     settings.store.coins = Math.max(0, Math.min(purse() + n, MAX_COINS));
     shop.refresh();
+    claw.refresh();
 }
 const bought = () => settings.store.bought ?? [];
 const price = (hat: string) => { const item = itemOf(hat); return item && !bought().includes(hat) ? item.price : undefined; };
@@ -415,8 +425,96 @@ const flight = new Flight({
     },
 });
 
+// ---------- the claw machine ----------
+const claw: Claw = new Claw({
+    coins: purse, earn,
+    have: () => ({ ...settings.store.plushies }),
+    save(have) { settings.store.plushies = { ...have }; },
+    friend() {
+        const all = (cats?.here ?? []).filter(id => id !== "me" && !cats!.sleepingNow(id)), id = all[Math.floor(Math.random() * all.length)];
+        return id ? { id, name: nameOf(id), look: cats!.lookOf(id) } : undefined;
+    },
+    grabbed: friend => { if (cats?.has(friend)) doAndTell("clawed", [friend], newSeed()); },
+    hug: plush => doAndTell("plush", [], `${plush}`),
+});
+
+// ---------- drawing on faces ----------
+const WASHED = 120_000, FADES = 30 * 60_000;   // nobody can draw on you again for 2 minutes, and it wears off by itself
+let washedAt = 0;
+const drawnLately = new Map<string, number>();
+/** can you draw on them? Says why not */
+function noDrawing(to: string) {
+    if (!cats?.has(to)) return "Their animal isn't on your screen right now.";
+    if (!cats.has("me")) return "Your own animal is turned off in the settings, so there's nobody to draw.";
+    if (settings.store.multiplayer === "off") return "That needs multiplayer, and you turned that off in the settings.";
+    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < 49) return "They need a newer version of the plugin for that. Time to pressure them!";
+    if (cats.inked(to)) return "There's already something on their face!";
+    if (Date.now() - (drawnLately.get(to) ?? 0) < WASHED) return "Someone only just drew on them. Give their face a break!";
+    if (!cats.sleepingNow(to)) return "They're awake! Wait until they fall asleep...";
+    return undefined;
+}
+const painter = new Painter({
+    send(to, drawing) {
+        const wrong = noDrawing(to);
+        if (wrong) return wrong;
+        drawnLately.set(to, Date.now());
+        doAndTell("doodle", [to], doodleSeed(drawing));
+        return undefined;
+    },
+});
+/** someone drew on you. You don't see it until you're awake */
+function drawnOn(by: string, seed: string) {
+    if (settings.store.scribble || Date.now() - washedAt < WASHED) {
+        // (you still have the other one, or only just washed it off, so theirs has to be right again)
+        tellFace();
+        return;
+    }
+    settings.store.scribble = { by, seed, seen: 0 };
+}
+const myFace = () => { const s = settings.store.scribble; return s ? readDoodle(s.seed) : undefined; };
+/** friends who come online later should see it too */
+function tellFace() {
+    if (!quiet || settings.store.multiplayer === "off") return;
+    const s = settings.store.scribble;
+    emoting.push({ name: s && myFace() ? "inked" : "washed", with: [], seed: s && myFace() ? s.seed : newSeed() });
+}
+let faceSeen = new Set<string>();
+function tellAboutFace(ids: string[]) {
+    const fresh = ids.some(id => !faceSeen.has(id));
+    faceSeen = new Set(ids);
+    if (fresh && myFace()) tellFace();
+}
+function wash() {
+    if (!settings.store.scribble?.seen) return false;
+    settings.store.scribble = null;
+    washedAt = Date.now();
+    closeMirror?.();
+    cats?.ink("me");
+    tellFace();
+    return true;
+}
+let faceTimer = 0, closeMirror: (() => void) | undefined;
+/** good morning! */
+function checkFace() {
+    const s = settings.store.scribble, drawing = myFace();
+    if (!s) return;
+    if (!drawing) { settings.store.scribble = null; return; }
+    if (s.seen) {
+        if (Date.now() - s.seen > FADES) wash();
+        else if (cats?.has("me") && !cats.inked("me")) cats.ink("me", drawing);
+        return;
+    }
+    if (document.hidden || hiding || flight.flying || cats?.sleepingNow("me")) return;
+    settings.store.scribble = { by: s.by, seed: s.seed, seen: Date.now() };
+    cats?.foundInk("me", drawing);
+    closeMirror = games?.choose("Look in the mirror...", `${nameOf(s.by) || "Someone"} drew on your face while you were asleep!`, "Wash it off", "Keep it", 60_000, answer => {
+        closeMirror = undefined;
+        if (answer) wash();
+    }, mirror(myLook(), drawing));
+}
+
 /** your windows would be in the way */
-const clearSky = () => { for (const w of [picker, shop, wardrobe, decorator, album, fridge]) w.close(); };
+const clearSky = () => { for (const w of [picker, shop, wardrobe, decorator, album, fridge, claw, painter]) w.close(); };
 
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
@@ -554,6 +652,18 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "tidyup") cats?.help(whose);
     else if (name === "leaveit") cats?.leaveMess(whose);
     else if (name === "revenge") { if (friends[0]) cats?.tie(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)}'s revenge!` : undefined); }
+    else if (name === "doodle") {
+        const drawing = readDoodle(seed);
+        if (!drawing || !friends[0] || friends[0] === whose) return;
+        if (friends[0] === "me") drawnOn(whose, seed);   // (shhh)
+        else { drawnLately.set(friends[0], Date.now()); cats?.draw(whose, friends[0], drawing); }
+    } else if (name === "inked" || name === "washed") {
+        const drawing = name === "inked" ? readDoodle(seed) : undefined;
+        if (whose === "me" || name === "inked" && !drawing) return;
+        if (name === "washed") drawnLately.set(whose, Date.now());
+        if (name === "washed" || !cats?.inked(whose)) cats?.ink(whose, drawing);
+    } else if (name === "clawed") { if (friends[0]) cats?.clawed(whose, friends[0]); }
+    else if (name === "plush") { const n = /^\d{1,2}$/.test(seed) ? +seed : -1; if (isPlush(n)) cats?.hugPlush(whose, PLUSHIES[n].name, plushArt(n)); }
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
     else if (name === "box" || name === "boxed" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed), isFort(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
@@ -964,7 +1074,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); clearQueue(); hidingPicker.close(); }
+    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); claw.close(); painter.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -1030,6 +1140,7 @@ async function update(current: number) {
                 tellAboutBox(here.map(c => c.id));
                 tellAboutTree(here.map(c => c.id));
                 tellVersion(here.map(c => c.id));
+                tellAboutFace(here.map(c => c.id));
                 for (const e of res.emotes ?? []) if (isPal(e.id)) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
@@ -1185,6 +1296,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote shop`**: spend your pretend coins on hats, ornaments, lights for the tree, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote album`**: your photo booth pictures, with stickers. **`!emote plane`**: fly over Discord as a paper airplane",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
+        "**`!emote claw`**: the claw machine, with 16 plushies to collect. **`!emote draw @friend`**: draw on their face while they're asleep. `!emote wash` washes yours",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
         "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one, and **`!emote news`** says what it added",
@@ -1214,6 +1326,18 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         clearSky();
         doAndTell("plane", [], newSeed());
         flight.start();
+        return { cancel: true };
+    }
+    if (CLAW.test(msg.content)) { hide(0); claw.show(); return { cancel: true }; }
+    if (WASH.test(msg.content)) return wash() ? { cancel: true } : say("Your face is already clean!");
+    const drawing = msg.content.match(DRAW);
+    if (drawing) {
+        const to = drawing[1].match(/\d+/)?.[0];
+        if (!to || to === AuthenticationStore.getId()) return say("On who? Like this: `!emote draw @friend`, while they're asleep");
+        const wrong = noDrawing(to);
+        if (wrong) return say(wrong);
+        hide(0);
+        painter.show(to, nameOf(to), cats!.lookOf(to));
         return { cancel: true };
     }
     const tankCmd = msg.content.match(TANK);
@@ -1356,7 +1480,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             `**With a friend:** ${list(DUO_NAMES.filter(e => (e !== "dragon" || lunarTime()) && !TRIOS.includes(e) && e !== "letter" && !Object.hasOwn(GAMES, e)))}`,
             `**With two friends:** ${list(TRIOS)}`,
             "**Games you really play** (your friend has to click Yes)**:** `tug` (tug of war, mash to pull), `rps` (rock paper scissors, you pick), `dodge` (dodge lasers with your mouse, alone or with `@friend`), `sprint` (mash the button to run to the flag, alone or with `@friend`), `bake` (make something together: click at the right moment. A surprise, or pick: `bake pizza @friend`. There's cake, cookies, pizza, bread, cupcakes and gingerbread)",
-            "**More games:** `fish` (a pond on your screen: your animal sits down there, and you click the water when the bobber goes under. `fish idle` lets it fish by itself, also while Discord is minimised, `fish off` stops. Friends see it, and `fish @friend` or the Join sign at their pond lets you sit down with them), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (they choose where to hide on their screen, and then you look for them on yours: only the top of their head peeks out. Click it to find them), `hide @friend` (the other way around: you choose a spot, they look for you), `seek` alone (your own hides somewhere random)",
+            "**More games:** `fish` (a pond on your screen: your animal sits down there, and you click the water when the bobber goes under. `fish idle` lets it fish by itself, also while Discord is minimised, `fish off` stops. Friends see it, and `fish @friend` or the Join sign at their pond lets you sit down with them), `claw` (a claw machine for 10 coins. Collect the plushies, hug them, sell doubles. Sometimes it grabs a friend instead), `tank` (your aquarium with the fish you kept, `tank show` shows it to friends), `seek @friend` (they choose where to hide on their screen, and then you look for them on yours: only the top of their head peeks out. Click it to find them), `hide @friend` (the other way around: you choose a spot, they look for you), `seek` alone (your own hides somewhere random)",
             "**Letters:** `!emote letter @friend you're silly`. Your animal brings it, and only they can open it",
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
@@ -1367,7 +1491,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat, and they go in your `album`, where you can put stickers on them and write something under them",
             "**Paper airplane:** `plane`. You fly over Discord in first person! Steer with your mouse (or the arrow keys) and go through the rings to stay up. Escape stops. `plane @friend` is a race: the same 15 rings for both of you, and you see each other's airplane",
-            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
+            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `draw @friend` (on their face, while they're asleep), `wash` (when someone did that to you), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
     if (m.name && Object.hasOwn(GAMES, m.name)) {
@@ -1432,12 +1556,14 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (!friends.length) return say("From who? Like this: `!emote steal @friend`");
         if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
         if (!cats.hatOf(friends[0])) return say("They aren't wearing anything you could steal 😔");
+        if (cats.isTied(friends[0])) return say("They're tied to the tree right now. Haven't they suffered enough?");
         const left = cats.mercy(friends[0], "raided");
         if (left) return say(`Someone just stole from them! Give them a break for ${left} more second${left === 1 ? "" : "s"}.`);
     }
     if (m.name === "trip" && friends.length) {
         if (!cats?.has(friends[0])) return say("Their animal isn't on your screen right now.");
         if (cats.sleepingNow(friends[0])) return say("They're napping, so they can't trip over anything. (You could steal their hat though...)");
+        if (cats.isTied(friends[0])) return say("They're tied to the tree right now. Haven't they suffered enough?");
         const left = cats.mercy(friends[0], "tripped");
         if (left) return say(`They only just fell over! Give them a break for ${left} more second${left === 1 ? "" : "s"}.`);
     }
@@ -1575,6 +1701,7 @@ export default definePlugin({
         ufoTimer = window.setInterval(() => { maybeUfo(); awaitMidnight(); }, 60_000);
         awaitMidnight();
         if (settings.store.habit?.normal > 0) pace.habit = { ...settings.store.habit };
+        faceTimer = window.setInterval(checkFace, 1000);
         welcome();
         firstLook = window.setTimeout(() => void lookForUpdate(), 60_000);
         updateTimer = window.setInterval(() => void lookForUpdate(), 6 * 3_600_000);
@@ -1603,6 +1730,10 @@ export default definePlugin({
         seenSince.clear();
         toldVersion = 0;
         clearInterval(updateTimer);
+        clearInterval(faceTimer);
+        faceSeen.clear();
+        drawnLately.clear();
+        washedAt = 0;
         clearTimeout(tourTimer);
         clearTimeout(newsTimer);
         clearTimeout(firstLook);
@@ -1627,6 +1758,8 @@ export default definePlugin({
         wardrobe.close();
         shop.close();
         decorator.close();
+        claw.close();
+        painter.close();
         fridge.close();
         album.close();
         flight.stop();

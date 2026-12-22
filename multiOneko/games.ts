@@ -128,6 +128,8 @@ const CSS = `
 .vc-cat-news span { color: #ffe08a; }
 .vc-cat-news ul { margin: 2px 0 8px; padding-left: 20px; list-style: square; }
 .vc-cat-news li { margin: 4px 0; font-family: VcPixel, var(--font-primary, sans-serif); font-size: 20px; line-height: 21px; }
+.vc-cat-mirror { position: relative; margin: 6px auto 0; image-rendering: pixelated; background: #cfe6ff; box-shadow: 0 0 0 4px #c79a45, 0 0 0 6px #120d1c; }
+.vc-cat-mirror > div { position: absolute; left: 0; top: 0; width: 32px; height: 32px; transform-origin: 0 0; }
 .vc-cat-plate { display: block; margin: 6px auto 0; width: 80px; image-rendering: pixelated; }
 .vc-cat-card textarea { box-sizing: border-box; width: 100%; height: 84px; margin-top: 8px; padding: 8px; border: 2px solid #000; border-radius: 8px; background: #fffdf6; color: #3b2f2f; font: inherit; resize: none; }
 .vc-cat-polaroid { display: block; margin: 8px auto 4px; max-width: 100%; max-height: 42vh; border-radius: 3px; box-shadow: 0 3px 10px #0008; transform: rotate(-1.5deg); }
@@ -352,10 +354,11 @@ export class Games {
         paper.focus();
     }
     /** something to choose. No answer: then(undefined) */
-    choose(title: string, text: string, yes: string, no: string, ms: number, then: (answer?: boolean) => void) {
+    choose(title: string, text: string, yes: string, no: string, ms: number, then: (answer?: boolean) => void, picture?: HTMLElement) {
         if (this.hidden) return;
         const card = new Card(this.root, title, text), done = (answer?: boolean) => { clearTimeout(timer); this.choices.delete(done); card.close(); then(answer); };
         const timer = window.setTimeout(done, ms);
+        if (picture) { picture.classList.add("vc-cat-mirror"); card.text.before(picture); }
         this.choices.add(done);
         card.buttons([yes, "vc-cat-yes", () => done(true)], [no, "", () => done(false)]);
         return () => { if (this.choices.has(done)) done(); };

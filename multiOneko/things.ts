@@ -581,3 +581,13 @@ export function tieLights(on: number) {
     });
     return picture(dots.map(r => r.join("")), { ...COLOURS, g: "#e8d9a0", ...Object.fromEntries(BULBS.map((c, n) => [n, c])) });
 }
+
+/** for drawing on someone's face */
+export const pencil = () => picture(["##.........", "#kk##......", ".#kdd##....", ".#dyyyy##..", "..#yyyyyy##", "...##yyyypp", ".....##yppp", ".......##p#"]);
+/** from a claw machine. The cable goes all the way up */
+export function clawArt(open: boolean) {
+    const top = Array.from({ length: 900 }, () => ".......#gk#......."), body = ["......######......", ".....#rrrrrr#.....", ".....#rrrrrr#.....", "......######......"];
+    const legs = open ? ["....#g#..#g#......", "...#g#....#g#.....", "..#g#......#g#....", ".#g#........#g#...", ".#g#........#g#...", "..#g#......#g#....", "...##......##....."].map(r => `.${r.slice(0, 17)}`)
+        : ["......#g##g#......", ".....#g#..#g#.....", "....#g#....#g#....", "....#g#....#g#....", ".....#g#..#g#.....", "......#g##g#......", ".......####......."];
+    return picture([...top, ...body, ...legs]);
+}

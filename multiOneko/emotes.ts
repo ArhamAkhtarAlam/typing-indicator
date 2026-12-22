@@ -15,13 +15,13 @@ export const TABS: [name: string, hint: string, items: Item[]][] = [
     ["Emotes", "Alone, or pick friends to do it together", solo("dance spin jump love laugh cry angry confused shock sparkle nap think idea purr scratch bonk zoomies").concat([["stop", "stop", -1]])],
     ["Friends", "Pick a friend first. The last two need two friends", [
         ...duo("hug kiss highfive boop pat cuddle nuzzle scarf waltz leapfrog picnic flower letter senpai chase snowball pillow fight beam stack mech potato"),
-        ["rain", "rain", 0], ["pay 10", "pay 10", 1], ["pyramid", "pyramid", 2], ["conga", "conga", 2]]],
+        ["rain", "rain", 0], ["pay 10", "pay 10", 1], ["draw on face", "draw", 1], ["wash face", "wash", -1], ["pyramid", "pyramid", 2], ["conga", "conga", 2]]],
     ["Play", "Some work alone, some need a friend", [
         ["throw yarn", "throw", -1], ["snack", "feed", 0], ["steal hat", "steal", 1], ["laser", "laser", -1], ["butterfly", "butterfly", -1], ["dizzy", "dizzy", -1], ["trip", "trip", 0],
         ["power up", "powerup", -1], ["clones", "clones", -1], ["20 clones", "clones 20", -1], ["shrink", "shrink", 0], ["grow", "grow", 0], ["outfit", "outfit", 0], ["photo", "photo", 0], ["album", "album", -1], ["fly a plane", "plane", -1],
         ["stargaze", "stargaze", -1], ["shop", "shop", -1], ["flower off", "flower off", -1], ["versions", "versions", -1], ["update", "update", -1], ["what's new", "news", -1], ["tutorial", "tutorial", -1]]],
     ["Games", "Your friend has to click Yes first", [
-        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["plane race", "plane", 1], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
+        ["fishing", "fish", -1], ["idle fishing", "fish idle", -1], ["join fishing", "fish", 1], ["aquarium", "tank", -1], ["claw machine", "claw", -1], ["tug of war", "tug", 1], ["rock paper", "rps", 1], ["dodge", "dodge", 0], ["sprint", "sprint", 0], ["plane race", "plane", 1], ["you seek", "seek", 1], ["you hide", "hide", 1], ["seek alone", "seek", -1]]],
     ["Bake", "Your friend has to click Yes first. Then you make it together", [
         ["fridge", "fridge", -1], ["surprise", "bake", 1], ["cake", "bake cake", 1], ["cookies", "bake cookies", 1], ["pizza", "bake pizza", 1], ["bread", "bake bread", 1], ["cupcakes", "bake cupcakes", 1], ["gingerbread", "bake gingerbread", 1]]],
     ["Cozy", "Boxes and blanket forts", [
