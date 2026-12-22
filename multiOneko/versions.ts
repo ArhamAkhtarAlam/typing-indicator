@@ -2,9 +2,10 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 44;
+export const VERSION = 45;
 /** what each one added, the newest first. Shown once after an update, and with "!emote news". (Easter eggs stay secret!) */
 export const NEWS: [version: number, added: string[]][] = [
+    [45, ["Help a friend put everything back when the tree falls over: click the tree, or !emote clean", "More clones: !emote clones 20, up to 60", "Hold your mouse on an idle pond to see and click what's behind it", "An X on the fishing cards"]],
     [44, ["The emote window opens in the corner, and your animal waits next to it, so you can see what it does", "After an update you see what's new. Like now!", "Stargazing has a new secret..."]],
     [43, ["Lights for the Christmas tree: eight kinds in the shop", "Choose what hangs where on the tree: click it when it's full, or !emote decorate"]],
     [42, ["Pick the eyes and the mouth separately in the dress-up room, with new ones for both"]],

@@ -35,7 +35,7 @@ import { saveFile } from "@utils/web";
 import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, React, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
+import { MAX_CLONES, Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
 import { fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { coins, fishCoins, IDLE_A_DAY, itemOf, lightKind, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
 import { Decorator } from "./decorate";
@@ -67,6 +67,10 @@ const STOP = /^\s*!emote\s+(?:stop|cancel)\s*$/i;
 const EMOTES_WINDOW = /^\s*!emotes\s*$/i;
 const FISHING = /^\s*!emote\s+(?:fish|fishing|pond)(?:\s+(idle|off))?\s*$/i;
 const BOX = /^(\s*!emote\s+box)\s+(\d{1,5})\s*(s|m|h)?[a-z]*\s*$/i;
+// "!emote clones 20": how many is in the seed too. (Friends with an older version see 6)
+const CLONES = /^\s*!emote\s+clones?\s+(\d{1,6})\s*$/i;
+const cloneSeed = (n: number) => `clone${n.toString(36).padStart(2, "0")}x${newSeed().padEnd(8, "0").slice(0, 8)}`;
+const cloneCount = (seed: string) => /^clone[0-9a-z]{2}x[0-9a-z]{8}$/.test(seed) ? parseInt(seed.slice(5, 7), 36) : undefined;
 // how long (seconds, the first 6 letters), and "fo" after that for a blanket fort
 const boxSeed = (seconds: number, fort = false) => Math.ceil(seconds).toString(36).padStart(6, "0") + (fort ? "fo" : "") + newSeed().padEnd(10, "0").slice(0, fort ? 8 : 10);
 const isFort = (seed: string) => /^0[0-9a-z]{5}fo[0-9a-z]{8}$/.test(seed);
@@ -77,6 +81,8 @@ function readEmote(text: string) {
     if (fort) text = text.replace(/^(\s*!emote\s+)fort\b/i, "$1box");
     const box = text.match(BOX);
     if (box) return { name: "box", friends: [], fort, seconds: Math.min(Math.max(10, +box[2] * { s: 1, m: 60, h: 3600 }[(box[3] ?? "m").toLowerCase() as "s" | "m" | "h"]), 86_400) };
+    const many = text.match(CLONES);
+    if (many) return { name: "clones", friends: [], fort, seconds: 0, clones: Math.min(Math.max(1, +many[1]), MAX_CLONES) };
     const m = text.replace(/^(\s*!emote\s+)flower\s+off\s*$/i, "$1unflower").replace(/^(\s*!emote\s+)box\s+off\s*$/i, "$1unbox").replace(/^(\s*!emote\s+)box\s+(?:sleep|nap)\s*$/i, "$1boxnap").match(EMOTE);
     const name = m?.[2]?.toLowerCase();
     return m && { fort, name: name === "thinking" ? "think" : name === "stars" || name === "stargazing" ? "stargaze" : name, friends: [...`${m[1]} ${m[3]}`.matchAll(/\d+/g)].map(x => x[0]), seconds: 0 };
@@ -95,7 +101,7 @@ const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on))?\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
-const TREE_THINGS = /^\s*!emote\s+(hang|climb|decorate|deco(?=\s*$))\s*$/i;
+const TREE_THINGS = /^\s*!emote\s+(hang|climb|clean|decorate|deco(?=\s*$))\s*$/i;
 // "!emote shop", "!emote coins", "!emote pay @friend 20"
 const SHOPPING = /^\s*!emote\s+(?:(shop|store)|coins?|money|balance)\s*$/i;
 // "!emote envelope @friend 20", "!emote red envelope @friend"
@@ -497,7 +503,8 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "slip") { if (friends[0]) cats?.trip(whose, friends[0], seed); }   // you ran past them
     else if (name === "dizzy") cats?.dizzy(whose);
     else if (name === "powerup") cats?.powerUp(whose);
-    else if (name === "clones") cats?.clones(whose);
+    else if (name === "clones") cats?.clones(whose, cloneCount(seed));
+    else if (name === "tidyup") cats?.help(whose);
     else if (name === "shrink" || name === "grow") cats?.shootRay(whose, friends, name === "grow");
     else if (name === "box" || name === "boxed" || name === "unbox") cats?.toggleBox(whose, name === "unbox", boxTime(seed), isFort(seed));
     else if (name === "knock") { if (friends[0]) cats?.knock(whose, friends[0], friends[0] === "me" ? `${nameOf(whose)} knocks!` : undefined); }
@@ -576,10 +583,16 @@ function hangOne() {
     if (seed) doAndTell("hang", [], seed);
     return !!seed;
 }
+/** yours helps to put everything back after the tree fell over */
+function helpClean() {
+    if (!cats?.has("me") || cats.tidying === undefined || cats.helps("me")) return false;
+    doAndTell("tidyup", [], newSeed());
+    return true;
+}
 /** who has to clean up the tree right now, if anyone */
 const cleaning = () => {
     const who = cats?.tidying;
-    return who === undefined ? undefined : `${who === "me" ? "Yours" : who && nameOf(who) || "Someone"} has to put everything back on the tree first!`;
+    return who === undefined ? undefined : `${who === "me" ? "Yours" : who && nameOf(who) || "Someone"} has to put everything back on the tree first!${cats?.has("me") && !cats.helps("me") ? " Click the tree to help" : ""}`;
 };
 // One tree for you, your friends, their friends and so on. No server keeps it: everyone does, and tells their friends what's on theirs.
 // Whoever hears something new passes it on, so it reaches everyone, also if they're never online at the same time
@@ -1124,6 +1137,10 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         }
         if (!cats?.treeUp) return say("There's no Christmas tree yet. Put one up with `!emote tree`!");
         if (cats.treeFalling) return say("Uh oh, it's falling over right now!");
+        if (thing === "clean") {
+            if (!cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to help.");
+            return helpClean() ? { cancel: true } : say(cats.helps("me") ? "Yours is already cleaning up!" : "Nothing to clean up. The tree is still standing!");
+        }
         if (thing === "hang") return hangOne() ? { cancel: true } : say(cleaning() ?? "The tree is full! Change it with `!emote decorate`, and hope that it stays up...");
         if (cleaning()) return say(cleaning()!);
         if (!cats.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to climb it.");
@@ -1232,12 +1249,12 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Box:** `box` (yours sits in a cardboard box and peeks out for 5 minutes, or as long as you want: `box 30s`, `box 20m`, `box 2h`. `box off` gets it out. There's a hole in the front to look through), `box @friend` (climb into their box with them, two friends fit), `box sleep` (nap in there, with whoever's in it. Again to wake up), `fort` (all the same, but a blanket fort with fairy lights: `fort 20m`, `fort @friend`, `fort sleep`, `fort off`), `knock @friend` (on their box)",
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
-            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, yours has to put everything back)",
+            "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, yours has to put everything back), `clean` (or click the tree: yours helps whoever has to put it all back)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat",
-            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones`, `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
+            "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
     if (m.name && Object.hasOwn(GAMES, m.name)) {
@@ -1327,7 +1344,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
     }
     // already in one, but the other kind: keeps the time it had left, and changes
     if (m.name === "box" && !friends.length && !m.seconds && cats?.boxOf("me") && cats.fortOf("me") !== m.fort) m.seconds = Math.max(10, cats.boxOf("me") / 1000);
-    const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && friends.length ? "joinbox" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds || m.fort ? boxSeed(m.seconds, m.fort) : name === "stargaze" ? skySeed(cats?.starsHere() ?? 0, newSeed()): newSeed();
+    const name = m.name === "feed" && !friends.length ? "snack" : m.name === "box" && friends.length ? "joinbox" : m.name === "box" && !m.seconds && cats?.boxOf("me") ? "unbox" : m.name!, seed = m.seconds || m.fort ? boxSeed(m.seconds, m.fort) : m.clones ? cloneSeed(m.clones) : name === "stargaze" ? skySeed(cats?.starsHere() ?? 0, newSeed()): newSeed();
     const go = () => {
         perform("me", name, friends, seed);
         if (settings.store.multiplayer !== "off") {
@@ -1365,6 +1382,7 @@ export default definePlugin({
         cats.onTree = () => {
             if (hangOne() || !cats || cats.treeFalling) return;
             const busy = cleaning();
+            if (busy && helpClean()) return;
             if (busy) showToast({ text: busy, variant: "default" }); else if (cats.treeUp && isFull(cats.treeUp)) decorator.show();
         };
         cats.onDecorate = () => decorator.show();
@@ -1541,7 +1559,7 @@ export default definePlugin({
             const emote = readEmote(message.content);
             if (emote) {
                 const friends = emote.friends.filter(id => id !== author).map(id => id === me ? "me" : id);
-                return perform(whose, emote.name === "feed" && !friends.length ? "snack" : emote.name, friends, emote.seconds || emote.fort ? boxSeed(emote.seconds, emote.fort) : message.id);
+                return perform(whose, emote.name === "feed" && !friends.length ? "snack" : emote.name, friends, emote.seconds || emote.fort ? boxSeed(emote.seconds, emote.fort) : emote.clones ? cloneSeed(emote.clones) : message.id);
             }
             const m = message.content.match(PET);
             if (!m) {

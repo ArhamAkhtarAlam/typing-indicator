@@ -234,7 +234,11 @@ export class Fishing {
     private show(ms: number, ...what: HTMLElement[]) {
         const got = this.root!.querySelector<HTMLElement>(".vc-fishing-got")!;
         clearTimeout(this.popup);
-        got.replaceChildren(...what);
+        const x = document.createElement("button");
+        x.type = "button"; x.className = "vc-fishing-x"; x.textContent = "✕";
+        x.setAttribute("aria-label", "Close");
+        x.onclick = () => { clearTimeout(this.popup); got.hidden = true; };
+        got.replaceChildren(x, ...what);
         got.hidden = false;
         this.place();
         if (ms) this.popup = window.setTimeout(() => { got.hidden = true; }, ms);
@@ -262,7 +266,8 @@ const CSS = `
 .vc-fishing-idle > .vc-fishing-bar > span { margin-bottom: 2px; }
 .vc-fishing-idle > .vc-fishing-reel { pointer-events: none; visibility: hidden; }
 .vc-fishing-bar > span { display: block; min-height: 24px; margin-bottom: 6px; }
-.vc-fishing-got { max-width: 330px; padding: 10px 12px; text-align: center; }
+.vc-fishing-got { max-width: 330px; padding: 10px 44px 10px 12px; text-align: center; }
+.vc-px .vc-fishing-got > .vc-fishing-x { position: absolute; right: 6px; top: 6px; padding: 0 7px; }
 .vc-fishing-got p { margin: 0 0 8px; }
 .vc-fishing :is(.vc-fishing-got, .vc-fishing-bar) > div:not(.vc-cat-book) { display: flex; justify-content: center; gap: 8px; }
 .vc-cat-book { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }

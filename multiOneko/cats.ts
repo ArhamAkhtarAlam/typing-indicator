@@ -631,6 +631,8 @@ export const CAT_CSS = `
 .vc-cat-name { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); transform-origin: 50% 100%; zoom: var(--vc-cat-name, 1); max-width: 190px; padding: 1px 6px; overflow: hidden;
     background: #000a; color: #fff; font: 10px/1.5 VcPixel, var(--font-primary, sans-serif); -webkit-font-smoothing: none; white-space: nowrap; text-overflow: ellipsis; }
 #vc-cats > .vc-pond, .vc-pond-gear { position: absolute; left: 0; top: 0; }
+.vc-pond, .vc-pond-gear { transition: opacity .15s; }
+#vc-cats > :is(.vc-pond, .vc-pond-gear).vc-pond-ghost { opacity: .15; }
 .vc-pond canvas, .vc-pond-gear canvas { display: block; image-rendering: pixelated; }
 #vc-cats > .vc-pond-gear { transform-origin: 0 0; }
 .vc-pond-gear i { position: absolute; left: 39px; top: 26px; animation: vc-pond-calm 1.8s steps(2) infinite; }
@@ -1664,6 +1666,10 @@ class Props {
     }
 }
 
+export const MAX_CLONES = 60;
+/** someone cleaning up under the tree: which one it's after, and if it already carries it */
+interface Worker { spot?: number; held: boolean; up: number; side: number; seen: number; rest: number; }
+const idleWorker = (): Worker => ({ spot: undefined, held: false, up: 0, side: 1, seen: 0, rest: 0 });
 interface Pond { el: HTMLElement; sign: HTMLButtonElement; x: number; y: number; home?: { x: number; y: number; }; fishers: Map<string, { gear: HTMLElement; seat: number; seen: number; until: number; decos: string[]; }>; }
 /** where they sit around a pond: x, y, and how high the rod is held (so everyone's bobber is in its own spot in the water) */
 const SEATS: [x: number, y: number, rod: number][] = [[-58, 0, 22], [58, 0, 22], [-40, -22, 12], [40, -22, 12]];
@@ -2004,8 +2010,8 @@ export class Cats {
 
     // ---------- the Christmas tree ----------
     private tree?: { el: HTMLElement; state: Tree; bits: (HTMLCanvasElement | undefined)[]; x: number; y: number; bringing: { cat: Cat; spot: number; kind: number; since: number; seen: number; gone?: boolean; }[]; fall?: { cat?: Cat; i: number; run: number; dir: 1 | -1; round: number; }; };   // x, y: the middle of its foot
-    /** what fell off and still lies on the floor. Whoever climbed it has to put it back */
-    private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; held?: number; up: number; side: number; since: number; seen: number; rest: number; };
+    /** what fell off and still lies on the floor. Whoever climbed it has to put it back, and friends can help */
+    private mess?: { cat?: Cat; things: { spot: number; kind: number; x: number; y: number; }[]; workers: Map<Cat, Worker>; since: number; rest: number; };
     treeAt?: { x: number; y: number; };              // where you dragged it, 0 to 1
     onTree?: () => void;                             // you clicked it
     onDecorate?: () => void;                         // right-click, or with Ctrl
@@ -2016,6 +2022,8 @@ export class Cats {
     get treeFalling() { return !!this.tree?.fall; }
     /** who's putting everything back on the tree */
     get tidying() { return this.tree && this.mess && ([...this.cats].find(([, c]) => c === this.mess!.cat)?.[0] ?? ""); }
+
+    helps(id: string) { const cat = this.cats.get(id); return !!cat && !!this.mess?.workers.has(cat); }
 
     /** puts it up, or adds what friends hung on theirs */
     showTree(state: Tree = emptyTree()) {
@@ -2195,7 +2203,7 @@ export class Cats {
     private crash() {
         const t = this.tree!, { dir, cat, round } = t.fall!;
         // everything rolls away, and stays there until it's put back
-        const mess: NonNullable<Cats["mess"]> = { cat, things: [], up: 0, side: 1, since: Date.now(), seen: 0, rest: 0 };
+        const mess: NonNullable<Cats["mess"]> = { cat, things: [], workers: new Map(cat ? [[cat, idleWorker()]] : []), since: Date.now(), rest: 0 };
         looksLike(t.state, this.changes).forEach((kind, spot) => {
             if (!kind) return;
             const [sx, sy] = SPOTS[spot], x = t.x + dir * (TREE.h - sy), y = t.y - 4 - (dir > 0 ? TREE.w / 2 - sx : sx - TREE.w / 2) * .5, vx = dir * (1 + Math.random() * 5) - Math.random() * 3, tall = 10 + Math.random() * 26;
@@ -2203,7 +2211,7 @@ export class Cats {
             mess.things.push(thing);
             this.play(ornament(spot, kind), i => {
                 if (this.tree !== t || this.mess !== mess || !mess.things.includes(thing)) return undefined;
-                if (mess.held === spot && cat) return { x: cat.x - mess.side * 9, y: cat.y - mess.up - 3 };
+                for (const [c, w] of mess.workers) if (w.held && w.spot === spot) return { x: c.x - w.side * 9, y: c.y - w.up - 3 };
                 const far = (thing.x - x) * (1 - .93 ** i);
                 return { x: x + far, y: Math.min(t.y - 3, i < 8 ? y - Math.sin(i / 8 * Math.PI) * tall + (t.y - 3 - y) * i / 8 : t.y - 3 - Math.max(0, Math.sin((i - 8) / 5 * Math.PI)) * Math.max(0, 6 - (i - 8) * .6)), turn: far * 6 };
             });
@@ -2215,50 +2223,66 @@ export class Cats {
         this.drawTree();
         for (const c of this.cats.values()) if (c !== cat && !c.busy && !c.sleeping) c.emote("shock");
     }
-    /** you break it, you fix it: picks everything up, one by one, and hangs it back. The star goes last */
+    /** comes to help whoever has to clean up. False: there's nothing to clean, or it's already doing that */
+    help(id: string) {
+        const cat = this.cats.get(id), m = this.mess;
+        if (!cat || !m || !this.tree || m.workers.has(cat)) return false;
+        m.workers.set(cat, idleWorker());
+        if (cat.free) cat.emote("jump");
+        return true;
+    }
+    /** you break it, you fix it: picks everything up, one by one, and hangs it back. The star goes last. Friends can help */
     private tidy() {
-        const t = this.tree!, m = this.mess!, { cat } = m, now = Date.now();
-        const hung = (spot: number) => {
-            m.things = m.things.filter(x => x.spot !== spot);
-            m.held = undefined;
-            m.up = 0;
-            if (!m.things.length) { this.mess = undefined; this.treeCalm = Date.now() + 180_000; }
-            this.drawTree();
-            if (this.treeFull && !t.bringing.length) for (const c of this.cats.values()) if (!c.busy && !c.sleeping) c.emote("jump");
-        };
-        const next = () => m.things.filter(x => x.spot !== STAR || m.things.length === 1).sort((a, b) => Math.abs(a.x - (cat?.x ?? 0)) - Math.abs(b.x - (cat?.x ?? 0)))[0];
-        // it left, fell asleep or has been busy for ages: then they go back by themselves
-        if (!cat || !this.tidying || cat.asleep || now - m.since > 150_000) {
-            if (++m.rest % 4 === 0) hung(next().spot);
+        const m = this.mess!, now = Date.now(), here = new Set(this.cats.values()), able: [Cat, Worker][] = [];
+        for (const [cat, w] of m.workers) {
+            if (here.has(cat) && !cat.asleep) able.push([cat, w]);
+            else Object.assign(w, idleWorker());   // (what it was carrying is for someone else now)
+        }
+        // they all left, fell asleep or have been busy for ages: then everything goes back by itself
+        if (!able.length || now - m.since > 150_000) {
+            if (++m.rest % 4 === 0) this.hungBack((m.things.find(x => x.spot !== STAR) ?? m.things[0]).spot);
             return;
         }
-        if (m.held !== undefined || m.seen) {
-            if (now - m.seen < 500) return;
-            m.held = undefined;   // something came up on the way. It tries again
-            m.seen = m.up = 0;
+        for (const [cat, w] of able) if (this.mess === m) this.tidyOne(cat, w);
+    }
+    private hungBack(spot: number) {
+        const m = this.mess!;
+        m.things = m.things.filter(x => x.spot !== spot);
+        for (const w of m.workers.values()) if (w.spot === spot) Object.assign(w, idleWorker());
+        if (!m.things.length) { this.mess = undefined; this.treeCalm = Date.now() + 180_000; }
+        this.drawTree();
+        if (this.treeFull && !this.tree!.bringing.length) for (const c of this.cats.values()) if (!c.busy && !c.sleeping) c.emote("jump");
+    }
+    private tidyOne(cat: Cat, w: Worker) {
+        const t = this.tree!, m = this.mess!, now = Date.now();
+        if (w.spot !== undefined) {
+            if (now - w.seen < 500) return;
+            Object.assign(w, idleWorker());   // something came up on the way. It tries again
         }
-        if (cat.busy || this.parties.some(p => p.cats.includes(cat))) { m.rest = 0; return; }
-        if (++m.rest < 4) return;   // so there's room for something else in between
-        m.rest = 0;
-        const thing = next(), { spot } = thing, [sx, sy] = SPOTS[spot], from = { x: cat.x, y: cat.y }, side = sx < TREE.w / 2 ? -1 : 1;
+        if (cat.busy || this.parties.some(p => p.cats.includes(cat))) { w.rest = 0; return; }
+        if (++w.rest < 4) return;   // so there's room for something else in between
+        const taken = [...m.workers.values()].map(o => o.spot);
+        const thing = m.things.filter(x => !taken.includes(x.spot) && (x.spot !== STAR || m.things.length === 1)).sort((a, b) => Math.abs(a.x - cat.x) - Math.abs(b.x - cat.x))[0];
+        if (!thing) return;   // the others have the last ones
+        w.rest = 0;
+        const { spot } = thing, [sx, sy] = SPOTS[spot], from = { x: cat.x, y: cat.y }, side = sx < TREE.w / 2 ? -1 : 1;
         const there = { x: Math.max(16, Math.min(thing.x, wide() - 16)), y: thing.y - 13 }, tall = Math.max(4, TREE.h - sy - 20);
         const goal = () => ({ x: Math.min(Math.max(16, t.x - TREE.w / 2 + sx + side * 9), wide() - 16), y: t.y - 16 });
         const steps = (a: { x: number; y: number; }, b: { x: number; y: number; }) => Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 18));
         const first = steps(from, there), PICK = 4, second = steps(there, goal());
         const walk = (a: { x: number; y: number; }, b: { x: number; y: number; }, i: number, n: number) => ({ sprite: [direction(b.x - a.x, b.y - a.y), i] as [string, number], x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n });
-        m.seen = now;
-        m.side = side;
+        Object.assign(w, { spot, seen: now, side });
         let done = false;
         cat.act(0, 0, i => {
-            if (this.tree !== t || t.fall || !done && this.mess !== m) return undefined;
-            if (!done) m.seen = Date.now();
+            if (this.tree !== t || t.fall || !done && (this.mess !== m || w.spot !== spot)) return undefined;
+            if (!done) w.seen = Date.now();
             if (i < first) return walk(from, there, i, first);
-            if (i < first + PICK) { if (i === first + 2) m.held = spot; return { sprite: ["tired", 0], ...there }; }
+            if (i < first + PICK) { if (i === first + 2) w.held = true; return { sprite: ["tired", 0], ...there }; }
             const n = i - first - PICK - second;
             if (n < 0) return walk(there, goal(), n + second, second);
-            if (!done) m.up = n < 2 ? 0 : Math.sin((n - 2) / 8 * Math.PI) * tall;
             const up = n < 2 || n >= 10 ? 0 : Math.sin((n - 2) / 8 * Math.PI) * tall;
-            if (n === 6) { done = true; m.seen = 0; hung(spot); }
+            if (!done) w.up = up;
+            if (n === 6) { done = true; this.hungBack(spot); }
             return n >= 12 ? undefined : { sprite: [n < 2 ? "alert" : n < 10 ? side < 0 ? "scratchWallE" : "scratchWallW" : "idle", n >> 1], ...goal(), hop: up };
         });
     }
@@ -3421,18 +3445,23 @@ export class Cats {
     }
 
     /** poof, six more of it */
-    clones(id: string) {
+    /** some = how many. They stand in rings around it: 6, then 12, then 18... */
+    clones(id: string, some = 6) {
         const cat = this.cats.get(id);
         if (!cat || cat.asleep) return;
         this.parties = this.parties.filter(p => !p.cats.includes(cat));
-        const x = Math.min(Math.max(95, cat.x), wide() - 95), y = Math.min(Math.max(70, cat.y), high() - 70), off = { x: -60, y: 0 }, here = () => cat.playing && cat.el.isConnected;
+        const rings: number[] = [];
+        for (let left = Math.max(1, Math.min(some, MAX_CLONES)); left > 0; left -= 6 * rings.length) rings.push(Math.min(left, 6 * (rings.length + 1)));
+        const places = rings.flatMap((n, ring) => Array.from({ length: n }, (_, k) => ({ a: (k + (ring % 2) / 2) / n * Math.PI * 2, far: 1 + ring * .62, way: ring % 2 ? -1 : 1 }))), edge = 1 + (rings.length - 1) * .62;
+        const mid = (at: number, room: number, all: number) => room * 2 > all ? all / 2 : Math.min(Math.max(room, at), all - room);
+        const x = mid(cat.x, 29 + 66 * edge, wide()), y = mid(cat.y, 28 + 42 * edge, high()), off = { x: -60, y: 0 }, here = () => cat.playing && cat.el.isConnected;
         const spot = (n: number, i: number) => {
-            const a = n / 6 * Math.PI * 2 + (i < 46 ? 0 : (i - 46) * .16), jump = i < 46 ? Math.abs(Math.sin(i / 3 + n)) * 8 : 0;
-            return { x: x + Math.cos(a) * 66, y: y + Math.sin(a) * 42 - jump };
+            const { far, way } = places[n], a = places[n].a + (i < 46 ? 0 : (i - 46) * .16 * way / far), jump = i < 46 ? Math.abs(Math.sin(i / 3 + n)) * 8 : 0;
+            return { x: x + Math.cos(a) * 66 * far, y: y + Math.sin(a) * 42 * far - jump };
         };
         cat.act(x, y, i => i >= 100 ? undefined : i < 14 ? { sprite: ["scratchWallE", 0], x: 0, icon: i < 4 ? undefined : "angry" }
             : i < 46 ? { sprite: ["alert", 0], x: 0, hop: bounce(i, 7) } : i < 86 ? { sprite: [AROUND[i % 8], i], x: 0 } : { sprite: ["alert", 0], x: 0, hop: bounce(i, 4), icon: "sparkle" });
-        for (let n = 0; n < 6; n++) {
+        for (let n = 0; n < places.length; n++) {
             const ghost = Object.assign(document.createElement("div"), { className: "vc-cat-body vc-cat-ghost", width: 32, height: 32 });
             this.play(ghost, i => {
                 if (i >= 86 || !here()) return;
@@ -3566,9 +3595,21 @@ export class Cats {
     rage(id: string, ms: number) { this.cats.get(id)?.rage(ms); }
     get here() { return [...this.cats.keys()]; }
 
+    private pointer = { x: -999, y: -999 };
+    /** your mouse is on a pond: you see what's behind it. Clicks go through it anyway, except when you're fishing there yourself (then you click the water) */
+    private seeThrough() {
+        const { x, y } = this.pointer;
+        for (const p of this.ponds) {
+            const ghost = Math.abs(x - p.x) < POND.w / 2 + 6 && Math.abs(y - p.y) < POND.h / 2 + 6 && (!p.fishers.has("me") || !!p.home);
+            p.el.classList.toggle("vc-pond-ghost", ghost);
+            for (const f of p.fishers.values()) f.gear.classList.toggle("vc-pond-ghost", ghost);
+        }
+    }
     private onMouse = (e: MouseEvent) => {
         const mine = this.cats.get("me"), aside = mine && !mine.dodging && this.laser?.owner !== mine ? this.aside?.(e.clientX, e.clientY) : undefined;
         const mx = (aside?.x ?? e.clientX) / scale, my = (aside?.y ?? e.clientY) / scale;
+        this.pointer = { x: e.clientX / scale, y: e.clientY / scale };
+        this.seeThrough();
         this.mouse = { x: Math.min(1, Math.max(0, mx / wide())), y: Math.min(1, Math.max(0, my / high())) };
         if (mine) { mine.tx = mx; mine.ty = my; mine.since = Date.now(); if (this.laser?.owner === mine) this.laser.el.style.transform = `translate(${mx}px, ${my}px)`; }
         if (this.hidden || mine?.dodging || aside) return;
@@ -3797,6 +3838,7 @@ export class Cats {
         this.police();
         this.actGames();
         this.pondStep();
+        if (this.ponds.size) this.seeThrough();
         this.treeStep();
         this.dodgeLasers();
         // on the way to an emote together, or a hat to get back: not back in the box yet
