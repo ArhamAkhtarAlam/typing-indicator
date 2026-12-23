@@ -634,6 +634,12 @@ export const CAT_CSS = `
 .vc-tree.vc-tree-lit > .vc-tree-light { visibility: visible; animation: none; }
 .vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light { animation: vc-tree-glow 2.4s steps(6) infinite alternate; }
 .vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light + .vc-tree-light { animation-delay: -2.4s; }
+.vc-present { position: absolute; image-rendering: pixelated; pointer-events: auto; cursor: pointer; }
+.vc-present-ready { animation: vc-present-hop 1.6s steps(2) infinite; }
+.vc-present-ready + .vc-present-ready { animation-delay: -.5s; }
+.vc-present-ready + .vc-present-ready + .vc-present-ready { animation-delay: -1.1s; }
+@keyframes vc-present-hop { 0%, 60%, 100% { transform: none; } 70% { transform: translateY(-4px) rotate(-6deg); } 85% { transform: translateY(-3px) rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .vc-present-ready { animation: none; } }
 @keyframes vc-tree-glow { from { opacity: 1; } to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .vc-tree.vc-tree-full > .vc-tree-light, .vc-tree.vc-tree-lit > .vc-tree-light + .vc-tree-light { animation: none; } }
 .vc-cat .vc-cat-aura { left: -7px; top: -20px; opacity: .85; }
@@ -1210,6 +1216,8 @@ class Cat {
         this.scene = { x, y, pose };
     }
     resting = false;   // the scene is only sitting somewhere, so an emote doesn't have to wait for it
+    /** what it's acting out right now, to see if it's still the same one later */
+    get part(): unknown { return this.scene; }
     get performing() { return !!this.emoting || !!this.scene && !this.resting; }
     quit() { if (this.emoting || this.scene) this.endEmote(); this.held = this.waiting = 0; this.route = []; this.prey = undefined; }
     get called() { return this.name; }
@@ -2144,7 +2152,76 @@ export class Cats {
         }
         this.setTree(mergeTrees(this.tree.state, state));
     }
-    hideTree() { this.tree?.el.remove(); this.tree = this.mess = undefined; }
+    hideTree() { this.tree?.el.remove(); this.tree = this.mess = undefined; this.placePile(); }
+
+    // ---------- the presents under it ----------
+    private pile: HTMLElement[] = [];
+    onPresents?: () => void;    // you clicked one
+    /** the ones you got. ready: you can open it */
+    showPresents(list: { art: HTMLCanvasElement; ready: boolean; from: string; }[]) {
+        for (const el of this.pile) el.remove();
+        this.pile = list.slice(0, 8).map(({ art, ready, from }) => {
+            art.className = `vc-present${ready ? " vc-present-ready" : ""}`;
+            art.title = `A present from ${from}`;
+            art.style.display = "none";
+            art.addEventListener("click", e => { e.stopPropagation(); this.onPresents?.(); });
+            return art;
+        });
+        if (this.tree) this.tree.el.after(...this.pile); else this.root?.prepend(...this.pile);
+        this.placePile();
+    }
+    /** around the foot of the tree, where there's room on the screen */
+    private placePile() {
+        const t = this.tree;
+        if (!t) { for (const el of this.pile) el.style.display = "none"; return; }
+        const spots = Array.from({ length: 18 }, (_, n) => (n % 2 ? 1 : -1) * (13 + (n >> 1) * 17)).filter(dx => t.x + dx > 9 && t.x + dx < wide() - 9);
+        this.pile.forEach((el, n) => {
+            el.style.display = "";
+            el.style.left = `${t.x + (spots[n] ?? 0) - 7}px`;
+            el.style.top = `${t.y - 13 + n % 3}px`;
+        });
+    }
+    /** where someone sits down with a present: next to the tree, or right there */
+    private giftSpot(cat: Cat) {
+        const t = this.tree, side = !t ? 1 : t.x > wide() / 2 ? 1 : -1;
+        // (past the pile, so that doesn't cover it)
+        const pile = t ? Math.max(0, ...this.pile.map(el => side * (t.x - parseFloat(el.style.left) - 7))) : 0;
+        const to = t && !t.fall ? { x: Math.max(20, Math.min(t.x - side * Math.max(58, pile + 44), wide() - 20)), y: t.y - 16 } : { x: cat.x, y: cat.y };
+        const from = { x: cat.x, y: cat.y }, run = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 18), way = run ? direction(to.x - from.x, to.y - from.y) : "idle";
+        const walk = (i: number): Pose => ({ sprite: [way, i], x: from.x + (to.x - from.x) * i / run, y: from.y + (to.y - from.y) * i / run });
+        return { to, run, walk, box: { x: to.x + side * 24, y: to.y + 7 } };
+    }
+    /** what's in there? */
+    shakePresent(id: string, art: HTMLCanvasElement) {
+        const cat = this.cats.get(id);
+        if (!cat || cat.asleep || cat.dodging || cat.knot || this.hidden) return;
+        const { to, run, walk, box } = this.giftSpot(cat);
+        cat.act(0, 0, i => i < run ? walk(i) : i >= run + 46 ? undefined : { sprite: ["alert", 0], ...to, icon: i < run + 30 ? "confused" : "bulb" });
+        const scene = cat.part;
+        this.play(art, i => {
+            const k = i - run, up = k > 4 && k < 28;
+            return cat.part !== scene || k >= 46 ? undefined : { x: box.x + (up ? k % 4 < 2 ? 2 : -2 : 0), y: box.y - (up ? 8 : 0), turn: up ? k % 4 < 2 ? 14 : -14 : 0 };
+        });
+    }
+    /** the big moment */
+    unwrapPresent(id: string, art: { box: HTMLCanvasElement; open: HTMLCanvasElement; lid: HTMLCanvasElement; thing: HTMLCanvasElement; }, name: string) {
+        const cat = this.cats.get(id);
+        if (!cat || cat.asleep || cat.dodging || cat.knot || this.hidden) return;
+        const { to, run, walk, box } = this.giftSpot(cat), pop = run + 16, end = pop + 52;
+        cat.act(0, 0, i => {
+            if (i === pop) cat.note(name);
+            return i < run ? walk(i) : i >= end ? undefined : i < pop ? { sprite: [i % 4 < 2 ? "alert" : "idle", 0], ...to, icon: "shock" } : { sprite: ["alert", 0], ...to, hop: i < pop + 24 ? bounce(i, 9) : 0, icon: "love", hearts: i === pop ? 3 : undefined };
+        });
+        const scene = cat.part, on = () => cat.part === scene;
+        this.play(art.box, i => !on() || i >= pop ? undefined : { ...box, turn: i < run ? 0 : i % 4 < 2 ? 5 : -5 });
+        this.play(art.open, i => !on() || i >= end ? undefined : i < pop ? { x: -99, y: -99 } : { x: box.x, y: box.y + 2 });
+        this.play(art.lid, i => { const k = i - pop; return !on() || k > 16 ? undefined : k < 0 ? { x: -99, y: -99 } : { x: box.x + k * 3, y: box.y - 4 - k * 5 + k * k * .4, turn: k * 25 }; });
+        this.play(art.thing, i => { const k = i - pop; return !on() || i >= end ? undefined : k < 0 ? { x: -99, y: -99 } : { x: box.x + (box.x < to.x ? -1 : 1) * Math.max(0, art.thing.width / 2 - 12), y: box.y - Math.min(9, k * 3) - art.thing.height * .3 + (k > 10 && k % 12 < 6 ? 1 : 0) }; });
+        ["r", "y", "b", "e", "p", "u", "y", "r"].forEach((c, n) => this.play(picture([c + c, c + c]), i => {
+            const k = i - pop, way = (n + .5) / 8 * Math.PI;
+            return !on() || k > 20 ? undefined : k < 0 ? { x: -99, y: -99 } : { x: box.x + Math.cos(way) * k * 2.6, y: box.y - 6 - Math.sin(way) * k * 4 + k * k * .22 };
+        }));
+    }
 
     private changes = noChanges();
     /** what you or friends changed on it later, and its lights */
@@ -2193,6 +2270,7 @@ export class Cats {
         t.x = Math.round(Math.max(half, Math.min(x, wide() - half)));
         t.y = Math.round(Math.max(TREE.h + 24, Math.min(y, high() - 4)));
         t.el.style.transform = `translate(${t.x - TREE.w / 2}px, ${t.y - TREE.h}px) rotate(${this.leaning().toFixed(1)}deg)`;
+        this.placePile();
     }
     private dragTree(green: HTMLElement) {
         green.addEventListener("contextmenu", e => { e.preventDefault(); e.stopPropagation(); });
@@ -3831,14 +3909,14 @@ export class Cats {
 
     /** a snack for each of them, whatever their animal likes */
     /** something from the fridge goes from one to the other */
-    hand(from: string, to: string, el: HTMLCanvasElement) {
+    hand(from: string, to: string, el: HTMLCanvasElement, note = "Yay!") {
         const a = this.cats.get(from), b = this.cats.get(to);
         if (!a || !b || a === b || this.hidden) return;
         this.play(el, i => {
             const t = i / 16;
             return t > 1 ? undefined : { x: a.x + (b.x - a.x) * t, y: a.y - 22 + (b.y - a.y) * t - Math.sin(t * Math.PI) * 50 };
         });
-        setTimeout(() => this.cats.get(to) === b && b.cheer("love", "Yay!"), 1600);
+        setTimeout(() => this.cats.get(to) === b && b.cheer("love", note), 1600);
     }
     /** make: something you baked, instead of a snack. fancy: it's a beautiful one */
     feed(ids: string[], note?: string, make?: () => HTMLCanvasElement, fancy = false) {

@@ -37,7 +37,7 @@ import { Message } from "@vencord/discord-types";
 import { AuthenticationStore, ChannelStore, GuildMemberStore, RelationshipStore, React, SelectedChannelStore, showToast, UploadHandler, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { MAX_CLONES, Cats, DUO_NAMES, DuoName, EmoteName, EMOTES, lookOf, TRIOS } from "./cats";
-import { fishName, GAMES, Games, MAX_LETTER } from "./games";
+import { bookKey, FISH, fishName, GAMES, Games, MAX_LETTER } from "./games";
 import { coins, fishCoins, IDLE_A_DAY, itemOf, lightKind, MAX_COINS, MAX_PAY, ownOrnaments, paySeed, readPay, Shop, START_COINS } from "./coins";
 import { Album } from "./album";
 import { Claw, isPlush, plushArt, PLUSHIES } from "./claw";
@@ -50,10 +50,11 @@ import { Flight } from "./fly";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
-import { BAKED, DECOS, decoSeed, DISHES, isBobber, readDecos } from "./things";
+import { BAKED, DECOS, decoSeed, DISHES, HATS, isBobber, readDecos } from "./things";
 import { change, changeSeed, CHUNKS, chunkOf, Change, hangSeedAt, isFull, LIGHTS, loadChanges, looksLike, mergeChanges, mergeTrees, readChanges, readTree, saveChanges, Tree, treeSeed } from "./tree";
 import { Aquarium, readTank, TANK_SIZE, tankSeed } from "./aquarium";
 import { aFood, foodName, foodOf, foodSeed, Fridge, isFood, MAX_FRIDGE, offerText, plate, readFood, worth } from "./fridge";
+import { aGift, Gift, giftArt, giftName, Gifts, giftSeed, Inside, isReady, MAX_GIFTS, openPresent, opensAt, presentArt, presentLid, readGift, shakeHint } from "./gifts";
 import { fullMoon, readSky, skySeed, starsFor } from "./moon";
 import { newHabit, Pace } from "./pace";
 import { feedbackUrl, steps } from "./welcome";
@@ -124,6 +125,8 @@ const FOOD = /^\s*!emote\s+(fridge|eat|give|sell)\b(.*)$/i;
 // "!emote draw @friend": on their face, while they're asleep. "!emote wash": yours is clean again. "!emote claw": the claw machine
 const DRAW = /^\s*!emote\s+(?:draw|doodle)(?:\s+on)?((?:\s+<@!?\d+>)*)\s*$/i;
 const WASH = /^\s*!emote\s+wash(?:\s+face)?\s*$/i;
+// "!emote presents": the ones you got. "!emote wrap", or with a friend: wrap one
+const PRESENTS = /^\s*!emote\s+(presents?|gifts?|wrap)((?:\s+<@!?\d+>)*)\s*$/i;
 const CLAW = /^\s*!emote\s+(?:claw(?:\s+machine)?|plush(?:ies?)?)\s*$/i;
 const LATER = "That one is for Lunar New Year. It comes out on January 2!";
 const PAY = /^\s*!emote\s+pay\b([\s\S]*)$/i;
@@ -240,6 +243,11 @@ const settings = definePluginSettings({
     fridge: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) what you baked and saved
     bought: { type: OptionType.CUSTOM, default: [] as string[] },
     plushies: { type: OptionType.CUSTOM, default: {} as Record<string, number> },   // (not shown) how many of each you won
+    // (not shown) presents: the ones you got, the ones you gave that are still closed, the ones you opened whose friend doesn't know yet, and the last year it told you they're ready
+    gifts: { type: OptionType.CUSTOM, default: [] as Gift[] },
+    given: { type: OptionType.CUSTOM, default: [] as { to: string; seed: string; at: number; }[] },
+    thanks: { type: OptionType.CUSTOM, default: [] as { to: string; seed: string; }[] },
+    unwrapYear: { type: OptionType.CUSTOM, default: 0 },
     scribble: { type: OptionType.CUSTOM, default: null as { by: string; seed: string; seen: number; } | null },   // (not shown) what a friend drew on your face, and when you found out
     pondDecos: { type: OptionType.CUSTOM, default: [] as string[] },
     idleCoins: { type: OptionType.CUSTOM, default: { day: "", n: 0 } },
@@ -514,7 +522,7 @@ function checkFace() {
 }
 
 /** your windows would be in the way */
-const clearSky = () => { for (const w of [picker, shop, wardrobe, decorator, album, fridge, claw, painter]) w.close(); };
+const clearSky = () => { for (const w of [picker, shop, wardrobe, decorator, album, fridge, claw, painter, gifts]) w.close(); };
 
 const wardrobe = new Wardrobe({
     get: () => Object.fromEntries(LOOK_KEYS.map(k => [k, `${settings.store[k]}`])) as unknown as Look,
@@ -702,6 +710,9 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     } else if (name === "paid") { if (friends.includes("me")) paid(seed); }
     else if (name === "eatfood") { const f = readFood(seed); if (f) cats?.feed([whose, ...friends], undefined, () => plate(f.food), f.food % 2 > 0); }
     else if (name === "givefood") { const f = readFood(seed); if (f && friends[0]) cats?.hand(whose, friends[0], plate(f.food)); }
+    else if (name === "present") { const g = readGift(seed); if (g && friends[0]) cats?.hand(whose, friends[0], presentArt(g.paper), "A present!"); }
+    else if (name === "shakebox") { const g = readGift(seed); if (g) cats?.shakePresent(whose, presentArt(g.paper)); }
+    else if (name === "unwrap") { const g = readGift(seed); if (g) cats?.unwrapPresent(whose, { box: presentArt(g.paper), open: openPresent(g.paper), lid: presentLid(g.paper), thing: giftArt(g) }, `${giftName(g)}!`); }
     else if (name === "buyfood") { const f = readFood(seed); if (f?.price && friends[0]) { cats?.pay(whose, friends[0], f.price); cats?.hand(friends[0], whose, plate(f.food)); } }
     else if (name === "moonbunny") cats?.moonVisit(whose, whose === "me" ? mooncake : undefined, hatted(whose));
     else if (name === "gold") { if (NOT_GOLD.test(seed)) cats?.ungold(whose); else cats?.gold(whose); }
@@ -1067,6 +1078,163 @@ function foodCommand(what: string, rest: string) {
     return wrong ?? `Asking ${nameOf(to[0]) || "them"} if they want your ${offerText(food, n ? +n : worth(food))}...`;
 }
 
+// ---------- presents ----------
+// (every time a copy: something from the settings can't go back in there as it is)
+const myGifts = () => (settings.store.gifts ?? []).filter(g => g && readGift(g.seed)).map(({ from, seed, at, shook }): Gift => ({ from, seed, at, shook }));
+const given = () => (settings.store.given ?? []).map(({ to, seed, at }) => ({ to, seed, at }));
+const thanks = () => (settings.store.thanks ?? []).map(({ to, seed }) => ({ to, seed }));
+/** the ones under the tree on your screen */
+function showPile() {
+    cats?.showPresents(myGifts().map(g => ({ art: presentArt(readGift(g.seed)!.paper), ready: isReady(g), from: nameOf(g.from) || "a friend" })));
+    gifts.refresh();
+}
+function saveGifts(list: Gift[]) { settings.store.gifts = list; showPile(); }
+
+const itsYours = (kind: Inside["kind"], n: number) => kind === "p" ? settings.store.plushies?.[n] ?? 0 : foods().filter(f => f === n).length;
+/** the ones you can give away. One of every fish stays, so it's still in your fish book */
+const spareFish = (n: number) => { const have = settings.store.fishBook?.[bookKey(n)] ?? 0, swimming = (settings.store.tank ?? []).filter(f => Math.floor(f / 16) === n).length; return have - Math.max(1, swimming); };
+/** takes it out of your stuff to wrap it. False if you don't have it (anymore) */
+function takeGift({ kind, n }: Inside) {
+    if (kind === "e") return takeOut(n);
+    if (kind === "h") {
+        const { price } = itemOf(HATS[n])!;
+        if (purse() < price) return false;
+        earn(-price);
+    } else if (kind === "p") {
+        if (!itsYours(kind, n)) return false;
+        const { [n]: many, ...rest } = { ...settings.store.plushies };
+        settings.store.plushies = many > 1 ? { ...rest, [n]: many - 1 } : rest;
+    } else {
+        if (spareFish(n) < 1) return false;
+        settings.store.fishBook = { ...settings.store.fishBook, [bookKey(n)]: settings.store.fishBook[bookKey(n)] - 1 };
+        aquarium.refresh();
+    }
+    return true;
+}
+/** back in your stuff */
+function giveBack({ kind, n }: Inside) {
+    if (kind === "h") earn(itemOf(HATS[n])!.price);
+    else if (kind === "e") putAway(n);
+    else keepGift({ kind, n });
+}
+function keepGift({ kind, n }: Inside) {
+    if (kind === "p") settings.store.plushies = { ...settings.store.plushies, [n]: (settings.store.plushies?.[n] ?? 0) + 1 };
+    if (kind === "f") { settings.store.fishBook = { ...settings.store.fishBook, [bookKey(n)]: (settings.store.fishBook?.[bookKey(n)] ?? 0) + 1 }; aquarium.refresh(); }
+}
+// what you gave, until your friend says they have it ("gotpresent") or have no room ("nopresent")
+const wrappedUp = new Map<string, { to: string; inside: Inside; timer: number; back?: boolean; }>();
+function givePresent(inside: Inside, paper: number, to: string) {
+    if (settings.store.multiplayer === "off") return "That needs multiplayer, and you turned that off in the settings.";
+    if (!cats?.has(to)) return "Their animal isn't on your screen right now.";
+    if (!quiet || deaf.has(to) || (settings.store.versions?.[to] ?? 0) < 50) return "They need a newer version of the plugin for that. Time to pressure them!";
+    if (inside.kind === "h" && purse() < itemOf(HATS[inside.n])!.price) return `You need ${coins(itemOf(HATS[inside.n])!.price - purse())} more. Go fishing, bake something or win a game!`;
+    if (!takeGift(inside)) return GONE;
+    const seed = giftSeed(inside, paper, newSeed());
+    perform("me", "present", [to], seed);
+    gaming.push({ name: "present", with: [to], seed });
+    wrappedUp.set(seed, { to, inside, timer: window.setTimeout(() => presentBack(seed, "didn't answer"), 75_000) });
+    gifts.refresh();
+}
+function presentBack(seed: string, why: string) {
+    const w = wrappedUp.get(seed);
+    if (!w || w.back) return;
+    clearTimeout(w.timer);
+    w.back = true;
+    if (why !== "didn't answer") wrappedUp.delete(seed);   // (otherwise the answer may still come)
+    giveBack(w.inside);
+    showToast({ text: `${nameOf(w.to) || "Your friend"} ${why}, so you got your present back`, variant: "default" });
+    gifts.refresh();
+}
+function presentArrived(from: string, seed: string) {
+    const w = wrappedUp.get(seed);
+    if (!w || w.to !== from) return;
+    clearTimeout(w.timer);
+    wrappedUp.delete(seed);
+    if (w.back) takeGift(w.inside);   // it took a while, but it did arrive
+    settings.store.given = [...given().filter(g => Date.now() - g.at < 60 * 86_400_000), { to: from, seed, at: Date.now() }].slice(-100);
+    showToast({ text: `${nameOf(from) || "Your friend"} got your present!`, variant: "success" });
+    gifts.refresh();
+}
+function gotPresent(from: string, seed: string) {
+    if (!readGift(seed)) return;
+    const tell = (name: string) => { gaming.push({ name, with: [from], seed }); }, all = myGifts();
+    if (received.has(`${from} ${seed}`) || all.some(g => g.from === from && g.seed === seed)) return tell("gotpresent");   // sent twice
+    if (all.length >= MAX_GIFTS) return tell("nopresent");
+    received.add(`${from} ${seed}`);
+    tell("gotpresent");
+    const gift: Gift = { from, seed, at: Date.now(), shook: 0 };
+    saveGifts([...all, gift]);
+    showToast({ text: `${nameOf(from) || "A friend"} gave you a present! ${isReady(gift) ? "Open it" : "You can open it on December 25, and shake it until then"}: !emote presents`, variant: "success" });
+}
+let shookAt = 0;
+function shakeGift(gift: Gift) {
+    const inside = readGift(gift.seed), all = myGifts(), mine = all.find(g => g.seed === gift.seed && g.from === gift.from);
+    if (!inside || !mine) return GONE;
+    const said = shakeHint(inside, mine.shook);
+    mine.shook++;
+    settings.store.gifts = all;
+    // (your friends don't have to see every single one)
+    if (Date.now() - shookAt > 6000) { shookAt = Date.now(); doAndTell("shakebox", [gift.from].filter(id => cats?.has(id)), gift.seed); }
+    return said;
+}
+function openGift(gift: Gift) {
+    const inside = readGift(gift.seed), all = myGifts();
+    if (!inside || !all.some(g => g.seed === gift.seed && g.from === gift.from)) return GONE;
+    if (!isReady(gift)) return "No peeking! It opens on December 25";
+    const from = nameOf(gift.from) || "a friend";
+    let more = "";
+    if (inside.kind === "e") {
+        if (foods().length >= MAX_FRIDGE) return "It smells like food, but your fridge is full! Eat something first";
+        putAway(inside.n);
+        more = "It's in your fridge";
+    } else if (inside.kind === "h") {
+        const hat = itemOf(HATS[inside.n])!;
+        if (bought().includes(hat.id)) { earn(hat.price); more = `You already have that one, so you got ${coins(hat.price)} for it`; } else { settings.store.bought = [...bought(), hat.id]; more = "You can wear it now, in !dressup"; }
+    } else { keepGift(inside); more = inside.kind === "p" ? "You can hug it at the claw machine" : "It fits in your aquarium"; }
+    saveGifts(all.filter(g => g.seed !== gift.seed || g.from !== gift.from));
+    settings.store.thanks = [...thanks(), { to: gift.from, seed: gift.seed }].slice(-50);
+    doAndTell("unwrap", [gift.from].filter(id => cats?.has(id)), gift.seed);
+    tellThanks(cats?.here ?? []);
+    const what = aGift(inside);
+    return `${from} gave you: ${what}! ${more}`;
+}
+/** whoever gave it hears that you opened it. Also if they only come online days later */
+const thankedAt = new Map<string, number>();
+function tellThanks(ids: string[]) {
+    if (!quiet || settings.store.multiplayer === "off") return;
+    for (const { to, seed } of settings.store.thanks ?? []) {
+        if (!ids.includes(to) || Date.now() - (thankedAt.get(seed) ?? 0) < 90_000) continue;
+        thankedAt.set(seed, Date.now());
+        gaming.push({ name: "unwrapped", with: [to], seed });
+    }
+}
+function wasUnwrapped(from: string, seed: string) {
+    gaming.push({ name: "thanked", with: [from], seed });
+    const all = given(), inside = readGift(seed);
+    if (!inside || !all.some(g => g.to === from && g.seed === seed)) return;   // you know that already
+    settings.store.given = all.filter(g => g.to !== from || g.seed !== seed);
+    showToast({ text: `${nameOf(from) || "Your friend"} opened your present: ${aGift(inside)}!`, variant: "success" });
+    gifts.refresh();
+}
+function thanked(from: string, seed: string) { settings.store.thanks = thanks().filter(t => t.to !== from || t.seed !== seed); }
+const gifts: Gifts = new Gifts({
+    gifts: myGifts, coins: purse,
+    given: () => given().map(g => nameOf(g.to) || "a friend"),
+    friends: () => (cats?.here ?? []).filter(id => id !== "me").map(id => ({ id, name: nameOf(id) || "Someone" })),
+    name: id => nameOf(id) || "a friend",
+    have: kind => kind === "p" ? PLUSHIES.map((_, n) => ({ n, many: itsYours(kind, n) })) : kind === "f" ? FISH.map((_, n) => ({ n, many: spareFish(n) })) : [...new Set(foods())].sort((a, b) => a - b).map(n => ({ n, many: itsYours("e", n) })),
+    shake: shakeGift, open: openGift, give: givePresent,
+});
+/** it's the 25th! Once a year, and only for presents that had to wait */
+let pileReady = -1;
+function checkPresents() {
+    const all = myGifts(), ready = all.filter(g => isReady(g)), waited = ready.filter(g => opensAt(g.at) > g.at).length, year = new Date().getFullYear();
+    if (ready.length !== pileReady) { pileReady = ready.length; showPile(); }
+    if (!waited || settings.store.unwrapYear === year || document.hidden || hiding || flight.flying || gifts.open || !games) return;
+    settings.store.unwrapYear = year;
+    games.choose("Merry Christmas!", waited > 1 ? `Your ${waited} presents are ready to open!` : "Your present is ready to open!", waited > 1 ? "Open them!" : "Open it!", "Later", 600_000, yes => { if (yes) gifts.show(); }, presentArt(readGift(ready[0].seed)!.paper));
+}
+
 /** hides everything on your screen for this many ms. 0 = show it again */
 function hide(ms: number) {
     clearTimeout(hideTimer);
@@ -1074,7 +1242,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); claw.close(); painter.close(); clearQueue(); hidingPicker.close(); }
+    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); claw.close(); painter.close(); gifts.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -1100,7 +1268,7 @@ async function leave() {
     if (userId && myToken()) await Native.sync(settings.store.serverUrl, { userId, token: myToken(), x: 0, y: 0, coat: "white", leave: true }).catch(() => { });
 }
 
-const first = (e: SentEmote) => e.name === "game" || e.name === "pay" || e.name === "redpacket" || e.name === "paid" || e.name.startsWith("letter") || /^(?:give|got|sell|buy|no)food$/.test(e.name);   // these can't get lost
+const first = (e: SentEmote) => e.name === "game" || e.name === "pay" || e.name === "redpacket" || e.name === "paid" || e.name.startsWith("letter") || /^(?:(?:give|got|sell|buy|no)food|(?:got|no)?present|unwrapped|thanked)$/.test(e.name);   // these can't get lost
 const again = (e: SentEmote) => { (first(e) ? gaming : emoting).unshift(e); };
 
 async function update(current: number) {
@@ -1141,12 +1309,18 @@ async function update(current: number) {
                 tellAboutTree(here.map(c => c.id));
                 tellVersion(here.map(c => c.id));
                 tellAboutFace(here.map(c => c.id));
+                tellThanks(here.map(c => c.id));
                 for (const e of res.emotes ?? []) if (isPal(e.id)) {
                     perform(e.id, e.name, e.with.map(id => id === userId ? "me" : id), e.seed);
                     if (e.name === "letter" && e.with.includes(userId) && typeof e.text === "string" && e.text) gotLetter(e.id, e.seed, e.text);
                     if ((e.name === "pay" || e.name === "redpacket") && e.with.includes(userId)) gotPaid(e.id, e.seed, e.name === "redpacket");
                     if (!e.with.includes(userId)) continue;
                     if (e.name === "givefood" || e.name === "sellfood") gotFood(e.id, e.name, e.seed);
+                    if (e.name === "present") gotPresent(e.id, e.seed);
+                    if (e.name === "gotpresent") presentArrived(e.id, e.seed);
+                    if (e.name === "nopresent" && wrappedUp.get(e.seed)?.to === e.id) presentBack(e.seed, "has no room for more presents");
+                    if (e.name === "unwrapped") wasUnwrapped(e.id, e.seed);
+                    if (e.name === "thanked") thanked(e.id, e.seed);
                     if (e.name === "gotfood" || e.name === "buyfood") traded(e.id, e.seed);
                     if (e.name === "nofood" && trades.get(e.seed)?.to === e.id) comesBack(e.seed, trades.get(e.seed)!.price ? "doesn't want to buy it" : "has a full fridge");
                 }
@@ -1192,7 +1366,7 @@ let toldAngry = 0;
 // you're typing: your animal hits a key too. Which key it was doesn't matter, except that Enter means it's sent
 // psst, these are secrets, so they aren't in the README or the help
 const KONAMI = "ArrowUp ArrowUp ArrowDown ArrowDown ArrowLeft ArrowRight ArrowLeft ArrowRight b a".split(" ");
-let konami = 0, ufoTimer = 0;
+let konami = 0, ufoTimer = 0, giftTimer = 0;
 /** the code again, or !emote stop: not gold anymore */
 const NOT_GOLD = /^off[0-9a-z]{8}x$/;
 const noGold = () => doAndTell("gold", [], `off${Date.now().toString(36).slice(-8).padStart(8, "0")}x`);
@@ -1297,6 +1471,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote album`**: your photo booth pictures, with stickers. **`!emote plane`**: fly over Discord as a paper airplane",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote claw`**: the claw machine, with 16 plushies to collect. **`!emote draw @friend`**: draw on their face while they're asleep. `!emote wash` washes yours",
+        "**`!emote wrap @friend`**: wrap a present for them. **`!emote presents`**: the ones you got. In December they open on the 25th, but you can shake them",
         "**`!emote countdown`**, **`!emote fireworks`**: for New Year's",
         ...!lunarTime() ? [] : ["**`!emote dragon @friend`**, **`!emote envelope @friend 20`**, **`!emote lanterns`**: for Lunar New Year"],
         "**`!emote versions`**: which version you and your friends have. **`!emote update`** gets the newest one, and **`!emote news`** says what it added",
@@ -1326,6 +1501,15 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         clearSky();
         doAndTell("plane", [], newSeed());
         flight.start();
+        return { cancel: true };
+    }
+    const present = msg.content.match(PRESENTS);
+    if (present) {
+        const to = present[2].match(/\d+/)?.[0], wrap = !!to || present[1].toLowerCase() === "wrap";
+        if (to === AuthenticationStore.getId()) return say("A present for yourself? Treat yourself in `!emote shop`!");
+        if (to && !cats?.has(to)) return say("Their animal isn't on your screen right now.");
+        hide(0);
+        gifts.show(wrap ? "wrap" : "yours", to);
         return { cancel: true };
     }
     if (CLAW.test(msg.content)) { hide(0); claw.show(); return { cancel: true }; }
@@ -1486,6 +1670,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Outfit:** `outfit` (what goes with its clothes: a maid sweeps or serves tea, and so on. For the ones on two legs. They also do it when they're bored). With `@friend` they share it: a tea party, a campfire, playing against each other...",
             "**Stargazing:** `stargaze` (everyone here sits together and looks at the stars, with a moon at night. Make a wish when a shooting star goes by!)",
             "**Christmas tree:** `tree` (one for you, your friends, their friends and so on. Click it, or `hang`, and your animal hangs something on it. Drag it to move it, `tree off` puts it away on your screen), `decorate` (choose what hangs where, and the lights), `climb` (please don't. If it falls over, you choose: clean it up, or `leave` it for someone else), `clean` (or click the tree: yours helps to put it all back)",
+            "**Presents:** `wrap @friend` (a new hat from the shop, or one of your plushies, foods or fish), `presents` (the ones you got: they're under the tree. In December they stay closed until the 25th, but you can shake them. The rest of the year you can open them right away)",
             "**New Year's:** `countdown` (10, 9, 8... and then fireworks. At midnight on New Year's Eve it starts by itself), `fireworks`",
             ...!lunarTime() ? [] : ["**Lunar New Year:** `envelope @friend 20` (a red envelope with coins in it, they click it to open it), `dragon @friend` (a dragon dance, up to 8 of you under one dragon), `lanterns` (everyone here lets sky lanterns go)"],
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
@@ -1628,6 +1813,7 @@ export default definePlugin({
             if (busy) showToast({ text: busy, variant: "default" }); else if (cats.treeUp && isFull(cats.treeUp)) decorator.show();
         };
         cats.onDecorate = () => decorator.show();
+        cats.onPresents = () => gifts.show();
         cats.changeTree(treeChanges());
         if (!settings.store.treeAway && readTree(settings.store.tree)) cats.showTree(readTree(settings.store.tree));
         cats.onPet = id => petted.add(id);
@@ -1698,7 +1884,10 @@ export default definePlugin({
         document.addEventListener("visibilitychange", refresh);
         document.addEventListener("keydown", onKey, true);
         window.addEventListener("keydown", onSecret, true);
-        ufoTimer = window.setInterval(() => { maybeUfo(); awaitMidnight(); }, 60_000);
+        ufoTimer = window.setInterval(() => { maybeUfo(); awaitMidnight(); checkPresents(); }, 60_000);
+        pileReady = -1;
+        giftTimer = window.setTimeout(checkPresents, 12_000);   // Discord may still be loading
+        showPile();
         awaitMidnight();
         if (settings.store.habit?.normal > 0) pace.habit = { ...settings.store.habit };
         faceTimer = window.setInterval(checkFace, 1000);
@@ -1717,6 +1906,7 @@ export default definePlugin({
         document.removeEventListener("keydown", onKey, true);
         window.removeEventListener("keydown", onSecret, true);
         clearInterval(ufoTimer);
+        clearTimeout(giftTimer);
         clearTimeout(midnightTimer);
         midnightTimer = 0;
         window.removeEventListener("focus", wakeUp);
@@ -1760,6 +1950,10 @@ export default definePlugin({
         decorator.close();
         claw.close();
         painter.close();
+        gifts.close();
+        wrappedUp.forEach(w => clearTimeout(w.timer));
+        wrappedUp.clear();
+        thankedAt.clear();
         fridge.close();
         album.close();
         flight.stop();
