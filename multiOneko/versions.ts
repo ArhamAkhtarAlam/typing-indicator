@@ -2,9 +2,10 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 50;
+export const VERSION = 51;
 /** what each one added, the newest first. Shown once after an update, and with "!emote news". (Easter eggs stay secret!) */
 export const NEWS: [version: number, added: string[]][] = [
+    [51, ["The paper airplane has a world now: hills, mountains, lakes and trees all around your Discord, with snow in winter. Try it: !emote plane", "Flying is a lot smoother, also on slower computers"]],
     [50, ["Presents! Wrap a hat, plushie, food or fish for a friend: !emote wrap @friend", "They're under the tree, and you can shake them. But no peeking until December 25: !emote presents"]],
     [49, ["Draw on a friend's face while they're asleep: !emote draw @friend. They only find out when they wake up", "A claw machine with 16 plushies to collect: !emote claw. Watch out, sometimes it grabs a friend"]],
     [48, ["Race a friend in paper airplanes: !emote plane @friend. The same 15 rings for both of you, and you see each other fly", "Knocked over the tree? Now you can choose: clean it up, or leave it for someone else", "Choose what swims in your aquarium, from everything you ever caught: !emote tank edit", "Hand-drawn pictures for all the fish", "Your animal's face shows how it feels: angry, crying, in love..."]],
