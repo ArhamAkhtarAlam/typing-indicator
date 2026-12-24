@@ -549,6 +549,9 @@ export const puff = (flour: boolean) => picture(["...####...", ".##oooo##.", "#o
 /** seen from the side, flying to the right */
 export const paperPlane = () => picture(["##..............", "#o###...........", ".#ooo###........", ".#wooooo###.....", "..#wwoooooo###..", "...#gwwwwwwwww##", "..#wg########...", ".#www#..........", ".####..........."]);
 
+/** a flag in a hole */
+export const golfHole = () => picture(["......##........", "......#rr##.....", "......#rrrr##...", "......#rrrrrr#..", "......#rrrr##...", "......#rr##.....", "......##........", "......#.........", "......#.........", "......#.........", "......#.........", "......#.........", "......#.........", "...###g####.....", ".##kkkkkkkk##...", ".##kkkkkkkk##...", "...########....."]);
+
 // ---------- revenge ----------
 const BULBS = ["#ff4d6d", "#ffd23f", "#4aa8ff", "#8be37c", "#ff9ecb"];
 export const lightBulb = (n: number) => picture([".##.", "#xo#", "#xx#", ".##."], { ...COLOURS, x: BULBS[n % BULBS.length] });

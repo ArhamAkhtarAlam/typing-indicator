@@ -47,6 +47,7 @@ import { Doodle, doodleSeed, readDoodle } from "./ink";
 import { EmotePicker } from "./emotes";
 import { Fishing } from "./fishing";
 import { Flight } from "./fly";
+import { Golf } from "./golf";
 import { HidingPicker, readSpot, Spot, spotSeed } from "./hiding";
 import { lunarTime, nextNewYear } from "./newyear";
 import { pixelEmoji } from "./pixel";
@@ -108,6 +109,8 @@ const DRESSUP = /^\s*!(?:dress-?up|wardrobe)(?:\s+(\S+))?\s*$/i;
 const TANK = /^\s*!emote\s+(?:tank|aquarium)(?:\s+(show|off|on|edit))?\s*$/i;
 // "!emote album": your photos. "!emote plane": you fly over Discord yourself. "!emote plane @friend": a race
 const ALBUM = /^\s*!emote\s+(?:album|scrapbook|photos)\s*$/i;
+// "!emote golf": alone. "!emote golf @friend" is a game like the others
+const GOLF = /^\s*!emote\s+(?:mini\s*)?golf(?:\s+(off))?((?:\s+<@!?\d+>)*)\s*$/i;
 const PLANE = /^\s*!emote\s+(?:(?:paper\s*)?(?:air|aero)?plane|fly)(?:\s+race)?((?:\s+<@!?\d+>)*)\s*$/i;
 // "!emote tree" puts up a Christmas tree for everyone here, "!emote tree off" puts it away on your screen
 const XMAS = /^\s*!emote\s+(?:tree|xmas|christmas)(?:\s+(off|on))?\s*$/i;
@@ -228,6 +231,7 @@ const settings = definePluginSettings({
     },
     dodgeBest: { type: OptionType.CUSTOM, default: 0 },
     planeBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) the most rings you flew through
+    golfBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) the fewest hits for three holes alone
     raceBest: { type: OptionType.CUSTOM, default: 0 },   // (not shown) your fastest race alone, in tenths of a second
     tank: { type: OptionType.CUSTOM, default: [] as number[] },   // (not shown) the fish in your aquarium
     tankAt: { type: OptionType.CUSTOM, default: null as { x: number; y: number; } | null },   // (not shown) where you dragged it
@@ -437,6 +441,19 @@ const flight = new Flight({
     },
 });
 
+const golf = new Golf({
+    chat: () => document.querySelector('[data-list-id="chat-messages"]'),
+    look: () => myLook(),
+    playing: on => cats?.away("me", on),
+    finished(hits, all) {
+        if (!all) return "One of them didn't go in. Again?";
+        const best = settings.store.golfBest || 0, better = !best || hits < best;
+        if (better) settings.store.golfBest = hits;
+        earn(3);
+        return `${better ? "Your best yet!" : `Your best is ${best}`}  ·  +3 coins`;
+    },
+});
+
 // ---------- the claw machine ----------
 const claw: Claw = new Claw({
     coins: purse, earn,
@@ -516,7 +533,7 @@ function checkFace() {
         else if (cats?.has("me") && !cats.inked("me")) cats.ink("me", drawing);
         return;
     }
-    if (document.hidden || hiding || flight.flying || cats?.sleepingNow("me")) return;
+    if (document.hidden || hiding || flight.flying || golf.open || cats?.sleepingNow("me")) return;
     settings.store.scribble = { by: s.by, seed: s.seed, seen: Date.now() };
     cats?.foundInk("me", drawing);
     closeMirror = games?.choose("Look in the mirror...", `${nameOf(s.by) || "Someone"} drew on your face while you were asleep!`, "Wash it off", "Keep it", 60_000, answer => {
@@ -683,6 +700,7 @@ function perform(whose: string, name: string | undefined, friends: string[], see
     else if (name === "outfit") { if (friends[0]) cats?.together(whose, friends[0], seed); else cats?.work(whose, seed); }
     else if (name === "photo") cats?.photo(whose, friends, seed);
     else if (name === "plane") cats?.paperPlane(whose);
+    else if (name === "golf") { if (whose !== "me") cats?.golf(whose); }   // (yours is the ball)
     else if (name === "seekask") { if (whose !== "me" && friends.includes("me")) askedToHide(whose); }
     else if (name === "hideno") { if (whose !== "me" && friends.includes("me") && waitingFor === whose) { stopWaiting(); showToast({ text: `${nameOf(whose) || "Your friend"} can't hide right now`, variant: "default" }); } }
     else if (name === "hidden") {
@@ -1234,7 +1252,7 @@ let pileReady = -1;
 function checkPresents() {
     const all = myGifts(), ready = all.filter(g => isReady(g)), waited = ready.filter(g => opensAt(g.at) > g.at).length, year = new Date().getFullYear();
     if (ready.length !== pileReady) { pileReady = ready.length; showPile(); }
-    if (!waited || settings.store.unwrapYear === year || document.hidden || hiding || flight.flying || gifts.open || !games) return;
+    if (!waited || settings.store.unwrapYear === year || document.hidden || hiding || flight.flying || golf.open || gifts.open || !games) return;
     settings.store.unwrapYear = year;
     games.choose("Merry Christmas!", waited > 1 ? `Your ${waited} presents are ready to open!` : "Your present is ready to open!", waited > 1 ? "Open them!" : "Open it!", "Later", 600_000, yes => { if (yes) gifts.show(); }, presentArt(readGift(ready[0].seed)!.paper));
 }
@@ -1246,7 +1264,7 @@ function hide(ms: number) {
     cats?.hide(ms > 0);
     games?.hide(ms > 0);
     aquarium.hide(ms > 0);
-    if (ms) { flight.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); claw.close(); painter.close(); gifts.close(); clearQueue(); hidingPicker.close(); }
+    if (ms) { flight.stop(); golf.stop(); album.close(); fishing.stop(); picker.close(); fridge.close(); claw.close(); painter.close(); gifts.close(); clearQueue(); hidingPicker.close(); }
     if (ms) hideTimer = window.setTimeout(() => hide(0), ms);
 }
 
@@ -1458,6 +1476,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (how === "off" || !how && fishing.open) { fishing.stop(); return { cancel: true }; }
         if (!cats?.has("me")) return say("Your own animal is turned off in the settings, so there's nobody to fish.");
         hide(0);
+        golf.stop();
         fishing.start(how === "idle");
         return { cancel: true };
     }
@@ -1473,6 +1492,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         "**`!emote tree`**: one Christmas tree for your whole friend group. `!emote decorate` (or right-click it) changes what hangs on it and its lights",
         "**`!emote shop`**: spend your pretend coins on hats, ornaments, lights for the tree, bobbers and things for your pond. You get coins for fishing, baking and games. `!emote coins` says how many you have, `!emote pay @friend 20` gives some away",
         "**`!emote album`**: your photo booth pictures, with stickers. **`!emote plane`**: fly over Discord as a paper airplane",
+        "**`!emote golf`**: mini golf on the chat you have open, alone or with `@friend`",
         "**`!emote fridge`**: what you baked and saved. `!emote eat pizza` (alone or with `@friend`), `!emote give cake @friend`, `!emote sell cookies 20 @friend`",
         "**`!emote claw`**: the claw machine, with 16 plushies to collect. **`!emote draw @friend`**: draw on their face while they're asleep. `!emote wash` washes yours",
         "**`!emote wrap @friend`**: wrap a present for them. **`!emote presents`**: the ones you got. In December they open on the 25th, but you can shake them",
@@ -1503,8 +1523,23 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (games?.busy) return say("Finish the other game first!");
         hide(0);
         clearSky();
+        golf.stop();
         doAndTell("plane", [], newSeed());
         flight.start();
+        return { cancel: true };
+    }
+    const golfing = msg.content.match(GOLF);
+    if (golfing?.[1]) { golf.stop(); return { cancel: true }; }
+    if (golfing?.[2].trim()) msg = { content: `!emote golf${golfing[2]}` };   // (the rest is the same as for every game)
+    else if (golfing) {
+        if (golf.open) return { cancel: true };
+        if (games?.busy) return say("Finish the other game first!");
+        if (!cats?.has("me")) return say("Your own animal is turned off in the settings, so there's no ball to play with.");
+        hide(0);
+        clearSky();
+        fishing.stop();
+        doAndTell("golf", [], newSeed());
+        golf.start();
         return { cancel: true };
     }
     const present = msg.content.match(PRESENTS);
@@ -1658,6 +1693,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
         if (cats.pondWith("me").includes(host)) return say("You're already fishing with them!");
         if (!cats.pondRoom(host)) return say("That pond is full, four is the most.");
         hide(0);
+        golf.stop();
         fishing.start(false, host);
         return { cancel: true };
     }
@@ -1680,6 +1716,7 @@ function handle(channelId: string, msg: { content: string; }, say: (text: string
             "**Coins:** `shop` (hats, ornaments, lights, bobbers and things for your pond), `coins` (how many you have), `pay @friend 20`. You get them for fishing, baking and games",
             "**Photo booth:** `photo`, alone or with `@friend` (up to 7). You get three polaroids to save or put in the chat, and they go in your `album`, where you can put stickers on them and write something under them",
             "**Paper airplane:** `plane`. You fly over Discord in first person! Steer with your mouse (or the arrow keys) and go through the rings to stay up. Escape stops. `plane @friend` is a race: the same 15 rings for both of you, and you see each other's airplane",
+            "**Mini golf:** `golf`. The messages in the chat you have open are the walls, and your animal is the ball. Drag back and let go to hit it (or use the arrow keys and Enter), pictures are extra bouncy, Escape stops. 3 holes, and at most 8 hits for each. `golf @friend`: you both play on your own chat, you see each other's ball, and the fewest hits wins",
             "**Play:** `throw` (yarn, everyone here runs after it), `feed` (a snack for yours, or for `@friend`), `steal` (`@friend`'s hat, until they catch you. If they're napping, you sneak off with it and they only notice when they wake up), `draw @friend` (on their face, while they're asleep), `wash` (when someone did that to you), `trip` (yours falls over, or `trip @friend` slips theirs, and half the time you get away with what it's wearing), `laser` (your mouse is a red dot for 10 seconds), `butterfly`, `dizzy` (or just spin your mouse around), `powerup`, `clones` (or `clones 20`, up to 60), `flower off` (takes off a flower you got), `shrink` and `grow` (zaps you, or `@friend`, for 20 seconds), `rain` (alone you get your own cloud, with `@friend` you share an umbrella)",
             "`!oneko` lists all the other commands, `!dressup` changes how yours looks. Like this: `!emote dance`, `!emote kiss @friend` or `!emote feed @friend`. And `!pet @friend` gives their animal hearts. `!hide 1m` hides all animals for a minute, `!unhide` brings them back.",
         ].join("\n"));
@@ -1863,7 +1900,16 @@ export default definePlugin({
                 flight.start(race);
                 return flight.flying;
             },
-            flying: () => flight.flying,
+            flying: () => flight.flying || golf.open,
+            golf(match) {
+                golf.stop();
+                if (!match || !cats?.has("me")) return false;
+                clearSky();
+                fishing.stop();
+                golf.start(match);
+                return golf.open;
+            },
+            look: id => cats?.lookOf(id) ?? "white",
         });
         cats.onDizzy = () => {
             if (quiet && settings.store.multiplayer !== "off") emoting.push({ name: "dizzy", with: [], seed: newSeed() });
@@ -1961,6 +2007,7 @@ export default definePlugin({
         fridge.close();
         album.close();
         flight.stop();
+        golf.stop();
         aquarium.stop();
     },
 

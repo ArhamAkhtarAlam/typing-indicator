@@ -2,9 +2,10 @@
  * Which version everyone has. Goes up by one with every push that changes this plugin.
  */
 
-export const VERSION = 52;
+export const VERSION = 53;
 /** what each one added, the newest first. Shown once after an update, and with "!emote news". (Easter eggs stay secret!) */
 export const NEWS: [version: number, added: string[]][] = [
+    [53, ["Mini golf! Your chat is the course, the messages are the walls and your animal is the ball: !emote golf", "Play against a friend: !emote golf @friend. The fewest hits for 3 holes wins"]],
     [52, ["The words on your screen stand up like buildings when you fly as a paper airplane. Fly around them, or flatten them: !emote plane", "Flying is smoother again"]],
     [51, ["The paper airplane has a world now: hills, mountains, lakes and trees all around your Discord, with snow in winter. Try it: !emote plane", "Flying is a lot smoother, also on slower computers"]],
     [50, ["Presents! Wrap a hat, plushie, food or fish for a friend: !emote wrap @friend", "They're under the tree, and you can shake them. But no peeking until December 25: !emote presents"]],

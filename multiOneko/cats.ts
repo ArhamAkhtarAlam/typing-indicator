@@ -17,7 +17,7 @@ import { drawWriting, fullMoon, moon, moonBunny, tinyFedora, WRITINGS } from "./
 import { DRAGON, dragonBody, dragonEdge, dragonHead, dragonTail, dragonWave, dragonWay, pole, redEnvelope, skyLantern } from "./lunar";
 import { burst, countingTo, rocket, spark } from "./newyear";
 import { BODY, MECH, mechArm, mechAt, mechBody, mechInside, mechLeg, mechOops, mechScrap, mechSpot } from "./mech";
-import { clawArt, pencil, lightBulb, spareTree, tieLights, paperPlane, DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
+import { clawArt, pencil, lightBulb, spareTree, tieLights, golfHole, paperPlane, DISHES, aura, basket, beam, BED, bed, blanket, bomb, boxBack, boxFront, fort, pond, POND, deco, isBobber, decoBits, coin, rod, bobber, ufo, beamLight, bowl, treat, dough, oven, puddle, puff, spoon, table, butterfly, cloth, drop, envelope, explosion, feather, flower, HATS, Head, HEADS, litterBox, MATCHING, mud, orb, picture, pillow, poop, rainbow, rainCloud, raindrop, rayGun, rope, sandwich, SNACKS, snowball, snowPile, splash, splat, umbrella, WEAR, yarn, yuck, zap } from "./things";
 
 const SHEETS: Record<string, string> = { cat: SPRITE, ...ANIMALS };
 // the order is in everyone's look codes, so new ones go at the very end
@@ -1855,6 +1855,7 @@ export class Cats {
         if (show.kind === "d") return this.startDodging(show);
         if (show.kind === "k") return this.race(show);
         if (show.kind === "w") return this.planeRace(show);
+        if (show.kind === "g") return this.golfRound(show);
         const a = this.cats.get(show.a), b = this.cats.get(show.b);
         if (!a || !b) return;
         this.parties = this.parties.filter(p => !p.cats.includes(a) && !p.cats.includes(b));
@@ -4244,6 +4245,53 @@ export class Cats {
             });
         }
     }
+
+    /** two of them playing golf (each on their own screen): they roll up and down until it's over */
+    private golfRound(show: Show) {
+        for (const id of [show.a, show.b]) {
+            const cat = this.cats.get(id);
+            if (!cat || id === "me") continue;   // (yours is the ball, on the course)
+            this.parties = this.parties.filter(p => !p.cats.includes(cat));
+            const { x, y } = cat, way = x < wide() / 2 ? 1 : -1, flag = golfHole(), gone = () => show.closed || show.over || !cat.el.isConnected;
+            let i = 0;
+            cat.act(x, y, n => {
+                i = n;
+                if (gone() || n > 3000) {
+                    if (show.over && show.winner) this.later.push(() => { if (!cat.busy && !cat.asleep) cat.emote(show.winner === id ? "jump" : "confused"); });
+                    return undefined;
+                }
+                const t = n % 40, far = 46;
+                return t < 14 ? { sprite: ["sleeping", 0], x: way * far * (1 - (1 - t / 14) ** 2), fall: way * t * 50 } : t < 24 ? { sprite: [t < 18 ? "alert" : "idle", 0], x: way * far } : t < 34 ? { sprite: [way > 0 ? "W" : "E", t >> 1], x: way * far * (1 - (t - 24) / 10) } : { sprite: ["idle", 0], x: 0 };
+            });
+            const part = cat.part;
+            this.play(flag, () => gone() || cat.part !== part || i > 2999 ? undefined : { x: x + way * 74, y: y - 4 });
+        }
+    }
+    /** a friend plays golf alone: a hole in one */
+    golf(id: string) {
+        const cat = this.cats.get(id);
+        if (!cat || cat.asleep) return;
+        this.parties = this.parties.filter(p => !p.cats.includes(cat));
+        const { x, y } = cat, way = x < wide() / 2 ? 1 : -1, far = 96;
+        cat.act(x, y, i => i < 6 ? { sprite: ["alert", 0], x: 0 }
+            : i < 24 ? { sprite: ["sleeping", 0], x: way * far * (1 - (1 - (i - 6) / 18) ** 2), fall: way * (i - 6) * 50 }
+                : i < 44 ? { sprite: ["alert", 0], x: way * far, hop: bounce(i - 24, 10), icon: "sparkle" } : undefined);
+        const part = cat.part;
+        this.play(golfHole(), i => i > 50 || i < 44 && cat.part !== part ? undefined : { x: x + way * far, y: y - 4 });
+    }
+    /** you're the golf ball, so you aren't here */
+    away(id: string, on: boolean) {
+        const cat = this.cats.get(id);
+        this.outside.delete(id);
+        if (!cat) return;
+        if (on) {
+            this.outside.add(id);
+            this.parties = this.parties.filter(p => !p.cats.includes(cat));
+            cat.act(cat.x, cat.y, () => this.outside.has(id) ? { sprite: ["idle", 0], x: 0 } : undefined);
+        } else cat.quit();
+        cat.gone(on);
+    }
+    private outside = new Set<string>();
 
     /** a paper airplane takes off, does a loop and flies away */
     paperPlane(id: string) {

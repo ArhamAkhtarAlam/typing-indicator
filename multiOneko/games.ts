@@ -6,18 +6,20 @@
  *   a<kind> asks, y = yes, n = no, s<kind> = it starts (with whoever said yes first), q = left
  *   c<n> = pulled n times so far (or dodged for n tenths of a second, or ran n steps), f<n> = and that was all (in a race: got there after n tenths of a second). p<round><r|p|s> = picked that
  *   Airplane race: v<7 letters> = where your airplane is (fly.ts), f<n> = finished after n tenths of a second
+ *   Mini golf: v<7 letters> = where your ball is (golf.ts), f<n> = done after n hits
  *   Baking: p<step><0|1|2> = how well that step went (missed, good, perfect)
  * Everyone who can see both players' animals gets them too, and can choose to watch.
  */
 
 import { FULL, polaroid } from "./album";
 import { FLY_LONGEST, Race, raceCourse, readFlySpot, RINGS, Spot, spotSeed } from "./fly";
+import { GAVE_UP, golfSeed, GolfSpot, HOLES, Match, readGolf } from "./golf";
 import { MAX_FEEDBACK, Step } from "./welcome";
 import { pixelate, PIXEL_CSS } from "./pixel";
 import { drawnFish } from "./fishes";
 import { BAKED } from "./things";
 
-export type Kind = "t" | "r" | "d" | "k" | "b" | "w";
+export type Kind = "t" | "r" | "d" | "k" | "b" | "w" | "g";
 type Throw = "r" | "p" | "s";
 /** what the animals act out */
 export interface Show { kind: Kind; a: string; b: string; shift: number; throws?: [Throw, Throw]; winner?: string; over: boolean; closed: boolean; seed: string; out: Record<string, boolean>; hit?: () => boolean; pulls?: Record<string, number>; round?: number; marks?: [number, number]; cake?: 0 | 1 | 2; dish?: number; }
@@ -34,6 +36,9 @@ interface Options {
     earn?(coins: number): void;
     /** you fly an airplane race. Nothing = stop flying. False: it didn't start */
     fly?(race?: Race): boolean;
+    /** you play mini golf against someone. Nothing = stop. False: it didn't start */
+    golf?(match?: Match): boolean;
+    look?(id: string): string;
     /** you're in the air, so you can't click on anything */
     flying?(): boolean;
     /** you baked something good. Says if there was room for it in the fridge */
@@ -46,11 +51,12 @@ interface Game extends Show {
     pulls: Record<string, number>; done: Record<string, boolean>;
     picks: Record<string, Record<number, Throw>>; baked: Record<string, Record<number, number>>; round: number; score: Record<string, number>; times: Record<string, number>;
     where: Record<string, Spot & { at: number; }>;
+    balls: Record<string, GolfSpot & { at: number; }>;
     text?: string; kept?: boolean; card?: Card; timers: Set<number>; draw?: () => void;
 }
 
-export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b", planerace: "w" };
-const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking", w: "an airplane race" };
+export const GAMES: Record<string, Kind> = { tug: "t", rps: "r", dodge: "d", sprint: "k", bake: "b", planerace: "w", golf: "g" };
+const TITLES: Record<Kind, string> = { t: "tug of war", r: "rock paper scissors", d: "dodge the lasers", k: "a sprint", b: "baking", w: "an airplane race", g: "mini golf" };
 const doing = (kind: Kind, dish = 0) => kind === "w" ? "race you in paper airplanes" : kind === "b" ? `bake ${BAKERY[dish].a}` : `play ${TITLES[kind]}`;
 const EGGS = ["Crack the eggs", "CRACK!"], KNEAD = ["Knead the dough", "KNEAD!"];
 /** in the same order as BAKED */
@@ -144,6 +150,7 @@ const CSS = `
 .vc-cat-rope i { position: absolute; top: -5px; left: 50%; width: 8px; height: 18px; margin-left: -6px; border-radius: 3px; background: #fff; border: 2px solid #000; transition: left .12s; }
 `;
 
+const golfed = (hits: number) => hits >= GAVE_UP ? "gave up" : `${hits} hits`;
 const flown = (tenths: number) => tenths >= FLY_LONGEST ? "didn't finish" : seconds(tenths);
 
 class Card {
@@ -405,7 +412,7 @@ export class Games {
         }
         if (this.hidden || this.o.mode() === "off" || this.busy || this.o.flying?.()) return this.o.send([from], `${id}n`);
         if (this.invite) this.answer(false);
-        const card = new Card(this.root, `${this.o.name(from)} wants to ${doing(kind, dishOf(id))}${kind === "b" ? " with you" : ""}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!", b: "Three steps, and you both have to click at the right time. Don't burn it!", w: `You both fly over your own Discord, through the same ${RINGS} rings. Steer with your mouse. It moves a lot!` }[kind]);
+        const card = new Card(this.root, `${this.o.name(from)} wants to ${doing(kind, dishOf(id))}${kind === "b" ? " with you" : ""}!`, { t: "Mash the button to pull. 8 seconds!", r: "First to win 2 rounds", d: "Your animal runs after your mouse. Don't get hit!", k: "Mash the button to run. First one at the flag wins!", b: "Three steps, and you both have to click at the right time. Don't burn it!", w: `You both fly over your own Discord, through the same ${RINGS} rings. Steer with your mouse. It moves a lot!`, g: `You both play ${HOLES} holes on your own chat: the messages are the walls and your animal is the ball. The fewest hits wins` }[kind]);
         card.buttons(["Yes!", "vc-cat-yes", () => this.answer(true)], ["No", "", () => this.answer(false)]);
         this.invite = { id, kind, from, card, yes: false, timer: window.setTimeout(() => this.answer(false), ANSWER_TIME) };
     }
@@ -463,6 +470,12 @@ export class Games {
             if (pick && g.kind === "r") { g.picks[from][+pick[1]] ??= pick[2] as Throw; this.reveal(g); }
             return;
         }
+        if (what === "v" && g.kind === "g") {
+            const spot = g.done[from] ? undefined : readGolf(rest);
+            if (!spot) return;
+            g.balls[from] = { ...spot, at: Date.now() };
+            return g.draw?.();
+        }
         if (what === "v") {
             const spot = g.kind === "w" && !g.done[from] ? readFlySpot(rest) : undefined;
             if (!spot) return;
@@ -477,6 +490,13 @@ export class Games {
             if (g.where[from] && n < FLY_LONGEST) g.where[from].rings = RINGS;
             g.draw?.();
             return this.landed(g);
+        }
+        if (g.kind === "g") {
+            if (what !== "f" || !(n > 0)) return;
+            g.times[from] = Math.min(n, GAVE_UP);
+            g.done[from] = true;
+            g.draw?.();
+            return this.putted(g);
         }
         if (g.kind === "r" || g.kind === "b" || !(n >= 0 && n < 10_000)) return;
         if (g.kind === "k") {
@@ -493,9 +513,9 @@ export class Games {
     private begin(id: string, kind: Kind, a: string, b: string) {
         const mine = a === "me" || b === "me", mode = this.o.mode();
         if (!mine && (this.hidden || mode === "mine" || mode === "off")) return;
-        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, dish: kind === "b" ? dishOf(id) : undefined, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, baked: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, where: {}, timers: new Set() };
+        const g: Game = { id, kind, a, b, mine, watching: mine, seed: id, dish: kind === "b" ? dishOf(id) : undefined, out: {}, shift: 0, over: false, closed: false, pulls: { [a]: 0, [b]: 0 }, done: {}, picks: { [a]: {}, [b]: {} }, baked: { [a]: {}, [b]: {} }, round: 1, score: { [a]: 0, [b]: 0 }, times: {}, where: {}, balls: {}, timers: new Set() };
         this.games.set(id, g);
-        this.later(g, 240_000, () => this.end(g));   // whatever happens
+        this.later(g, kind === "g" ? 300_000 : 240_000, () => this.end(g));   // whatever happens
         if (mine) return this.start(g);
         if (mode === "watch") return this.watch(g);
         g.card = new Card(this.root, `${this.o.name(a)} and ${this.o.name(b)} are ${kind === "b" ? doing(kind, dishOf(id)).replace("bake", "baking") : `playing ${TITLES[kind]}`}`, "Want to see it?");
@@ -514,9 +534,10 @@ export class Games {
     }
     private end(g: Game) {
         g.timers.forEach(t => clearTimeout(t));
-        const flying = g.kind === "w" && g.mine && !g.over && !g.done.me;
+        const mine = g.mine && !g.over && !g.done.me, flying = g.kind === "w" && mine, golfing = g.kind === "g" && mine;
         g.over = g.closed = true;
         if (flying) this.o.fly?.();
+        if (golfing) this.o.golf?.();
         g.card?.close();
         this.games.delete(g.id);
     }
@@ -529,6 +550,7 @@ export class Games {
         if (g.kind === "t") this.rope(g); else if (g.kind === "r") g.draw = () => g.card?.say(`${g.score[g.a]} : ${g.score[g.b]}`);
         else if (g.kind === "k") g.draw = () => g.card?.say(`${this.o.name(g.a)} ${Math.round(g.pulls[g.a] / RACE_STEPS * 100)}%  ·  ${this.o.name(g.b)} ${Math.round(g.pulls[g.b] / RACE_STEPS * 100)}%`);
         else if (g.kind === "w") { const how = (id: string) => `${this.o.name(id)}: ${g.done[id] ? flown(g.times[id]) : `ring ${Math.min(RINGS, (g.where[id]?.rings ?? 0) + 1)} of ${RINGS}`}`; g.draw = () => g.card?.say(`${how(g.a)}  ·  ${how(g.b)}`); }
+        else if (g.kind === "g") { const how = (id: string) => `${this.o.name(id)}: ${g.done[id] ? golfed(g.times[id]) : `hole ${(g.balls[id]?.hole ?? 0) + 1}, ${g.balls[id]?.hits ?? 0} hits`}`; g.draw = () => g.card?.say(`${how(g.a)}  ·  ${how(g.b)}`); }
         else if (g.kind === "b") g.draw = () => g.card?.say(["Cracking eggs...", "Stirring...", "It's in the oven..."][g.round - 1]);
         g.draw?.();
         this.o.show(g);
@@ -553,6 +575,7 @@ export class Games {
         if (g.kind === "d") return this.dodge(g, them);
         if (g.kind === "k") return this.race(g, them);
         if (g.kind === "w") return this.planes(g, them);
+        if (g.kind === "g") return this.golf(g, them);
         this.rope(g);
         const [pull] = card.buttons(["3", "vc-cat-yes vc-cat-pull", () => {
             if (pull.disabled) return;
@@ -709,6 +732,43 @@ export class Games {
         this.finish(g, a === b ? undefined : a < b ? g.a : g.b, `${flown(x)} : ${flown(y)}`);
     }
 
+    /** the golf itself is in golf.ts */
+    private golf(g: Game, them: string) {
+        const card = g.card!, began = Date.now(), seen = () => g.balls[them]?.at ?? began;
+        card.el.style.display = "none";   // (it'd be in the way)
+        const done = (hits: number) => {
+            if (g.over || g.done.me) return;
+            g.done.me = true;
+            g.times.me = hits;
+            this.o.send([them], `${g.id}f${hits}`, `${g.id}v`);
+            card.el.style.display = "";
+            card.buttons(["Leave", "", () => { this.o.send([them], `${g.id}q`); this.end(g); }]);
+            const wait = () => {
+                if (g.over) return;
+                if (Date.now() - seen() > 20_000) return this.finish(g, undefined, `${this.o.name(them)} left`);
+                card.say(`${golfed(hits)}  ·  Waiting for ${this.o.name(them)}, at hole ${(g.balls[them]?.hole ?? 0) + 1} of ${HOLES}...`);
+                this.later(g, 500, wait);
+            };
+            this.putted(g);
+            wait();
+        };
+        const started = this.o.golf?.({
+            seed: g.id, name: this.o.name(them), look: this.o.look?.(them) ?? "white", done, other: () => g.balls[them],
+            tell: spot => {
+                if (g.over) return;
+                this.o.send([them], `${g.id}v${golfSeed(spot)}`, `${g.id}v`);
+                // (their Discord is gone)
+                if (!g.done[them] && Date.now() - seen() > 20_000) this.finish(g, undefined, `${this.o.name(them)} left`);
+            },
+        });
+        if (!started) done(GAVE_UP);
+    }
+    private putted(g: Game) {
+        if (!g.done[g.a] || !g.done[g.b]) return;
+        const a = g.times[g.a], b = g.times[g.b], [x, y] = g.b === "me" ? [b, a] : [a, b];
+        this.finish(g, a === b ? undefined : a < b ? g.a : g.b, `${golfed(x)} : ${golfed(y)}`);
+    }
+
     /** one step: a marker goes over the bar, and you stop it */
     private bake(g: Game, them: string) {
         const { round } = g, step = STEPS[round - 1], card = g.card!, bar = document.createElement("div"), good = document.createElement("u"), best = document.createElement("u"), mark = document.createElement("i");
@@ -850,6 +910,7 @@ export class Games {
         g.throws = undefined;
         g.winner = winner;
         if (g.kind === "w" && g.mine && !g.done.me) this.o.fly?.();   // they left: you can stop
+        if (g.kind === "g" && g.mine && !g.done.me) this.o.golf?.();
         if (g.card) g.card.el.style.display = "";
         const coins = this.o.earn ? this.prize(g, text) : 0;
         try { if (coins) this.o.earn!(coins); } catch (e) { console.error("[MultiplayerOneko] couldn't save your coins", e); }
@@ -865,6 +926,7 @@ export class Games {
         if (!g.mine || / left$/.test(text)) return 0;
         if (g.kind === "b") return [2, 10, 20][g.cake ?? 0];
         if (g.kind === "w" && g.times.me >= FLY_LONGEST) return 0;   // (you have to get there)
+        if (g.kind === "g" && g.times.me >= GAVE_UP) return 0;
         if (!g.b) return g.kind === "k" ? g.winner ? 3 : 1 : Math.min(15, Math.floor(g.pulls.me / 40));   // (one for every 4 seconds)
         return g.winner === "me" ? 15 : g.winner ? 5 : 8;
     }
