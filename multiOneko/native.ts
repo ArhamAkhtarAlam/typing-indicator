@@ -40,3 +40,9 @@ export async function checkUpdate(_: IpcMainInvokeEvent): Promise<Update & { err
 export async function installUpdate(_: IpcMainInvokeEvent): Promise<string | undefined> {
     return install(__dirname).then(() => undefined, e => String(e?.message ?? e));
 }
+
+/** Discord's own window as it looks right now, to fly over as a paper airplane. It goes to the page it's a picture of, and nowhere else */
+export async function photo(event: IpcMainInvokeEvent): Promise<Uint8Array | undefined> {
+    const picture = await event.sender.capturePage(), { width } = picture.getSize();
+    return width ? (width > 2560 ? picture.resize({ width: 2560, quality: "good" }) : picture).toJPEG(90) : undefined;
+}

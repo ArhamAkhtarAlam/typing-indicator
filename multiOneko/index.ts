@@ -426,6 +426,10 @@ const album = new Album({
 const flight = new Flight({
     ground: () => [document.getElementById("app-mount"), document.getElementById("vc-cats")],
     best: () => settings.store.planeBest || 0,
+    async photo() {   // (only there after a full restart, and not in a browser)
+        const jpeg = await Native?.photo?.();
+        return jpeg && createImageBitmap(new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }));
+    },
     landed(rings) {
         const best = settings.store.planeBest || 0;
         if (rings > best) settings.store.planeBest = rings;

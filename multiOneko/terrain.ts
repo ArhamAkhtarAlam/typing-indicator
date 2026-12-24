@@ -104,7 +104,7 @@ export function landscape(l: Land, winter: boolean) {
 }
 
 const FOG = "vec3(.768,.894,.984)";
-const LAND_V = "attribute vec3 p;attribute vec4 c;uniform mat4 m;varying vec4 k;varying vec3 q;varying float d;void main(){gl_Position=m*vec4(p,1.);d=gl_Position.w;k=c;q=p;}";
+const LAND_V = "attribute vec3 p;attribute vec4 c;uniform mat4 m;uniform float g;varying vec4 k;varying vec3 q;varying float d;void main(){gl_Position=m*vec4(p.xy,p.z*g,1.);d=gl_Position.w;k=c;q=p;}";
 // little squares on the ground, and further away it fades into the sky
 const LAND_F = `precision mediump float;varying vec4 k;varying vec3 q;varying float d;void main(){vec2 s=mod(floor(q.xy/14.),64.);float n=fract(sin(dot(s,vec2(12.99,78.23)))*437.58);vec3 c=k.rgb*(1.+(n-.5)*.11*clamp(1.-d/1300.,0.,1.));float f=clamp((d-1500.)/3600.,0.,1.);gl_FragColor=vec4(mix(c,${FOG},floor(f*12.)/12.),1.);}`;
 const PAGE_F = "precision mediump float;varying vec4 k;void main(){gl_FragColor=vec4(0.);}";
@@ -118,9 +118,12 @@ export class Terrain {
     private programs: { land: WebGLProgram; page: WebGLProgram; sky: WebGLProgram; };
     private buffers: { spots: WebGLBuffer; colours: WebGLBuffer; page: WebGLBuffer; field: WebGLBuffer; sky: WebGLBuffer; };
     private corners: number;
-    private spot = new Map<WebGLProgram, { m: WebGLUniformLocation | null; r: WebGLUniformLocation | null; }>();
+    private spot = new Map<WebGLProgram, { m: WebGLUniformLocation | null; r: WebGLUniformLocation | null; g: WebGLUniformLocation | null; }>();
     /** false: a field where the page was, for a computer that can't keep up */
     page = true;
+    /** the words that stand on the page, and how far they're up: 0 to 1 */
+    private words?: { spots: WebGLBuffer; colours: WebGLBuffer; corners: number; all: Float32Array; };
+    grown = 0;
 
     /** Nothing back = this computer can't do WebGL */
     static make(land: Land, winter = isWinter()) {
@@ -137,7 +140,7 @@ export class Terrain {
             gl.bindAttribLocation(p, 0, "p"); gl.bindAttribLocation(p, 1, "c");
             gl.linkProgram(p);
             if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p) ?? "");
-            this.spot.set(p, { m: gl.getUniformLocation(p, "m"), r: gl.getUniformLocation(p, "r") });
+            this.spot.set(p, { m: gl.getUniformLocation(p, "m"), r: gl.getUniformLocation(p, "r"), g: gl.getUniformLocation(p, "g") });
             return p;
         };
         const buffer = (data: Float32Array | Uint8Array) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); return b; };
@@ -159,13 +162,27 @@ export class Terrain {
         this.gl.viewport(0, 0, this.el.width, this.el.height);
     }
 
+    build(spots: Float32Array, colours: Uint8Array) {
+        const { gl } = this, buffer = (data: Float32Array | Uint8Array) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.DYNAMIC_DRAW); return b; };
+        this.words = { spots: buffer(spots), colours: buffer(colours), corners: spots.length / 3, all: spots };
+    }
+    /** one of them is only this much of its height now */
+    squash(from: number, to: number, much: number) {
+        if (!this.words) return;
+        const { gl, words } = this, part = words.all.slice(from * 3, to * 3);
+        for (let i = 2; i < part.length; i += 3) part[i] *= much;
+        gl.bindBuffer(gl.ARRAY_BUFFER, words.spots);
+        gl.bufferSubData(gl.ARRAY_BUFFER, from * 12, part);
+    }
+
     draw(at: Eye, down: number, eye: number) {
         const { gl, programs, buffers } = this, { matrix, right, below, back } = lens(at, down, innerWidth, innerHeight, eye);
-        const use = (p: WebGLProgram, spots: WebGLBuffer, colours: WebGLBuffer | undefined, corners: number) => {
+        const use = (p: WebGLProgram, spots: WebGLBuffer, colours: WebGLBuffer | undefined, corners: number, grown = 1) => {
             gl.useProgram(p);
             gl.bindBuffer(gl.ARRAY_BUFFER, spots); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
             if (colours) { gl.bindBuffer(gl.ARRAY_BUFFER, colours); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.UNSIGNED_BYTE, true, 0, 0); } else gl.disableVertexAttribArray(1);
-            const { m, r } = this.spot.get(p)!;
+            const { m, r, g } = this.spot.get(p)!;
+            if (g) gl.uniform1f(g, grown);
             if (m) gl.uniformMatrix4fv(m, false, matrix);
             else gl.uniform3f(r, right[2] * innerWidth / 2 / eye, -below[2] * innerHeight / 2 / eye, -back[2]);
             gl.drawArrays(gl.TRIANGLES, 0, corners);
@@ -173,6 +190,7 @@ export class Terrain {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         if (this.page) use(programs.page, buffers.page, undefined, 6); else use(programs.land, buffers.page, buffers.field, 6);
         use(programs.land, buffers.spots, buffers.colours, this.corners);
+        if (this.words && this.grown > .01) use(programs.land, this.words.spots, this.words.colours, this.words.corners, this.grown);
         use(programs.sky, buffers.sky, undefined, 3);
     }
 
